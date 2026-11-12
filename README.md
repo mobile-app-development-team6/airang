@@ -1,8 +1,85 @@
-# airang
+# AIRANG
 
-AIRANG 팀 모노레포입니다.
+**함께할수록, 더 가까이.**
 
-- `android/`: Kotlin·Jetpack Compose 앱. [개발 환경 및 실행 방법](android/README.md)
-- `backend/`: 백엔드 서비스
-- `ai/`: AI 관련 구현
-- `docs/`: 공통 문서
+AIRANG은 **2–6세 아이와 보호자가 함께하는 시간으로 유대를 쌓도록 돕는 앱**입니다. 무엇을 하고 놀지 고민하는 순간부터 가족의 목소리로 듣는 이야기, 주말 나들이, 함께한 기억까지 연결합니다.
+
+[Figma 화면설계서](https://www.figma.com/design/sOYM1DuIy58kujlJdcTZdn?node-id=167-2272) · [Android 실행 안내](android/README.md) · [협업 규칙](docs/CONTRIBUTING.md)
+
+## 어떤 경험을 만들고 있나요?
+
+| 기능 | 아이디어 | 현재 상태 |
+| --- | --- | --- |
+| 함께 놀이 | 시간과 준비물에 맞는 놀이를 찾고 함께 진행해요. | 로컬 추천·상세·타이머·반응 기록 구현 |
+| 가족 목소리 동화 | 익숙한 가족의 목소리로 듣고 직접 녹음해요. | 진입 카드·준비 안내, 상세 기능 예정 |
+| 주말 나들이 | 아이와 갈 만한 장소와 부모들의 후기를 찾아요. | 진입 카드·준비 안내, 상세 기능 예정 |
+| 성장 기록 | 가족의 순간을 모아 보고 한 주를 돌아봐요. | 로컬 기록 조회·수정·삭제·주간 집계 구현, 리포트 예정 |
+
+현재 Android는 **프론트엔드와 개발용 Mock·로컬 저장 흐름**을 구현했습니다. Backend는 **NestJS 초기 설정·Health API**가 준비되어 있습니다. 실제 인증·가족 관리·서버 동기화·AI·음성 서비스는 연결 전이며, 기록의 이야기는 로컬 템플릿으로 표시합니다.
+
+## 화면 미리보기
+
+| 홈 | 놀이 추천 | 성장 기록 |
+| :---: | :---: | :---: |
+| <img src="android/docs/screenshots/issue9/home.png" width="200" alt="AIRANG 홈 화면" /> | <img src="android/docs/screenshots/issue7/PL-02.png" width="200" alt="조건에 맞는 놀이 추천" /> | <img src="android/docs/screenshots/issue7/RC-02.png" width="200" alt="놀이 결과와 가족의 기록" /> |
+
+검증용 샘플 데이터 화면입니다. 하단 탭은 **홈 · 함께하기 · 기록 · 마이**이며, 함께하기의 놀이·동화·나들이 카드는 같은 비중으로 제공합니다.
+
+## 기술 구성
+
+| 영역 | 구성 | 적용 상태 |
+| --- | --- | --- |
+| Android | Kotlin · Jetpack Compose | 구현 중 |
+| Backend | Node.js · NestJS | 초기 설정·Health API 구현, 앱 연동 예정 |
+| 인증·데이터·파일 | Firebase Auth · Firestore · Storage | 연동 예정 |
+| AI·음성 | 교체 가능한 공급자 인터페이스 | 실제 공급자 연동 예정 |
+
+## 디렉토리 구조
+
+```text
+airang/
+├── android/                  # Android 앱과 실행 설정
+│   ├── app/src/main/
+│   │   ├── java/com/airang/app/
+│   │   │   ├── ui/           # Compose 화면·공통 UI·애니메이션
+│   │   │   ├── domain/       # 놀이·기록 모델과 타이머
+│   │   │   └── data/         # Repository·Mock·로컬 저장
+│   │   ├── assets/figma/     # Figma 원본 SVG
+│   │   └── res/             # 폰트·테마·앱 리소스
+│   ├── app/src/test/         # 단위 테스트
+│   ├── app/src/androidTest/  # 기기·화면 테스트
+│   └── docs/                # 화면 매핑·검증 결과·캡처
+├── backend/                  # NestJS API 서버
+│   ├── src/config/           # 환경 변수 검증
+│   ├── src/health/           # 프로세스 생존 확인 API
+│   └── test/                 # API 테스트
+├── ai/                       # AI 작업 공간 (준비 중)
+├── docs/                     # 팀 공통 문서
+└── .github/                  # 이슈·PR 템플릿
+```
+
+## 빠르게 실행하기
+
+1. Android Studio에서 **`android/`** 폴더를 엽니다.
+2. **JDK 21 · Android SDK 37 · Build Tools 36.0.0**을 설정하고 Gradle Sync를 실행합니다.
+3. Build Variants를 **`mockDebug`**로 선택하고 API 26 이상 기기에서 Run합니다.
+
+첫 빌드에는 의존성 다운로드를 위한 인터넷이 필요합니다. Mock 실행에는 Firebase 설정·API 키·백엔드 서버가 필요하지 않습니다.
+
+**확인할 흐름:** 홈 → 놀이 조건 → 추천 → 상세 → 타이머 → 반응 기록 → 완료 → 기록 조회·수정·삭제
+
+| 모드 | 앱 이름 | 동작 |
+| --- | --- | --- |
+| `mockDebug` | AIRANG · 로컬 | 개발용 데이터와 기기 내 저장 |
+| `realDebug` | AIRANG | 실제 서비스 연동 설정 안내 |
+
+## 더 알아보기
+
+- [Android 개발 환경·빌드·테스트](android/README.md)
+- [Backend 실행·Health API·Docker](backend/README.md)
+- [홈·함께하기 화면과 디자인 기준](android/docs/home-together.md)
+- [놀이·기록 화면과 저장 정책](android/docs/play-record.md)
+- [애니메이션·접근성·성능 검증](android/docs/motion.md)
+- [브랜치·커밋·PR 협업 규칙](docs/CONTRIBUTING.md)
+
+이후 **인증·가족 → 동화·목소리 → 나들이 → 나머지 기록·설정** 순서로 확장합니다.
