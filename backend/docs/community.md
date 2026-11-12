@@ -15,3 +15,7 @@ BE-23: `POST /api/v1/families/:familyId/review-drafts`는 본인이 작성한 ou
 게시 전 알려진 아이/사용자/가족 이름, 전화·이메일·링크·정확한 생일/연령·좌표·상세 주소·HTML을 거부합니다. 이 검사는 완전한 개인정보 검출기가 아닙니다. 다른 사람의 이름, 이미지 속 얼굴·글자 등을 자동 비식별화한다고 보장하지 않습니다. 따라서 정책 승인 전 공개 기본 비활성 원칙을 유지합니다. 외부 장소 제공자가 없어도 직접 저장한 나들이로 게시 흐름을 검증할 수 있습니다.
 
 BE-24: 익명 `GET /api/v1/public/reviews`는 neighborhood/ageBand 필터와 limit(20, 최대100)/cursor를 받습니다. publishedAt과 UUID 복합 커서로 같은 millisecond의 게시물도 중복 없이 순회합니다. `GET /api/v1/public/reviews/:id`, `GET /api/v1/public/review-images/:id`는 published·현재 가족 소속 작성자·살아 있는 원본·ready 원본 이미지 여부를 다시 검사합니다. 초안/숨김/철회/삭제는 404, 전역 공개 비활성은 503입니다. 공개 사진 ID와 URL은 원본 ID/파일 키와 다릅니다. 모든 공개 응답은 no-store이며 사진은 image/webp, nosniff입니다. 가족에서 나간 작성자의 후기도 DB 트리거로 철회합니다. 이미 다운로드한 데이터까지 회수할 수는 없습니다.
+
+BE-25: 인증된 다른 사용자는 `PUT /api/v1/reviews/:id/helpful`(204), `DELETE .../helpful`(204)로 도움 표시를 설정/해제합니다. DB 복합 PK로 중복을 막고 공개 응답의 helpfulCount는 실제 행 수입니다. 본인 후기 표시는 403입니다. 비공개 상태에는 새 표시를 할 수 없지만 자신의 표시 해제는 가능합니다.
+
+작성자는 `PATCH /api/v1/reviews/:id`에 version/title/body/neighborhood/consent:true로 문안을 수정합니다. 공개 문안 검사를 반복하고 현재 version만 허용합니다. 숨김·철회·삭제 상태는 수정할 수 없습니다. 사진 선택은 변경하지 않으며 새 선택이 필요하면 기존 후기를 삭제한 후 새 공개 동의 흐름을 사용합니다. `DELETE /api/v1/reviews/:id?version=N`은 공개 내용만 삭제하며 재전송은 안전합니다. `GET /api/v1/users/me/reviews`는 작성자의 현재 가족 내 후기만 커서로 조회합니다. 원본 활동과 업로드 파일은 보존합니다.
