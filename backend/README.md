@@ -1,11 +1,11 @@
 # AIRANG Backend
 
-AIRANG의 NestJS 12 기반 TypeScript API 서버입니다. PostgreSQL·TypeORM·명시적 migration과 [인증·사용자 API](docs/authentication.md), [AI 계약 및 Adapter](docs/ai-contract.md)를 구성했습니다. Health는 프로세스 생존 확인용이며 DB·AI readiness를 의미하지 않습니다. [DB 실행·검증](docs/database.md)을 먼저 확인하세요.
+AIRANG의 NestJS 12 기반 TypeScript API 서버입니다. 인증·가족·아이·준비물·콘텐츠·추천·활동·주간 리포트·동화·음성 연동·공개 후기·신고 API를 제공합니다. [DB 실행·검증](docs/database.md)과 [로컬 통합 검증](docs/local-integration.md)을 먼저 확인하세요. Health는 프로세스 생존 확인이며 DB·AI readiness를 의미하지 않습니다. 실제 Android/AI/장소 데이터 제공자 미연결은 [개발 진행 기록](docs/development-progress.md)에 구분합니다.
 
 ## 요구 환경
 
-- Node.js 24.15.0 이상 (24 LTS)
-- npm 12.2.2 이상
+- Node.js 24.15.0 이상 (이번 검증: 24.22.3)
+- npm 11.19.1 이상 (이번 검증: 11.19.1)
 
 ## 로컬 실행
 
@@ -16,6 +16,7 @@ cd backend
 npm ci
 cp .env.example .env
 npm run migration:run
+npm run seed
 npm run start:dev
 ```
 
@@ -29,6 +30,9 @@ Windows PowerShell에서는 `Copy-Item .env.example .env`를 사용합니다. `.
 | `SWAGGER_ENABLED` | 개발/테스트 `true`, 운영 `false` | Swagger 공개 여부 (`true`/`false`) |
 | `DATABASE_URL` | 필수 | PostgreSQL 연결 URL |
 | `DATABASE_SSL` | `false` | TLS 및 인증서 검증. 운영에서는 `true` 필수 |
+| `AI_ADAPTER` | 코드 기본 `disabled`, 예제 `mock` | Mock은 개발/테스트 전용이며 실제 생성 음성으로 표시하지 않음 |
+| `MEDIA_ROOT` | `.data/media` | backend/.data 내부의 비공개 로컬 저장소 |
+| `PUBLIC_SHARING_ENABLED` | `false` | 공개/개인정보/신고 정책 승인 전 비활성 유지 |
 
 `CORS_ORIGINS`가 비어 있으면 브라우저 교차 출처 요청을 허용하지 않습니다. Android 네이티브 HTTP 통신에는 일반적으로 브라우저 CORS 설정이 적용되지 않습니다. 운영 환경에서 Swagger가 필요하다면 `SWAGGER_ENABLED=true`를 명시합니다.
 
@@ -63,3 +67,5 @@ docker run --rm -p 3000:3000 -e PORT=3000 -e DATABASE_URL="$DATABASE_URL" airang
 ## 개발 현황
 
 이슈·PR·실제 병합 SHA·검증 결과 및 미완료 영역은 [개발 진행 기록](docs/development-progress.md)에 유지합니다. 각 기능의 API와 정책은 `docs/`에 기록합니다. 실제 Android·AI·외부 콘텐츠 제공자 연결은 로컬 계약 검증과 구분합니다.
+
+시드는 프로젝트에서 작성한 개발용 놀이·짧은 동화 예제이며 실제 장소 데이터가 아닙니다. [AI 계약](docs/ai-contract.md), [생성 작업/캐시](docs/story-jobs.md), [직접 읽기/녹음](docs/story-playback.md), [탈퇴·삭제 추적](docs/account-deletion.md), [공개 후기·미디어·운영자 정책](docs/community.md)을 참고하세요. 외부 삭제 실패와 공개 파일 정리는 trusted `cleanup:voices`, `cleanup:accounts`, `cleanup:public-media` 명령으로 재시도하며 자동 배포/worker 인프라는 이번 작업에 포함하지 않습니다.
