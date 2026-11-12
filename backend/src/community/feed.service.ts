@@ -34,9 +34,15 @@ export class ReviewFeedService {
         `SELECT i.id,i.review_id FROM public_review_images i JOIN public_reviews r ON r.id=i.review_id JOIN media m ON m.id=i.source_media_id WHERE i.review_id=ANY($1::uuid[]) AND i.state='ready' AND m.state='ready' AND ${visibleReviewSql} ORDER BY i.position`,
         [rows.map((r) => r.id)],
       );
+    const counts: { review_id: string; count: number }[] =
+      await this.community.db.query(
+        'SELECT review_id,count(*)::int AS count FROM review_helpful WHERE review_id=ANY($1::uuid[]) GROUP BY review_id',
+        [rows.map((r) => r.id)],
+      );
     return rows.map((row) => ({
       ...row,
       authorAlias: '나들이 이웃',
+      helpfulCount: counts.find((c) => c.review_id === row.id)?.count ?? 0,
       images: images
         .filter((i) => i.review_id === row.id)
         .map((i) => ({

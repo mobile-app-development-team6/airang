@@ -17,8 +17,10 @@ export function validatePublicText(
   neighborhood: string,
   privateNames: string[] = [],
 ) {
-  const text = `${title}\n${body}`;
+  const text = `${title}\n${body}`.normalize('NFC');
   if (
+    !title.trim() ||
+    !body.trim() ||
     !/^[가-힣]{1,12}(구|동|읍|면|군)$/.test(neighborhood) ||
     /<[^>]*>|https?:|www\.|[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:\+82[ -]?)?0?1[016789][ -]?\d{3,4}[ -]?\d{4}|\d{4}[./-]\d{1,2}[./-]\d{1,2}|\d{1,2}\s*(살|개월|세)|\d{8,}|\d{2,3}\.\d{4,}/iu.test(
       text,
@@ -26,7 +28,7 @@ export function validatePublicText(
     privateNames.some(
       (name) =>
         name.trim().length >= 2 &&
-        text.toLowerCase().includes(name.trim().toLowerCase()),
+        text.toLowerCase().includes(name.normalize('NFC').trim().toLowerCase()),
     )
   )
     throw new BadRequestException({
@@ -41,7 +43,7 @@ export class SharingService {
     @Inject(CommunityService) private readonly community: CommunityService,
     @Inject(MediaService) private readonly media: MediaService,
   ) {}
-  private async source(m: EntityManager, f: string, id: string, u: string) {
+  async source(m: EntityManager, f: string, id: string, u: string) {
     const [row] = await m.query(
       "SELECT a.*,c.nickname AS current_child_name,u.display_name,f.name AS family_name FROM activities a JOIN children c ON c.id=a.child_id JOIN users u ON u.id=a.author_id JOIN families f ON f.id=a.family_id WHERE a.id=$1 AND a.family_id=$2 AND a.author_id=$3 AND a.kind='outing' AND a.deleted_at IS NULL",
       [id, f, u],

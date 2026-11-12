@@ -17,6 +17,7 @@ import { StoryPlayback1794481200000 } from './migrations/1794481200000-story-pla
 import { AccountDeletions1794481300000 } from './migrations/1794481300000-account-deletions.js';
 import { PublicReviews1794481400000 } from './migrations/1794481400000-public-reviews.js';
 import { ReviewMembership1794481500000 } from './migrations/1794481500000-review-membership.js';
+import { ReviewHelpful1794481600000 } from './migrations/1794481600000-review-helpful.js';
 
 export function databaseOptions(
   env: Record<string, unknown>,
@@ -76,6 +77,7 @@ export function databaseOptions(
       AccountDeletions1794481300000,
       PublicReviews1794481400000,
       ReviewMembership1794481500000,
+      ReviewHelpful1794481600000,
     ],
     synchronize: false,
     migrationsRun: false,
