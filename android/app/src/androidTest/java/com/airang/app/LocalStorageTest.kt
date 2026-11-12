@@ -56,4 +56,20 @@ class LocalStorageTest {
         assertFalse(rebooted.draft!!.timer.running)
         assertEquals(3000L, rebooted.draft!!.timer.accumulatedMs)
     }
+
+    @Test fun legacyDraftWithBlankTimeRestoresAsAReflection() {
+        val name = preferenceName()
+        val saved = RestoredSession(draft = PlayDraft(playId = "cups", timer = PlayTimer(bootCount = 7), memo = "작성 중"), screen = Screen.REFLECTION)
+        SessionStorage(context, name).save(saved)
+        val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
+        val legacy = org.json.JSONObject(prefs.getString("session", null)!!)
+        legacy.getJSONObject("draft").remove("finished")
+        legacy.remove("conditionOrigin"); legacy.remove("recordFilter")
+        prefs.edit().putString("session", legacy.toString()).commit()
+        val restored = SessionStorage(context, name).load(7)
+        assertTrue(restored.draft!!.finished)
+        assertEquals("작성 중", restored.draft!!.memo)
+        assertEquals("전체", restored.recordFilter)
+        assertEquals(Screen.HOME, restored.conditionOrigin)
+    }
 }

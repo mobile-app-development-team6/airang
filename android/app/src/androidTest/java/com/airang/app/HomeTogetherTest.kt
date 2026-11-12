@@ -53,14 +53,15 @@ class HomeTogetherTest {
         }
     }
 
-    @Test fun tabsAndUnimplementedActionsKeepTheCurrentScope() {
+    @Test fun tabsAndAvailableActionsRespectTheCurrentScope() {
         val repository = HomeRepository().apply { result.complete(emptyList()) }
         val model = model(repository)
         compose.setContent { AirangTheme { AirangApp(model) } }
         waitText("오늘의 작은 놀이부터 함께 시작해볼까요?")
         shot("HM-01", "HM-01")
         click("우리에게 맞는 놀이 찾기")
-        waitText("함께 놀이 기능을 준비하고 있어요.")
+        compose.onNodeWithTag("screen_PL-01").assertExists()
+        compose.onNodeWithTag("back").performClick()
         compose.onNodeWithTag("tab_홈").assertIsSelected()
         compose.onNodeWithTag("tab_함께하기").performClick()
         compose.onNodeWithTag("tab_함께하기").assertIsSelected()
@@ -71,11 +72,12 @@ class HomeTogetherTest {
         compose.runOnIdle { assertEquals("주말 나들이 기능을 준비하고 있어요.", model.state.value.message) }
         waitText("주말 나들이 기능을 준비하고 있어요.")
         shot("HM-02-feedback", "HM-02")
-        click("지금 맞는 놀이 찾기"); waitText("함께 놀이 기능을 준비하고 있어요.")
+        click("지금 맞는 놀이 찾기"); compose.onNodeWithTag("screen_PL-01").assertExists()
+        compose.onNodeWithTag("back").performClick()
         compose.onNodeWithTag("tab_함께하기").assertIsSelected()
         compose.onNodeWithTag("tab_기록").performClick()
         compose.onNodeWithTag("tab_기록").assertIsSelected()
-        waitText("성장 기록을 준비하고 있어요")
+        waitText("첫 순간을 기다리고 있어요")
         compose.onNodeWithTag("tab_마이").performClick()
         compose.onNodeWithTag("tab_마이").assertIsSelected()
         waitText("우리 가족 공간을 준비하고 있어요")
@@ -108,14 +110,17 @@ class HomeTogetherTest {
         val name = preferenceName()
         val boot = Settings.Global.getInt(application.contentResolver, Settings.Global.BOOT_COUNT, 0)
         val saved = RestoredSession(conditions = PlayConditions(minutes = 20, space = "실외"),
-            draft = PlayDraft(id = "draft", playId = "cups", timer = PlayTimer(3000, bootCount = boot), memo = "작성 중"),
+            draft = PlayDraft(id = "draft", playId = "cups", timer = PlayTimer(3000, bootCount = boot), memo = "작성 중", finished = true),
             screen = Screen.REFLECTION, selectedPlay = "cups", recordId = "previous")
         SessionStorage(application, name).save(saved)
         val repository = HomeRepository().apply { result.complete(emptyList()) }
         val active = mutableStateOf(model(repository, name))
         compose.setContent { AirangTheme { AirangApp(active.value) } }
+        compose.onNodeWithTag("screen_PL-05").assertExists()
+        compose.onNodeWithTag("back").performClick(); click("나중에 이어서 작성")
         compose.onNodeWithTag("tab_홈").assertIsSelected()
-        click("이어서 하기"); waitText("놀이 이어 하기 기능을 준비하고 있어요.")
+        click("이어서 하기"); compose.onNodeWithTag("screen_PL-05").assertExists()
+        compose.onNodeWithTag("back").performClick(); click("나중에 이어서 작성")
         compose.onNodeWithTag("tab_함께하기").performClick()
         assertEquals(saved.copy(screen = Screen.TOGETHER), SessionStorage(application, name).load(boot))
         compose.runOnIdle { active.value = model(repository, name) }
