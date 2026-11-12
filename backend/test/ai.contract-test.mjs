@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { HttpAiAdapter } from '../dist/ai/http-ai.adapter.js';
 import { MockAiAdapter } from '../dist/ai/mock-ai.adapter.js';
+import { DisabledAiAdapter } from '../dist/ai/disabled-ai.adapter.js';
 
 const voiceRequest = {
   familyId: 'family_1',
@@ -20,6 +21,15 @@ const synthesis = (voiceId) => ({
 });
 
 describe('explicit AI simulator', () => {
+  it('keeps an unconfigured adapter unavailable instead of returning simulated success', async () => {
+    const disabled = new DisabledAiAdapter();
+    await expect(disabled.registerVoice(voiceRequest)).rejects.toMatchObject({
+      code: 'UNAVAILABLE',
+    });
+    await expect(disabled.getJob('job_1')).rejects.toMatchObject({
+      code: 'UNAVAILABLE',
+    });
+  });
   it.each(['success', 'queued', 'partial', 'failed'])(
     'models %s, duplicate requests and in-flight resubmission',
     async (scenario) => {
@@ -61,6 +71,17 @@ describe('explicit AI simulator', () => {
       (await new MockAiAdapter('voice-failed').registerVoice(voiceRequest))
         .status,
     ).toBe('failed');
+  });
+  it('cancellation prevents late and repeated registration from resurrecting a voice', async () => {
+    const mock = new MockAiAdapter();
+    await mock.cancelVoiceRegistration(voiceRequest);
+    await expect(mock.registerVoice(voiceRequest)).rejects.toMatchObject({
+      code: 'CONFLICT',
+    });
+    const input = { ...voiceRequest, idempotencyKey: 'another_key' };
+    const voice = await mock.registerVoice(input);
+    await mock.cancelVoiceRegistration(input);
+    expect((await mock.getVoice(voice.voiceId)).status).toBe('deleted');
   });
   it('keeps family idempotency namespaces separate', async () => {
     const mock = new MockAiAdapter();
@@ -311,5 +332,15 @@ describe('HTTP adapter with a real local HTTP contract fixture', () => {
           audioHosts: ['audio.example.test'],
         }),
     ).toThrow();
+  });
+  it('cancels a registration by stable request ID when its external voice ID is unknown', async () => {
+    const client = await adapter((request, response) => {
+      expect(request.method).toBe('DELETE');
+      expect(request.url).toBe('/v1/voice-registrations/voice_request_1');
+      json(response, { requestId: 'voice_request_1', status: 'cancelled' });
+    });
+    await expect(
+      client.cancelVoiceRegistration(voiceRequest),
+    ).resolves.toBeUndefined();
   });
 });
