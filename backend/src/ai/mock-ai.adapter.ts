@@ -28,6 +28,7 @@ export class MockAiAdapter implements AiAdapter {
   private voices = new Map<string, VoiceResult>();
   private jobs = new Map<string, JobResult>();
   private requests = new Map<string, { fingerprint: string; id: string }>();
+  private cancelledVoices = new Set<string>();
   constructor(private readonly scenario: MockScenario = 'success') {}
 
   private key(kind: string, input: VoiceRequest | SynthesisRequest): string {
@@ -46,6 +47,8 @@ export class MockAiAdapter implements AiAdapter {
   }
   async registerVoice(input: VoiceRequest): Promise<VoiceResult> {
     validateVoiceRequest(input);
+    if (this.cancelledVoices.has(`${input.familyId}:${input.idempotencyKey}`))
+      throw new AiError('CONFLICT');
     if (this.scenario === 'timeout') throw new AiError('TIMEOUT', true);
     const id = this.key('voice', input);
     if (!this.voices.has(id))
@@ -112,6 +115,17 @@ export class MockAiAdapter implements AiAdapter {
         }),
       });
     return this.getJob(id);
+  }
+  async cancelVoiceRegistration(input: VoiceRequest): Promise<void> {
+    validateVoiceRequest(input);
+    if (this.scenario === 'delete-failed')
+      throw new AiError('UNAVAILABLE', true);
+    this.cancelledVoices.add(`${input.familyId}:${input.idempotencyKey}`);
+    const request = this.requests.get(
+      `voice:${input.familyId}:${input.idempotencyKey}`,
+    );
+    if (request)
+      this.voices.set(request.id, { voiceId: request.id, status: 'deleted' });
   }
   async getJob(jobId: string): Promise<JobResult> {
     validateId(jobId);

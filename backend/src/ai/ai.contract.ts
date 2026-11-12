@@ -6,6 +6,8 @@ export interface VoiceRequest {
   familyId: string;
   sampleMediaId: string;
   idempotencyKey: string;
+  sampleBase64?: string;
+  sampleContentType?: 'audio/wav';
 }
 export interface VoiceResult {
   voiceId: string;
@@ -37,6 +39,7 @@ export interface AiAdapter {
   registerVoice(input: VoiceRequest): Promise<VoiceResult>;
   getVoice(voiceId: string): Promise<VoiceResult>;
   deleteVoice(voiceId: string): Promise<VoiceResult>;
+  cancelVoiceRegistration(input: VoiceRequest): Promise<void>;
   synthesize(input: SynthesisRequest): Promise<JobResult>;
   getJob(jobId: string): Promise<JobResult>;
 }
@@ -65,6 +68,24 @@ export function validateVoiceRequest(input: VoiceRequest): void {
   validateId(input?.familyId);
   validateId(input?.sampleMediaId);
   validateId(input?.idempotencyKey);
+  if (
+    input.sampleBase64 !== undefined ||
+    input.sampleContentType !== undefined
+  ) {
+    if (
+      input.sampleContentType !== 'audio/wav' ||
+      typeof input.sampleBase64 !== 'string' ||
+      input.sampleBase64.length > 16777216
+    )
+      throw new AiError('INVALID_REQUEST');
+    const decoded = Buffer.from(input.sampleBase64, 'base64');
+    if (
+      decoded.length < 44 ||
+      decoded.length > 12 * 1024 * 1024 ||
+      decoded.toString('base64') !== input.sampleBase64
+    )
+      throw new AiError('INVALID_REQUEST');
+  }
 }
 export function validateSynthesis(input: SynthesisRequest): void {
   validateId(input?.familyId);

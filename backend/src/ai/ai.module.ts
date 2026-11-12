@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { AI_ADAPTER } from './ai.contract.js';
 import { HttpAiAdapter } from './http-ai.adapter.js';
 import { MockAiAdapter } from './mock-ai.adapter.js';
+import { DisabledAiAdapter } from './disabled-ai.adapter.js';
 
 @Module({
   imports: [ConfigModule],
@@ -11,12 +12,13 @@ import { MockAiAdapter } from './mock-ai.adapter.js';
       provide: AI_ADAPTER,
       inject: [ConfigService],
       useFactory: (config: ConfigService) => {
-        const mode = config.get<string>('AI_ADAPTER');
+        const mode = config.get<string>('AI_ADAPTER') ?? 'disabled';
+        if (mode === 'disabled') return new DisabledAiAdapter();
         if (mode === 'mock' && config.get('NODE_ENV') !== 'production')
           return new MockAiAdapter();
         if (mode !== 'http')
           throw new Error(
-            'AI_ADAPTER must explicitly select http or non-production mock',
+            'AI_ADAPTER must be disabled, http, or non-production mock',
           );
         return new HttpAiAdapter({
           baseUrl: config.getOrThrow('AI_BASE_URL'),
@@ -26,6 +28,9 @@ import { MockAiAdapter } from './mock-ai.adapter.js';
             .split(',')
             .map((host) => host.trim())
             .filter(Boolean),
+          allowLocalHttp:
+            config.get('NODE_ENV') !== 'production' &&
+            config.get('AI_ALLOW_LOCAL_HTTP') === 'true',
         });
       },
     },

@@ -215,6 +215,19 @@ export class HttpAiAdapter implements AiAdapter {
       await this.request('voices', 'POST', input, input.idempotencyKey),
     );
   }
+  async cancelVoiceRegistration(input: VoiceRequest): Promise<void> {
+    validateVoiceRequest(input);
+    const response = (await this.request(
+      `voice-registrations/${input.idempotencyKey}`,
+      'DELETE',
+      { familyId: input.familyId },
+    )) as { requestId?: unknown; status?: unknown } | null;
+    if (
+      response?.requestId !== input.idempotencyKey ||
+      response.status !== 'cancelled'
+    )
+      throw new AiError('INVALID_RESPONSE');
+  }
   async getVoice(id: string): Promise<VoiceResult> {
     validateId(id);
     const result = this.voice(await this.request(`voices/${id}`, 'GET'));
