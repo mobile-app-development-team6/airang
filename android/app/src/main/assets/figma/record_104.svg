@@ -1,0 +1,27 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="104" height="104" viewBox="0 0 104 104" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Illustrated / record">
+<path id="Vector" opacity="0.65" d="M52 100.75C72.6416 100.75 89.375 97.8399 89.375 94.25C89.375 90.6601 72.6416 87.75 52 87.75C31.3584 87.75 14.625 90.6601 14.625 94.25C14.625 97.8399 31.3584 100.75 52 100.75Z" fill="#E7CDD8"/>
+<path id="Vector_2" d="M74.75 11.375H30.875C24.5928 11.375 19.5 16.4678 19.5 22.75V79.625C19.5 85.9072 24.5928 91 30.875 91H74.75C81.0322 91 86.125 85.9072 86.125 79.625V22.75C86.125 16.4678 81.0322 11.375 74.75 11.375Z" fill="url(#paint0_linear_0_12)"/>
+<g id="Vector_3" opacity="0.8">
+<path d="M27.625 16.25V86.125Z" fill="black"/>
+<path d="M27.625 16.25V86.125" stroke-width="4" stroke-linecap="round" stroke="#D67D9B"/>
+</g>
+<path id="Vector_4" d="M66.625 30.875H45.5C41.0127 30.875 37.375 34.5127 37.375 39V63.375C37.375 67.8623 41.0127 71.5 45.5 71.5H66.625C71.1123 71.5 74.75 67.8623 74.75 63.375V39C74.75 34.5127 71.1123 30.875 66.625 30.875Z" fill="#FFFAFC"/>
+<path id="Vector_5" d="M55.25 43.875C48.75 35.75 39 45.5 45.5 52L56.875 61.75L68.25 52C74.75 45.5 63.375 35.75 58.5 43.875L56.875 45.5L55.25 43.875Z" fill="url(#paint1_linear_0_12)"/>
+<g id="Vector_6">
+<path d="M40.625 16.25V24.375ZM53.625 16.25V24.375ZM66.625 16.25V24.375Z" fill="black"/>
+<path d="M40.625 16.25V24.375M53.625 16.25V24.375M66.625 16.25V24.375" stroke-width="3.5" stroke-linecap="round" stroke="#FFF3F8"/>
+</g>
+<path id="Vector_7" d="M76.375 71.5V97.5L69.875 92.625L63.375 97.5V71.5" fill="#E8BC6E"/>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_12" x1="19.5" y1="11.375" x2="97.8766" y2="76.9554" gradientUnits="userSpaceOnUse">
+<stop stop-color="#F5C8D9"/>
+<stop offset="1" stop-color="#DD8DAE"/>
+</linearGradient>
+<linearGradient id="paint1_linear_0_12" x1="43.3564" y1="40.7872" x2="63.6931" y2="66.835" gradientUnits="userSpaceOnUse">
+<stop stop-color="#BCA2F1"/>
+<stop offset="1" stop-color="#7C60D9"/>
+</linearGradient>
+</defs>
+</svg>

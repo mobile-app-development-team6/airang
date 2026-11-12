@@ -1,0 +1,232 @@
+@file:OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+
+package com.airang.app.ui
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.*
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.*
+import com.airang.app.R
+
+object AirangSpacing {
+    val Xs = 4.dp
+    val Sm = 8.dp
+    val Md = 12.dp
+    val Lg = 16.dp
+    val Xl = 20.dp
+    val Screen = 24.dp
+}
+
+object AirangColors {
+    val Primary = Color(0xFF7C60D9)
+    val Ink = Color(0xFF252331)
+    val Secondary = Color(0xFF625D70)
+    val Muted = Color(0xFF85818F)
+    val Canvas = Color(0xFFF7F7FA)
+    val Soft = Color(0xFFF0EBFD)
+    val Line = Color(0xFFEEECF3)
+    val Peach = Color(0xFFFFF0E7)
+    val Mint = Color(0xFFEAF6F0)
+    val Green = Color(0xFF4E9A82)
+    val Background = Brush.linearGradient(listOf(Color(0xFFF4F0FB), Canvas))
+    val Feature = Brush.linearGradient(listOf(Color(0xFFEAE0FD), Color(0xFFF7EDF8)))
+    val Button = Brush.linearGradient(listOf(Color(0xFF8766DB), Color(0xFF7150C7)))
+}
+
+private val Noto = FontFamily(
+    Font(R.font.noto_sans_kr, FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
+    Font(R.font.noto_sans_kr, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
+    Font(R.font.noto_sans_kr, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700)))
+)
+
+@Composable fun AirangTheme(content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = lightColorScheme(primary = AirangColors.Primary, background = AirangColors.Canvas,
+        surface = Color.White, onSurface = AirangColors.Ink, onBackground = AirangColors.Ink,
+        secondaryContainer = AirangColors.Soft), typography = Typography(bodyLarge = TextStyle(fontFamily = Noto))) {
+        content()
+    }
+}
+
+@Composable fun AText(text: String, size: Int = 14, bold: Boolean = false, color: Color = AirangColors.Ink,
+    modifier: Modifier = Modifier, align: TextAlign? = null, lineHeight: Int = (size * 1.5).toInt()) {
+    Text(text, modifier, color = color, textAlign = align, style = TextStyle(fontFamily = Noto,
+        fontSize = size.sp, lineHeight = lineHeight.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+        letterSpacing = (-size * .015).sp, platformStyle = PlatformTextStyle(includeFontPadding = false)))
+}
+
+/** Render untouched Figma SVGs; fit their original aspect ratio into the design's illustration slot. */
+@Composable fun SvgAsset(file: String, size: Dp, modifier: Modifier = Modifier, description: String? = null, height: Dp = size) {
+    val assets = LocalContext.current.applicationContext.assets
+    val request = with(LocalDensity.current) { SvgImageKey(file, size.roundToPx().coerceAtLeast(1), height.roundToPx().coerceAtLeast(1)) }
+    // Keep the layout slot while loading off the UI thread. Key the entire request
+    // so changing an icon never displays the previous file's in-flight result.
+    key(request) {
+        val picture by produceState(SvgPictures.cached(request)?.asImageBitmap(), assets, request) {
+            value = SvgPictures.load(assets, request).asImageBitmap()
+        }
+        Canvas(modifier.size(size, height).then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)) {
+            picture?.let { image ->
+                val ratio = minOf(this.size.width / image.width, this.size.height / image.height)
+                val w = (image.width * ratio).toInt().coerceAtLeast(1)
+                val h = (image.height * ratio).toInt().coerceAtLeast(1)
+                drawImage(image, dstOffset = IntOffset(((this.size.width-w)/2).toInt(), ((this.size.height-h)/2).toInt()),
+                    dstSize = IntSize(w, h), filterQuality = FilterQuality.Low)
+            }
+        }
+    }
+}
+
+// Export each placed instance's illustration layer: master SVGs are 24px and their
+// unscaled stroke widths do not match Figma's resized instances.
+fun illustration(name: String, size: Dp = 40.dp): String = when (name) {
+    "smile" -> "smile_44"
+    "book" -> when (size) { 34.dp -> "book_34"; 40.dp -> "hm02_airang_ui_icon_book"; else -> "book_44" }
+    "pin" -> if (size == 34.dp) "pin_34" else "hm02_airang_ui_icon_pin"
+    "record" -> when (size) { 34.dp -> "record_34"; 128.dp -> "record_128"; else -> "record_104" }
+    else -> when (size) { 34.dp -> "play_34"; 72.dp -> "play_72"; 80.dp -> "play_80"; 88.dp -> "play_88"; else -> "play_40" }
+}
+
+@Composable fun PrimaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier,
+    enabled: Boolean = true, loading: Boolean = false, secondary: Boolean = false, tag: String = label) {
+    val shape = RoundedCornerShape(12.dp)
+    val interaction = remember { MutableInteractionSource() }
+    val background = when { loading || secondary -> Brush.linearGradient(listOf(AirangColors.Soft, AirangColors.Soft))
+        !enabled -> Brush.linearGradient(listOf(AirangColors.Line, AirangColors.Line)); else -> AirangColors.Button }
+    Row(modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape).background(background)
+        .clickable(interactionSource = interaction, indication = LocalIndication.current,
+            enabled = enabled && !loading, role = Role.Button, onClick = onClick).testTag(tag)
+        .semantics { if (!enabled || loading) disabled() }.padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        if (loading) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
+        AText(label, 14, true, if (loading || secondary) AirangColors.Primary else if (enabled) Color.White else AirangColors.Muted,
+            Modifier.weight(1f, fill = false), TextAlign.Center)
+        if (enabled && !loading) { Spacer(Modifier.width(8.dp)); SvgAsset("hm01_icon_arrow", 18.dp) }
+    }
+}
+
+@Composable fun WhiteCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null,
+    padding: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    Box(modifier) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White)
+            .then(if (onClick != null) Modifier.clickable(interactionSource = interaction, indication = LocalIndication.current, role = Role.Button, onClick = onClick) else Modifier)
+            .padding(padding), verticalArrangement = Arrangement.spacedBy(AirangSpacing.Sm), content = content)
+    }
+}
+
+@Composable fun Notice(title: String, body: String, modifier: Modifier = Modifier) {
+    Box(modifier) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(AirangColors.Soft).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(AirangSpacing.Sm)) {
+            AText(title, 14, true); AText(body, 12, color = AirangColors.Secondary)
+        }
+    }
+}
+
+@Composable fun Intro(title: String, subtitle: String, eyebrow: String? = null, size: Int = 24) {
+    Box {
+        Column(verticalArrangement = Arrangement.spacedBy(AirangSpacing.Xs)) {
+            eyebrow?.let { AText(it, 12, true, AirangColors.Primary) }
+            AText(title, size, true); AText(subtitle, 14, color = AirangColors.Secondary)
+        }
+    }
+}
+
+@Composable fun Feature(title: String, subtitle: String, icon: String, iconSize: Dp = 80.dp) {
+    Box {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(AirangColors.Feature).padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(AirangSpacing.Md)) {
+            SvgAsset(illustration(icon, iconSize), iconSize)
+            AText(title, 18, true, align = TextAlign.Center)
+            AText(subtitle, 12, color = AirangColors.Secondary, align = TextAlign.Center)
+        }
+    }
+}
+
+@Composable fun ContentRow(title: String, body: String, meta: String, icon: String, onClick: (() -> Unit)? = null,
+    illustrationFile: String? = null, large: Boolean = false, chevron: Boolean = false) {
+    WhiteCard(onClick = onClick) {
+        Row(horizontalArrangement = Arrangement.spacedBy(AirangSpacing.Md), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(if (large) 64.dp else 56.dp).clip(RoundedCornerShape(16.dp))
+                .background(if (large && icon == "smile") AirangColors.Mint else if (large && icon == "book") AirangColors.Peach else AirangColors.Soft), contentAlignment = Alignment.Center) {
+                val iconSize = if (large) 44.dp else 40.dp
+                SvgAsset(illustrationFile ?: illustration(icon, iconSize), iconSize)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AirangSpacing.Xs)) {
+                AText(title, 14, true); AText(body, 12, color = AirangColors.Secondary)
+                AText(meta, 11, color = if (large) AirangColors.Green else AirangColors.Muted)
+            }
+            if (chevron) SvgAsset("hm01_icon_chevron", 14.dp)
+        }
+    }
+}
+
+@Composable fun Choices(options: List<String>, selected: String?, onSelect: ((String) -> Unit)? = null, label: String? = null) {
+    Box {
+        Column(verticalArrangement = Arrangement.spacedBy(AirangSpacing.Sm)) {
+            label?.let { AText(it, 14, true) }
+            Row(Modifier.fillMaxWidth().then(if (onSelect != null) Modifier.selectableGroup() else Modifier), horizontalArrangement = Arrangement.spacedBy(AirangSpacing.Sm)) {
+                options.forEach { option ->
+                    val active = selected == option
+                    val targetColor = if (active) AirangColors.Soft else Color.White
+                    Box(Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).background(targetColor)
+                        .then(if (onSelect != null) Modifier.clickable(role = Role.RadioButton) { onSelect(option) }.semantics { this.selected = active } else Modifier)
+                        .padding(horizontal = 8.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
+                        AText((if (active) "✓ " else "") + option, 12, active,
+                            if (active) AirangColors.Primary else AirangColors.Secondary, align = TextAlign.Center)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable fun AirangField(label: String, value: String, onChange: (String) -> Unit, helper: String,
+    numeric: Boolean = false, enabled: Boolean = true, error: Boolean = false, tag: String = label) {
+    Column(verticalArrangement = Arrangement.spacedBy(AirangSpacing.Sm)) {
+        AText(label, 14, true)
+        OutlinedTextField(value, onChange, Modifier.fillMaxWidth().testTag(tag), enabled = enabled,
+            textStyle = TextStyle(fontFamily = Noto, fontSize = 14.sp, color = AirangColors.Secondary),
+            shape = RoundedCornerShape(12.dp), singleLine = numeric, minLines = 1, maxLines = if (numeric) 1 else 6,
+            keyboardOptions = KeyboardOptions(keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text),
+            isError = error, suffix = if (numeric) ({ AText("분", 14, color = AirangColors.Muted) }) else null,
+            colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Color.White, unfocusedContainerColor = Color.White,
+                unfocusedBorderColor = AirangColors.Line, focusedBorderColor = AirangColors.Primary))
+        AText(helper, 11, color = if (error) MaterialTheme.colorScheme.error else AirangColors.Muted)
+    }
+}
+
+@Composable fun SkeletonRows() {
+    Column(verticalArrangement = Arrangement.spacedBy(AirangSpacing.Lg), modifier = Modifier.semantics { contentDescription = "불러오는 중" }) {
+        repeat(3) { WhiteCard {
+            listOf(.3f, .85f, .45f).forEach { fraction ->
+                Box(Modifier.fillMaxWidth(fraction).height(12.dp).clip(RoundedCornerShape(6.dp)).background(AirangColors.Line))
+            }
+        } }
+    }
+}
+
+@Composable fun ErrorNotice(message: String, retry: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(AirangSpacing.Md)) {
+        Notice("잠시 연결이 어려워요", message, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        PrimaryButton("다시 시도", retry, secondary = true)
+    }
+}
