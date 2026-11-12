@@ -1,0 +1,22 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Filled illustration / heart" clip-path="url(#clip0_0_134)">
+<path id="Vector" opacity="0.65" d="M7 13.125C10.0203 13.125 12.4688 12.7332 12.4688 12.25C12.4688 11.7668 10.0203 11.375 7 11.375C3.97969 11.375 1.53125 11.7668 1.53125 12.25C1.53125 12.7332 3.97969 13.125 7 13.125Z" fill="#DED2F4"/>
+<path id="Vector_2" d="M6.34375 10.5L1.96875 6.5625C-0.875 3.9375 2.625 0.21875 5.25 2.84375L6.34375 4.15625L7.65625 2.84375C10.2812 0.21875 13.7812 3.9375 10.9375 6.5625L6.34375 10.5Z" fill="url(#paint0_linear_0_134)"/>
+<path id="Vector_3" d="M2.84375 3.0625C3.5 2.1875 4.15625 2.1875 5.03125 2.84375" stroke-width="3" stroke-linecap="round" stroke="#E4D8FF"/>
+<path id="Vector_4" d="M10.2812 12.4688L7 9.625C5.03125 7.875 7.4375 5.25 9.1875 7.21875L10.2812 8.09375L11.1562 7.21875C13.125 5.25 15.5312 7.875 13.5625 9.625L10.2812 12.4688Z" fill="url(#paint1_linear_0_134)"/>
+<path id="Vector_5" d="M8.09375 7.65625C8.53125 7.21875 8.96875 7.21875 9.40625 7.65625" stroke-width="2" stroke-linecap="round" stroke="#FFE5ED"/>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_134" x1="0.910078" y1="1.94712" x2="9.183" y2="12.6703" gradientUnits="userSpaceOnUse">
+<stop stop-color="#BCA2F1"/>
+<stop offset="1" stop-color="#7C60D9"/>
+</linearGradient>
+<linearGradient id="paint1_linear_0_134" x1="6.26291" y1="6.51802" x2="11.9555" y2="14.2023" gradientUnits="userSpaceOnUse">
+<stop stop-color="#F5C8D9"/>
+<stop offset="1" stop-color="#DD8DAE"/>
+</linearGradient>
+<clipPath id="clip0_0_134">
+<rect width="14" height="14" fill="white"/>
+</clipPath>
+</defs>
+</svg>
