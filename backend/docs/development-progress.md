@@ -18,8 +18,8 @@ GitHub 연결 앱은 422를 반환했으나 기존 Git credential을 사용하�
 | BE-09 | #17 (closed) | feature/17-backend-content (삭제) | #41 (merged) | 1643512e1eafcbbeb2fc28663e35ef24cefa27cb | Done | Jest HTTP 25, migration integration 1, typecheck/build/lint, CLI 5 migrations 적용, seed 4→0 검증 | 개발 예제임을 표시; 실제 외부 장소 데이터 없음 |
 | BE-10 | #18 (closed) | feature/18-backend-media (삭제) | #43 (merged) | 8e628e2317fe08d6e8cb00f8815420e976ae5810 | Done | Jest HTTP 35, migration integration 1, health E2E1, typecheck/build/lint 통과 | 로컬 저장소; 실제 앱 녹음·AI 등록 미검증 |
 | BE-11 | #19 (closed) | feature/19-backend-play-recommendations (삭제) | #44 (merged) | f549b51f4ffc8f2bd4a7c0a7dbbca41177daeccf | Done | Jest HTTP 39, migration integration 1, typecheck/build/lint 통과; BE-12 실제 활동 반응 연계 | 규칙 기반 추천; 실제 Android·추천 품질 미검증 |
-| BE-12 | #20 | feature/20-backend-activities | 생성 예정 | — | In Progress | Jest HTTP 45, migration integration1, typecheck/build/lint 통과 | PR 예정; 실제 앱 네트워크 연결 미검증 |
-| BE-13 | #21 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
+| BE-12 | #20 (closed) | feature/20-backend-activities (삭제) | #45 (merged) | 37f2d4646af0a510ebb28c5930477943436e3346 | Done | Jest HTTP 45, migration integration1, typecheck/build/lint 통과 | 실제 앱 네트워크 연결 미검증 |
+| BE-13 | #21 (open) | feature/21-backend-outings | 생성 예정 | — | Blocked | 로컬 API 및 직접 나들이 저장 구현; Jest HTTP48, typecheck/build/lint 통과 | 실제 장소 데이터·외부 제공자/계약/키 부재. 이슈 종료하지 않음 |
 | BE-14 | #22 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
 | BE-15 | #23 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
 | BE-16 | #24 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
