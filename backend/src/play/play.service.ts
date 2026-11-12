@@ -111,11 +111,25 @@ export class PlayService {
           row.count,
         ]),
       );
+      const activityHistory = await manager.query(
+        "SELECT content_id,count(*)::int AS count,count(*) FILTER(WHERE reaction='아쉬워요')::int AS disappointed FROM activities WHERE family_id=$1 AND child_id=$2 AND kind='play' AND deleted_at IS NULL AND happened_at>=now()-interval '7 days' GROUP BY content_id",
+        [familyId, input.childId],
+      );
+      const activityScores = new Map<string, number>(
+        activityHistory.map(
+          (row: {
+            content_id: string;
+            count: number;
+            disappointed: number;
+          }) => [row.content_id, row.count * 10 + row.disappointed * 5],
+        ),
+      );
       const ranked = candidates
         .map((item, index) => ({
           item,
           score:
             (counts.get(item.id) ?? 0) * 10 +
+            (activityScores.get(item.id) ?? 0) +
             (input.mood === '보통' || item.details.mood === input.mood ? 0 : 3),
           tie: (index + input.variation) % Math.max(candidates.length, 1),
         }))
