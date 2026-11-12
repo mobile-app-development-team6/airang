@@ -3,6 +3,7 @@ import {
   Inject,
   Injectable,
   UnauthorizedException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { CommunityService, reviewMissing } from './community.service.js';
 import {
@@ -13,11 +14,13 @@ import {
 import { visibleReviewSql } from './feed.service.js';
 import { decodeCursor, encodeCursor } from '../common/cursor.js';
 import type { EditReviewDto, MyReviewsDto } from './interactions.dto.js';
+import { MediaService } from '../media/media.service.js';
 @Injectable()
 export class ReviewInteractionsService {
   constructor(
     @Inject(CommunityService) private readonly community: CommunityService,
     @Inject(SharingService) private readonly sharing: SharingService,
+    @Inject(MediaService) private readonly media: MediaService,
   ) {}
   async helpful(id: string, u: string) {
     this.community.requireEnabled();
@@ -104,6 +107,21 @@ export class ReviewInteractionsService {
         [id],
       );
     });
+    await this.cleanupReviewImages(id);
+  }
+  private async cleanupReviewImages(id: string) {
+    const images: { storage_key: string }[] = await this.community.db.query(
+      'SELECT storage_key FROM public_review_images WHERE review_id=$1 AND storage_key IS NOT NULL',
+      [id],
+    );
+    const result = await this.media.cleanupPublicCopies(
+      images.map((image) => image.storage_key),
+    );
+    if (result.remaining)
+      throw new ServiceUnavailableException({
+        code: 'PUBLIC_MEDIA_DELETE_PENDING',
+        message: 'Public access was withdrawn; physical cleanup needs retry',
+      });
   }
   async mine(u: string, q: MyReviewsDto) {
     const values: unknown[] = [u];

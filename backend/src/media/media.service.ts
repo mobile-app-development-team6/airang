@@ -254,6 +254,40 @@ export class MediaService {
     );
   }
   /** Internal cleanup only: caller must first persist an account deletion task. */
+  async cleanupPublicCopies(keys?: string[]) {
+    const token = randomUUID();
+    const rows: { id: string; storage_key: string }[] = await this.db.query(
+      `WITH candidates AS (
+      SELECT id FROM public_media_deletions WHERE state='pending' AND (lease_until IS NULL OR lease_until<now()) AND ($1::text[] IS NULL OR storage_key=ANY($1)) ORDER BY created_at,id LIMIT 100 FOR UPDATE SKIP LOCKED
+      ),changed AS (UPDATE public_media_deletions d SET token=$2,lease_until=now()+interval '5 minutes',attempts=attempts+1 FROM candidates c WHERE d.id=c.id RETURNING d.id,d.storage_key) SELECT * FROM changed`,
+      [keys ?? null, token],
+    );
+    for (const row of rows) {
+      try {
+        await this.removePublicCopy(row.storage_key);
+        await this.db.transaction(async (m) => {
+          await m.query(
+            "UPDATE public_review_images SET state='deleted',storage_key=NULL,bytes=NULL WHERE storage_key=$1 AND state='deleting'",
+            [row.storage_key],
+          );
+          await m.query(
+            "UPDATE public_media_deletions SET state='deleted',deleted_at=now(),token=NULL,lease_until=NULL,error_code=NULL WHERE id=$1 AND token=$2",
+            [row.id, token],
+          );
+        });
+      } catch {
+        await this.db.query(
+          "UPDATE public_media_deletions SET error_code='FILE_DELETE_FAILED',token=NULL,lease_until=NULL WHERE id=$1 AND token=$2",
+          [row.id, token],
+        );
+      }
+    }
+    const [count] = await this.db.query(
+      "SELECT count(*)::int AS remaining FROM public_media_deletions WHERE state='pending' AND ($1::text[] IS NULL OR storage_key=ANY($1))",
+      [keys ?? null],
+    );
+    return { attempted: rows.length, remaining: count.remaining };
+  }
   async createPublicCopy(id: string, userId: string) {
     const row = await this.row(id, userId);
     if (row.purpose !== 'image' || row.uploaded_by !== userId) throw missing();
