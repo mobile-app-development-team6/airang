@@ -43,9 +43,10 @@ class AirangLaunchTest {
     })
 
     @Composable private fun Fixture(modifier: Modifier = Modifier, enabled: Boolean = true,
-        onPrepare: () -> Unit = {}, onClick: () -> Unit = {}) {
+        onPrepare: () -> Unit = {}, onCompose: () -> Unit = {}, onClick: () -> Unit = {}) {
         CompositionLocalProvider(LocalAirangMotionEnabled provides enabled) {
             AirangLaunch(modifier) {
+                SideEffect(onCompose)
                 DisposableEffect(Unit) { onPrepare(); onDispose { } }
                 Box(Modifier.fillMaxSize().background(Color.White).testTag("saved_destination"), contentAlignment = Alignment.Center) {
                     Button(onClick, Modifier.testTag("app_action")) { Text("저장된 놀이 이어가기") }
@@ -108,7 +109,8 @@ class AirangLaunchTest {
     @Test fun preparesDestinationBeforeTransitionAndKeepsTheSameInstance() {
         compose.mainClock.autoAdvance = false
         var preparations = 0
-        compose.setContent { Fixture(onPrepare = { preparations++ }) }
+        var compositions = 0
+        compose.setContent { Fixture(onPrepare = { preparations++ }, onCompose = { compositions++ }) }
         compose.mainClock.advanceTimeByFrame()
         assertEquals("Content should be prepared before the opening starts moving", 1, preparations)
         compose.onNodeWithTag("app_action").assertDoesNotExist()
@@ -118,6 +120,7 @@ class AirangLaunchTest {
         compose.mainClock.advanceTimeBy(600)
         compose.onNodeWithTag("app_action").assertIsDisplayed()
         assertEquals("Hand-off must reuse the prepared destination", 1, preparations)
+        assertEquals("Opening state must not recompose unrelated destination content", 1, compositions)
     }
 
     @OptIn(ExperimentalTestApi::class)
