@@ -8,8 +8,8 @@ GitHub 연결 앱은 422를 반환했으나 기존 Git credential을 사용하�
 
 | BE ID | GitHub Issue | Branch | PR | Merge SHA | Status | Tests | Blockers |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| BE-01 | #5 | chore/백엔드-프로젝트-초기세팅 | #6 | 365c02e | Done | 기존 unit 1, build 통과 | — |
-| BE-02 | #11 (closed) | chore/backend-database | #36 (merged) | 7f98b098ea5391f08e0632804a3ff3fe446f1420 | Done | typecheck/build/lint, unit 2, PostgreSQL integration 1, HTTP E2E 1 통과 | 상세 명세 미접근 |
+| BE-01 | #5 (closed) | chore/백엔드-프로젝트-초기세팅 | #6 (merged) | 365c02ea75572939e272e897de29e738bc4a0a84 | Done | 기존 unit 1, build 통과 | — |
+| BE-02 | #11 (closed) | chore/backend-database (삭제) | #36 (merged) | 7f98b098ea5391f08e0632804a3ff3fe446f1420 | Done | typecheck/build/lint, unit 2, PostgreSQL integration 1, HTTP E2E 1 통과 | 상세 명세 미접근 |
 | BE-04 | #12 (closed) | feat/backend-ai-contract (삭제) | #37 (merged) | 4c55abb0a0da43c7ee082a6c01f4d2907cce5ea8 | Done | npm ci, typecheck/build/lint, unit 2, PostgreSQL integration 1, HTTP E2E 1, Jest 계약 23 통과 | 제안 계약이며 실제 외부 AI/Android 미연동 |
 | BE-05 | #13 (closed) | feature/13-backend-auth (삭제) | #38 (merged) | 40da19e86f2c015e21b1c2f136c3eae7d97d743c | Done | Node 24.22.3, build/typecheck/lint, Jest 인증 HTTP 11, migration integration 1, health E2E 1, 기존 unit 2 및 AI 계약 23 통과 | 실제 Android·Firebase/소셜 인증 미연동 |
 | BE-06 | #14 (closed) | feature/14-backend-family (삭제) | #39 (merged) | bf5c354bb2cfa1f40e72cd27024a9cc97c0964a9 | Done | 인증·가족 Jest HTTP 16, migration integration 1, health E2E 1, typecheck/build/lint 통과 | 상세 명세 미접근 |
@@ -33,7 +33,7 @@ GitHub 연결 앱은 422를 반환했으나 기존 Git credential을 사용하�
 | BE-25 | #32 (closed) | feature/32-backend-review-helpful-edit (삭제) | #57 (merged) | 744ff8d6f5607c643e961856feeacd2bbd725345 | Done | 후기 HTTP16, 17 migrations up/down/up 통합1, typecheck/build/lint 통과; 동시 도움/수정 및 원본 보존 검증 | 공개 정책 미확정으로 기본 비활성 |
 | BE-26 | #33 (closed) | feature/33-backend-review-moderation (삭제) | #58 (merged) | 795018e37ef5cd34e42eb7e24a7d488af5fd8a59 | Done | 후기 HTTP21, 18 migrations up/down/up 통합1, typecheck/build/lint 통과; 감사 이력 cursor와 운영자 권한 회수 검증 | 신고/공개 운영 정책 미확정으로 기본 비활성 |
 | BE-27 | #34 (closed) | feature/34-backend-public-media-cleanup (삭제) | #59 (merged) | a6216d2538164f9cb68714e61d1e7420b2191a88 | Done | 전체 HTTP105, 19 migrations up/down/up 통합1, typecheck/build/lint 통과; 실제 unlink 실패/복구·계정 cascade·신고자 상세 제거 검증 | 공개 정책 기본 비활성; 강제 종료 고아 파일은 로컬 저장소의 제한 |
-| BE-28 | #35 (open) | feature/35-backend-community-e2e | 생성 예정 | — | In Progress | npm ci, typecheck/lint/build, unit2, 19 migrations 통합1, health E2E1, AI계약26, HTTP109(23 suites), OpenAPI87 경로 일치 및 CLI/seed0 통과 | 공개 정책 기본 비활성; 실제 앱/외부 AI 검증은 BE-21 별도 열린 의존성 |
+| BE-28 | #35 (closed) | feature/35-backend-community-e2e (삭제) | #60 (merged) | af3b1cb8366fcfee6b2250f941fc585f69f04bd4 | Done | npm ci, typecheck/lint/build, unit2, 19 migrations 통합1, health E2E1, AI계약26, HTTP109(23 suites), OpenAPI87 경로 일치 및 CLI/seed0 통과 | 공개 정책 기본 비활성; 실제 앱/외부 AI 검증은 BE-21 별도 열린 의존성 |
 
 BE-01은 기존 #5 및 merged PR #6을 재사용했습니다. 나머지 25개 이슈는 #11~35로 등록했습니다. 제목의 BE ID가 내부 번호이며 GitHub 번호와 다릅니다. 제외 대상 BE-03/20/29/30/31~34 이슈는 생성하지 않았습니다.
 
