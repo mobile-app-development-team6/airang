@@ -24,8 +24,8 @@ GitHub 연결 앱은 422를 반환했으나 기존 Git credential을 사용하�
 | BE-15 | #23 (closed) | feature/23-backend-stories-casting (삭제) | #48 (merged) | 50dd3661ac4b961a9d56bd81225cfe98676275ae | Done | Jest HTTP55, 10 migrations up/down/up 통합1, typecheck/build/lint, 기존 시드 역할3·문장4 backfill 및 seed0 검증 | 실제 AI 음성·Android 미검증 |
 | BE-16 | #24 (open) | feature/24-backend-voices (삭제) | #49 (merged; Refs) | 7f546027f0d7e2aa08ffcd9fed72aeb6ca95e8e1 | Blocked | 로컬 등록·WAV 전달·동의/권한·철회/삭제·취소 구현; HTTP61, AI 계약26, 11 migrations 통합1, health E2E1, typecheck/build/lint 통과 | 실제 AI 제공자 계약/키·요청 취소/삭제 보장 실검증 부재. 이슈 종료하지 않음 |
 | BE-17 | #25 (open) | feature/25-backend-story-jobs (삭제) | #50 (merged; Refs) | f3911c63faea4bb9583cb4eddcc0ce1a15fb4d2f | Blocked | HTTP67, AI 계약26, 12 migrations up/down/up 통합1, typecheck/build/lint 통과; 폴링 실패 복구·늦은 생성 응답 차단 검증 | 실제 AI 제공자 오디오/만료/철회 보장 미검증. 이슈 종료하지 않음 |
-| BE-18 | #26 (open) | feature/26-backend-story-playback | 생성 예정 | — | In Progress | HTTP72, 13 migrations up/down/up 통합1, unit2, health E2E1, typecheck/build/lint 통과 | AI 없이 직접 읽기 가능. 실제 앱 재생기는 미검증 |
-| BE-19 | #27 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
+| BE-18 | #26 (closed) | feature/26-backend-story-playback (삭제) | #51 (merged) | 3b143c2f57e3c63bba9ba628605ce45a300e3e34 | Done | HTTP72, 13 migrations up/down/up 통합1, unit2, health E2E1, typecheck/build/lint 통과 | AI 없이 직접 읽기 가능. 실제 앱 재생기는 미검증 |
+| BE-19 | #27 (open) | feature/27-backend-account-cleanup | 생성 예정 | — | Blocked | HTTP76, 14 migrations up/down/up 통합1, typecheck/build/lint 통과; 실제 unlink·외부 삭제 실패 복구·타 가족 보존 검증 | 실제 AI 파생물 삭제 보장 미검증. 이슈 종료하지 않음 |
 | BE-21 | #28 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
 | BE-22 | #29 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
 | BE-23 | #30 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
