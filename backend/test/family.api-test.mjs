@@ -85,6 +85,11 @@ describe('family isolation, invitation and role lifecycle', () => {
       .expect(403);
   });
   it('rejects expired and revoked invitations and serializes competing accepts', async () => {
+    await api(
+      'delete',
+      `/families/${family.id}/invites/${randomUUID()}`,
+      owner,
+    ).expect(404);
     const expired = (
       await api('post', `/families/${family.id}/invites`, owner)
         .send({ idempotencyKey: randomUUID() })
