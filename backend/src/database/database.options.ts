@@ -7,6 +7,7 @@ import { ChildrenSupplies1794480300000 } from './migrations/1794480300000-childr
 import { Catalog1794480400000 } from './migrations/1794480400000-catalog.js';
 import { CatalogItem } from './entities/catalog-item.entity.js';
 import { UserPreferences1794480500000 } from './migrations/1794480500000-user-preferences.js';
+import { Media1794480600000 } from './migrations/1794480600000-media.js';
 
 export function databaseOptions(
   env: Record<string, unknown>,
@@ -56,6 +57,7 @@ export function databaseOptions(
       ChildrenSupplies1794480300000,
       Catalog1794480400000,
       UserPreferences1794480500000,
+      Media1794480600000,
     ],
     synchronize: false,
     migrationsRun: false,
