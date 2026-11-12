@@ -1,7 +1,0 @@
-<resources>
-    <string name="brand_name">AIRANG</string>
-    <string name="mock_mode_title">로컬 개발 모드</string>
-    <string name="mock_mode_description">외부 서비스 설정 없이 실행할 수 있어요.\n홈과 함께하기 화면은 다음 작업에서 연결됩니다.</string>
-    <string name="real_mode_title">실제 연동 모드</string>
-    <string name="real_mode_description">서버 연결 설정이 필요해요.\n인증과 데이터 연동은 아직 준비 중입니다.</string>
-</resources>
