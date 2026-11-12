@@ -44,7 +44,8 @@ data class PlayDraft(
     val id: String = UUID.randomUUID().toString(), val playId: String,
     val createdAt: Long = System.currentTimeMillis(), val timer: PlayTimer,
     val step: Int = 0, val reaction: String = "", val minutesInput: String = "",
-    val memo: String = "", val photoUri: String = "", val editing: Boolean = false
+    val memo: String = "", val photoUri: String = "", val editing: Boolean = false,
+    val finished: Boolean = false
 ) {
     val valid: Boolean get() = reaction in reactions && minutesInput.toIntOrNull() in 1..1440 && memo.length <= 200
     companion object { val reactions = listOf("즐거워요", "괜찮아요", "아쉬워요") }

@@ -34,7 +34,8 @@ class LocalRecordStorage(context: Context, preferenceName: String = "airang_reco
 
 data class RestoredSession(
     val conditions: PlayConditions = PlayConditions(), val draft: PlayDraft? = null,
-    val screen: Screen = Screen.HOME, val selectedPlay: String = "cups", val recordId: String? = null
+    val screen: Screen = Screen.HOME, val selectedPlay: String = "cups", val recordId: String? = null,
+    val conditionOrigin: Screen = Screen.HOME, val recordFilter: String = "전체"
 )
 
 class SessionStorage(context: Context, preferenceName: String = "airang_session_v1") {
@@ -51,12 +52,15 @@ class SessionStorage(context: Context, preferenceName: String = "airang_session_
                 val t = d.getJSONObject("timer")
                 PlayDraft(d.getString("id"), d.getString("playId"), d.getLong("createdAt"),
                     PlayTimer(t.getLong("accumulated"), if (t.isNull("runningSince")) null else t.getLong("runningSince"), t.getInt("boot")).recover(boot),
-                    d.getInt("step"), d.getString("reaction"), d.getString("minutes"), d.getString("memo"), d.optString("photo"), d.optBoolean("editing"))
+                    d.getInt("step"), d.getString("reaction"), d.getString("minutes"), d.getString("memo"), d.optString("photo"), d.optBoolean("editing"),
+                    d.optBoolean("finished", o.optString("screen") == Screen.REFLECTION.name || d.optString("minutes").isNotBlank() || d.optBoolean("editing")))
             }
             val screen = Screen.valueOf(o.getString("screen"))
             RestoredSession(conditions, draft,
                 if (screen in listOf(Screen.TIMER, Screen.REFLECTION) && draft == null) Screen.HOME else screen,
-                o.getString("play"), o.optString("record").takeIf { it.isNotBlank() })
+                o.getString("play"), o.optString("record").takeIf { it.isNotBlank() },
+                runCatching { Screen.valueOf(o.optString("conditionOrigin")) }.getOrDefault(Screen.HOME),
+                o.optString("recordFilter", "전체"))
         }.getOrDefault(RestoredSession())
     }
     fun save(session: RestoredSession) {
@@ -66,11 +70,12 @@ class SessionStorage(context: Context, preferenceName: String = "airang_session_
                 put("minutes", c.minutes); put("mood", c.mood); put("space", c.space); put("age", c.age)
                 put("materials", JSONArray(c.materials.toList()))
             })
+            put("conditionOrigin", session.conditionOrigin.name); put("recordFilter", session.recordFilter)
             put("screen", session.screen.name); put("play", session.selectedPlay); put("record", session.recordId ?: "")
             session.draft?.let { d -> put("draft", JSONObject().apply {
                 put("id", d.id); put("playId", d.playId); put("createdAt", d.createdAt); put("step", d.step)
                 put("reaction", d.reaction); put("minutes", d.minutesInput); put("memo", d.memo)
-                put("photo", d.photoUri); put("editing", d.editing)
+                put("photo", d.photoUri); put("editing", d.editing); put("finished", d.finished)
                 put("timer", JSONObject().apply {
                     put("accumulated", d.timer.accumulatedMs); put("runningSince", d.timer.runningSinceMs ?: JSONObject.NULL)
                     put("boot", d.timer.bootCount)
