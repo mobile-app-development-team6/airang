@@ -28,8 +28,8 @@ GitHub 연결 앱은 422를 반환했으나 기존 Git credential을 사용하�
 | BE-19 | #27 (open) | feature/27-backend-account-cleanup (삭제) | #52 (merged; Refs) | 273b1ed42145d030ca2171e3ddf54789bf3b3063 | Blocked | HTTP76, 14 migrations up/down/up 통합1, typecheck/build/lint 통과; 실제 unlink·외부 삭제 실패 복구·타 가족 보존 검증 | 실제 AI 파생물 삭제 보장 미검증. 이슈 종료하지 않음 |
 | BE-21 | #28 (open) | feature/28-backend-contract-e2e (삭제) | #53 (merged; Refs) | 53a4e53a503ea1d220300643d5ff6385f1261fa4 | Blocked | HTTP79, health E2E1, typecheck/build/lint 통과; 실제 TCP/HTTP adapter 및 OpenAPI 경로70 검증 | 실제 Android/AI 미준비; 계약 fixture는 실제 서비스가 아님. 이슈 종료하지 않음 |
 | BE-22 | #29 (closed) | feature/29-backend-public-review-model (삭제) | #54 (merged) | 2cec57ac303fb0688c2d8279f7154b7bbeabb29f | Done | HTTP82, 15 migrations up/down/up 통합1, typecheck/build/lint 통과; 후기 권한/제약/원본 삭제 검증 | 공개 정책 미확정으로 기본 비활성 |
-| BE-23 | #30 (open) | feature/30-backend-review-publishing | 생성 예정 | — | In Progress | HTTP86, typecheck/build/lint 통과; 공개 문안·사진 동의·EXIF 없는 별도 인코딩·동시 게시·원본 보존 검증 | 공개 정책 미확정으로 기본 비활성 |
-| BE-24 | #31 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
+| BE-23 | #30 (closed) | feature/30-backend-review-publishing (삭제) | #55 (merged) | 0670f6072a34d1eb4562a66891238a2209c5be71 | Done | HTTP86, typecheck/build/lint 통과; 공개 문안·사진 동의·EXIF 없는 별도 인코딩·동시 게시·원본 보존 검증 | 공개 정책 미확정으로 기본 비활성 |
+| BE-24 | #31 (open) | feature/31-backend-public-review-feed | 생성 예정 | — | In Progress | 공개 피드 HTTP5 및 기존 후기7, 16 migrations up/down/up 통합1, typecheck/build/lint 통과 | 공개 정책 미확정으로 기본 비활성 |
 | BE-25 | #32 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
 | BE-26 | #33 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
 | BE-27 | #34 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
