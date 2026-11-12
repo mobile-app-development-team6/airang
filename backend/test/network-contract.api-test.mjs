@@ -1,6 +1,7 @@
 import { beforeAll, afterAll, describe, it, expect } from '@jest/globals';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
+import { writeFile } from 'node:fs/promises';
 import { ModulesContainer } from '@nestjs/core';
 import { RequestMethod } from '@nestjs/common';
 import { PATH_METADATA, METHOD_METADATA } from '@nestjs/common/constants.js';
@@ -164,6 +165,19 @@ describe('TCP API and HTTP adapter against an explicit local partner fixture', (
     expect(documented).toEqual(actual);
     expect(schema.components.securitySchemes.bearer).toBeDefined();
     console.log(`OpenAPI/controller routes verified: ${actual.size}`);
+    if (process.env.WRITE_API_INVENTORY === 'true')
+      await writeFile(
+        new URL('../docs/api-inventory.json', import.meta.url),
+        JSON.stringify(
+          {
+            generatedAt: new Date().toISOString(),
+            routeCount: actual.size,
+            routes: [...actual].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+          },
+          null,
+          2,
+        ) + '\n',
+      );
     expect((await api('get', '/users/me', undefined, 'bad-token')).status).toBe(
       401,
     );
