@@ -1,5 +1,11 @@
 # 로컬 통합 검증 (BE-21)
 
+2026-11-13 최종 검증은 Node 24.22.3/npm 11.19.1에서 `npm ci`, typecheck/lint/build, 단위2, PostgreSQL migration 통합1(19개 up/down/up), health E2E1, AI 계약26, HTTP109(23 suites)가 모두 통과했습니다. 실제 컨트롤러/OpenAPI 경로는 [87개](api-inventory.json)이며 family/user 권한·중복·동시성·파일·생성 상태·커뮤니티 전 구간을 검사합니다. 로컬 CLI도 실제 19개 migration 적용과 seed 재실행 0건(기존 개발 예제4 보존)을 확인했습니다.
+
+`community-e2e.api-test.mjs`는 실제 TCP에서 비공개 나들이→초안/미리보기→문안/사진 동의→게시/필터→도움→신고→숨김/복구→문안 수정/삭제→계정·파일 정리와 기본 공개 비활성화를 검증합니다. 운영자 fixture는 격리된 schema에서만 부여합니다. 동시에 늦은 AI 폴링 오류가 이미 완료된 작업을 partial로 되돌리는 회귀를 재현해 수정했습니다. 종결된 attempt의 늦은 상태 응답도 반영하지 않습니다.
+
+`npm audit --omit=dev`는 0건입니다. 전체 감사에는 기존 개발/배포 도구 체인의 24건(low5/moderate17/high2)이 남았습니다. high는 @nestjs/mau 하위 tmp/undici이며 npm의 자동 제안은 @nestjs/mau의 다른 버전 계열로 변경합니다. 이번 범위에서 제외한 배포 도구 동작을 미검증 상태로 바꾸거나 `audit fix --force`하지 않았습니다. 현재 런타임 의존성과 이 개발 도구 위험을 구분하고 후속 도구 업데이트 때 별도 검증해야 합니다.
+
 Node 24에서 로컬 PostgreSQL `_test` DB만 사용합니다. 실제 API 테스트는 독립 schema에 migration을 모두 적용하고 완료 후 자기 schema/`.data` 파일만 제거합니다. 운영·외부 DB는 안전 검사에서 거부합니다.
 
 ```powershell

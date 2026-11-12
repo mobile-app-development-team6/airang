@@ -32,8 +32,8 @@ GitHub 연결 앱은 422를 반환했으나 기존 Git credential을 사용하�
 | BE-24 | #31 (closed) | feature/31-backend-public-review-feed (삭제) | #56 (merged) | 24cd4fe5ff3942e814a094dfee389768b9ff0267 | Done | 공개 피드 HTTP5 및 기존 후기7, 16 migrations up/down/up 통합1, typecheck/build/lint 통과 | 공개 정책 미확정으로 기본 비활성 |
 | BE-25 | #32 (closed) | feature/32-backend-review-helpful-edit (삭제) | #57 (merged) | 744ff8d6f5607c643e961856feeacd2bbd725345 | Done | 후기 HTTP16, 17 migrations up/down/up 통합1, typecheck/build/lint 통과; 동시 도움/수정 및 원본 보존 검증 | 공개 정책 미확정으로 기본 비활성 |
 | BE-26 | #33 (closed) | feature/33-backend-review-moderation (삭제) | #58 (merged) | 795018e37ef5cd34e42eb7e24a7d488af5fd8a59 | Done | 후기 HTTP21, 18 migrations up/down/up 통합1, typecheck/build/lint 통과; 감사 이력 cursor와 운영자 권한 회수 검증 | 신고/공개 운영 정책 미확정으로 기본 비활성 |
-| BE-27 | #34 (open) | feature/34-backend-public-media-cleanup | 생성 예정 | — | In Progress | 전체 HTTP105, 19 migrations up/down/up 통합1, typecheck/build/lint 통과; 실제 unlink 실패/복구·계정 cascade·신고자 상세 제거 검증 | 공개 정책 기본 비활성; 강제 종료 고아 파일은 로컬 저장소의 제한 |
-| BE-28 | #35 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
+| BE-27 | #34 (closed) | feature/34-backend-public-media-cleanup (삭제) | #59 (merged) | a6216d2538164f9cb68714e61d1e7420b2191a88 | Done | 전체 HTTP105, 19 migrations up/down/up 통합1, typecheck/build/lint 통과; 실제 unlink 실패/복구·계정 cascade·신고자 상세 제거 검증 | 공개 정책 기본 비활성; 강제 종료 고아 파일은 로컬 저장소의 제한 |
+| BE-28 | #35 (open) | feature/35-backend-community-e2e | 생성 예정 | — | In Progress | npm ci, typecheck/lint/build, unit2, 19 migrations 통합1, health E2E1, AI계약26, HTTP109(23 suites), OpenAPI87 경로 일치 및 CLI/seed0 통과 | 공개 정책 기본 비활성; 실제 앱/외부 AI 검증은 BE-21 별도 열린 의존성 |
 
 BE-01은 기존 #5 및 merged PR #6을 재사용했습니다. 나머지 25개 이슈는 #11~35로 등록했습니다. 제목의 BE ID가 내부 번호이며 GitHub 번호와 다릅니다. 제외 대상 BE-03/20/29/30/31~34 이슈는 생성하지 않았습니다.
 
