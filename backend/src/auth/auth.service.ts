@@ -55,6 +55,11 @@ export class AuthService {
     manager: EntityManager,
     user: UserRow,
   ): Promise<TokenResponse> {
+    const [current] = await manager.query(
+      'SELECT id,email,display_name FROM users WHERE id=$1 FOR SHARE',
+      [user.id],
+    );
+    if (!current) throw unauthorized();
     const tokens = this.tokens();
     await manager.query(
       `INSERT INTO auth_sessions(user_id,access_hash,refresh_hash,access_expires_at,refresh_expires_at)
@@ -65,7 +70,7 @@ export class AuthService {
       accessToken: tokens.accessToken,
       refreshToken: tokens.refreshToken,
       expiresIn: 900,
-      user: userResponse(user),
+      user: userResponse(current),
     };
   }
   async register(input: RegisterDto): Promise<TokenResponse> {
