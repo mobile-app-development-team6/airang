@@ -24,7 +24,8 @@
     "migration:run": "npm run build && typeorm migration:run -d dist/database/data-source.js",
     "migration:revert": "npm run build && typeorm migration:revert -d dist/database/data-source.js",
     "migration:show": "npm run build && typeorm migration:show -d dist/database/data-source.js",
-    "test:integration": "vitest run --config ./vitest.config.integration.ts"
+    "test:integration": "vitest run --config ./vitest.config.integration.ts",
+    "test:contract": "npm run build && node --experimental-vm-modules node_modules/jest/bin/jest.js --config jest.config.cjs --runInBand"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
@@ -58,6 +59,8 @@
     "supertest": "^7.0.0",
     "typescript": "^6.0.2",
     "vite": "^8.0.0",
-    "vitest": "^4.1.2"
+    "vitest": "^4.1.2",
+    "jest": "^30.5.2",
+    "@types/jest": "^30.0.0"
   }
 }
