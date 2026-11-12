@@ -6,10 +6,12 @@ import { CommunityService } from './community.service.js';
 import { MediaModule } from '../media/media.module.js';
 import { SharingController } from './sharing.controller.js';
 import { SharingService } from './sharing.service.js';
+import { ReviewFeedController } from './feed.controller.js';
+import { ReviewFeedService } from './feed.service.js';
 @Module({
   imports: [AuthModule, FamilyModule, MediaModule],
-  controllers: [CommunityController, SharingController],
-  providers: [CommunityService, SharingService],
+  controllers: [CommunityController, SharingController, ReviewFeedController],
+  providers: [CommunityService, SharingService, ReviewFeedService],
   exports: [CommunityService],
 })
 export class CommunityModule {}
