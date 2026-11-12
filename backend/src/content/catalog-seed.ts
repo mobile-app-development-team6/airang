@@ -10,6 +10,9 @@ export const catalogSeed = [
     duration: 10,
     supplies: ['종이컵'],
     details: {
+      space: '실내',
+      mood: '보통',
+      category: '마음',
       steps: [
         '바닥에 종이컵 세 개를 놓아요.',
         '보호자와 번갈아 위에 컵을 쌓아요.',
@@ -28,6 +31,9 @@ export const catalogSeed = [
     duration: 5,
     supplies: [],
     details: {
+      space: '실내',
+      mood: '활발',
+      category: '몸짓',
       steps: [
         '보호자가 기쁜 표정을 지어요.',
         '아이가 표정을 따라 하고 기뻤던 일을 말해요.',
@@ -46,6 +52,9 @@ export const catalogSeed = [
     duration: 15,
     supplies: ['종이', '크레용'],
     details: {
+      space: '실내',
+      mood: '차분',
+      category: '만들기',
       steps: [
         '안전한 바닥에 큰 종이를 놓아요.',
         '한 사람이 선을 그리면 다른 사람이 모양을 더해요.',
