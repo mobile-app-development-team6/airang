@@ -26,6 +26,7 @@ import { FamilyService } from '../family/family.service.js';
 import { sanitizeMedia } from './media.sanitizer.js';
 import type { UploadMediaDto } from './media.dto.js';
 import type {} from 'multer';
+import sharp from 'sharp';
 const missing = () =>
   new NotFoundException({
     code: 'MEDIA_NOT_FOUND',
@@ -253,6 +254,31 @@ export class MediaService {
     );
   }
   /** Internal cleanup only: caller must first persist an account deletion task. */
+  async createPublicCopy(id: string, userId: string) {
+    const row = await this.row(id, userId);
+    if (row.purpose !== 'image' || row.uploaded_by !== userId) throw missing();
+    const original = await this.content(id, userId);
+    const buffer = await sharp(original.buffer)
+      .rotate()
+      .resize({
+        width: 1600,
+        height: 1600,
+        fit: 'inside',
+        withoutEnlargement: true,
+      })
+      .webp({ quality: 80 })
+      .toBuffer();
+    const key = randomUUID() + '.webp';
+    await this.storage();
+    await writeFile(this.path(key), buffer, { flag: 'wx', mode: 0o600 });
+    return { key, bytes: buffer.length };
+  }
+  async readPublicCopy(key: string) {
+    return readFile(this.path(key));
+  }
+  async removePublicCopy(key: string) {
+    await rm(this.path(key), { force: true });
+  }
   async cleanupAccountFiles(deletionId: string) {
     const rows: { id: string; storage_key: string }[] = await this.db.query(
       "SELECT m.id,m.storage_key FROM media m JOIN account_deletions d ON m.id=ANY(d.media_ids) WHERE d.id=$1 AND d.state<>'completed' AND m.state IN ('deleting','deleted')",
