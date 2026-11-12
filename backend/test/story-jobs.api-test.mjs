@@ -15,6 +15,10 @@ class ControlledAi extends MockAiAdapter {
   hold = null;
   /** @type {(()=>void)|null} */
   entered = null;
+  /** @type {Promise<void>|null} */
+  pollHold = null;
+  /** @type {(()=>void)|null} */
+  pollEntered = null;
   async synthesize(input) {
     this.calls.push(structuredClone(input));
     if (this.hold) {
@@ -52,6 +56,11 @@ class ControlledAi extends MockAiAdapter {
     return result;
   }
   async getJob(id) {
+    if (this.pollHold) {
+      this.pollEntered?.();
+      await this.pollHold;
+      throw new AiError('UNAVAILABLE', true);
+    }
     if (this.pollFail) throw new AiError('UNAVAILABLE', true);
     return this.transform(await super.getJob(id));
   }
@@ -236,6 +245,32 @@ describe('persisted family story jobs and cache invalidation', () => {
     ).toBe('invalidated');
     expect((await create(key).expect(202)).body.id).toBe(job.id);
     expect((await create().expect(202)).body.id).not.toBe(job.id);
+  });
+  it('does not regress a completed job when an older concurrent poll fails late', async () => {
+    await expire();
+    adapter.queued = true;
+    const job = (await create().expect(202)).body;
+    let release;
+    const entered = new Promise((resolve) => {
+      adapter.pollEntered = resolve;
+    });
+    adapter.pollHold = new Promise((resolve) => {
+      release = resolve;
+    });
+    const late = auth('get', `/story-jobs/${job.id}`).then(
+      (response) => response,
+    );
+    await entered;
+    adapter.pollHold = null;
+    adapter.queued = false;
+    expect(
+      (await auth('get', `/story-jobs/${job.id}`).expect(200)).body.state,
+    ).toBe('completed');
+    release();
+    expect((await late).body.state).toBe('completed');
+    expect(
+      (await auth('get', `/story-jobs/${job.id}`).expect(200)).body.errorCode,
+    ).toBeNull();
   });
   it('revocation immediately invalidates every derived cache and prevents retry or late audio exposure', async () => {
     await expire();

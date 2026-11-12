@@ -267,7 +267,12 @@ export class StoryJobsService {
         'SELECT * FROM story_jobs WHERE id=$1 FOR UPDATE',
         [jobId],
       );
-      if (!job || job.state === 'invalidated') return;
+      if (!job || ['invalidated', 'completed'].includes(job.state)) return;
+      const [attempt]: Attempt[] = await m.query(
+        'SELECT * FROM story_job_attempts WHERE id=$1 AND token IS NOT DISTINCT FROM $2 AND number=$3 FOR UPDATE',
+        [attemptId, token, job.attempt_number],
+      );
+      if (!attempt || (await this.settled(m, attempt))) return;
       const updated = await m.query(
         "WITH changed AS (UPDATE story_job_attempts SET state='failed',error_code=$3,lease_until=NULL WHERE id=$1 AND token IS NOT DISTINCT FROM $2 RETURNING id) SELECT * FROM changed",
         [attemptId, token, code],
@@ -323,7 +328,7 @@ export class StoryJobsService {
         [expected.id],
       );
       if (attempt.token !== token) return;
-      if (attempt.state === 'completed') return;
+      if (await this.settled(m, attempt)) return;
       for (const s of result.sentences) {
         const expiry =
           s.status === 'completed'
@@ -369,6 +374,18 @@ export class StoryJobsService {
         [jobId, state, counts.expiry],
       );
     });
+  }
+  private async settled(m: EntityManager, attempt: Attempt) {
+    if (
+      !attempt.external_id ||
+      !['completed', 'partial', 'failed'].includes(attempt.state)
+    )
+      return false;
+    const [row] = await m.query(
+      "SELECT count(*)::int AS n FROM story_job_sentences WHERE job_id=$1 AND sentence_id=ANY($2::text[]) AND state='pending'",
+      [attempt.job_id, attempt.sentence_ids],
+    );
+    return row.n === 0;
   }
   async get(id: string, userId: string, poll = true) {
     const job = await this.authorized(id, userId);
