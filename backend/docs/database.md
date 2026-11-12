@@ -28,6 +28,6 @@ npm.cmd run test:e2e
 
 통합 테스트는 명시적인 `TEST_DATABASE_URL`을 요구하고 loopback 호스트 및 `_test` DB명만 허용합니다. 매번 무작위 schema를 만들고 해당 schema만 제거합니다. 기존 DB 데이터는 초기화하지 않습니다. up/down/up, 반복 적용, 실제 저장·조회, 기본 해시 제외, 동시 중복 이메일 unique 제약, 이메일 정규화 CHECK, 트랜잭션 rollback을 검증합니다. 현재 DB 테스트에는 가족 FK가 없으며 가족 schema를 추가하는 BE-06에서 검증해야 합니다.
 
-기존 Vitest 테스트를 보존했습니다. 요청한 Jest 테스트 환경은 아직 구성하지 않았습니다. 기존 README 권장 Node는 24.15+이나 이번 로컬 환경은 Node 22.17/npm 11.6으로 의존성 engine 경고가 있습니다. 실행 결과와 권장 환경의 검증을 구분합니다.
+기존 Vitest 테스트를 보존하고 BE-04에서 Jest 계약 테스트, BE-05에서 Jest HTTP 통합을 추가했습니다. BE-02 초기 Node22.17/npm11.6 환경의 engine 경고를 확인했고 BE-05 이후 Node24.22.3을 사용합니다. 최신 migration 수와 검증 결과는 development-progress.md를 기준으로 확인합니다.
 
 설정 근거: [TypeORM DataSource 옵션](https://typeorm.io/docs/data-source/data-source-options/), [Migration 설정](https://typeorm.io/docs/migrations/setup/), [NestJS TypeORM](https://docs.nestjs.com/data/typeorm).
