@@ -61,11 +61,16 @@ export class CommunityService {
   }
   async preview(id: string, u: string) {
     const row = await this.author(this.db.manager, id, u);
+    const [images] = await this.db.query(
+      "SELECT count(*)::int AS n FROM public_review_images WHERE review_id=$1 AND state<>'deleted'",
+      [id],
+    );
     return {
       id: row.id,
       state: row.state,
       version: row.version,
       enabled: this.enabled,
+      selectedImageCount: images.n,
       publicPreview: {
         title: row.title,
         body: row.body,
