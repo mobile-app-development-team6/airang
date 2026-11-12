@@ -9,6 +9,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { FamilyModule } from './family/family.module.js';
 import { ChildrenModule } from './children/children.module.js';
 import { ContentModule } from './content/content.module.js';
+import { ProfileModule } from './profile/profile.module.js';
 
 @Module({
   providers: [{ provide: APP_FILTER, useClass: ApiExceptionFilter }],
@@ -19,6 +20,7 @@ import { ContentModule } from './content/content.module.js';
     FamilyModule,
     ChildrenModule,
     ContentModule,
+    ProfileModule,
     HealthModule,
   ],
 })
