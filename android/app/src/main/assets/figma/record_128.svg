@@ -1,0 +1,27 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="128" height="128" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Illustrated / record">
+<path id="Vector" opacity="0.65" d="M64 124C89.4051 124 110 120.418 110 116C110 111.582 89.4051 108 64 108C38.5949 108 18 111.582 18 116C18 120.418 38.5949 124 64 124Z" fill="#E7CDD8"/>
+<path id="Vector_2" d="M92 14H38C30.268 14 24 20.268 24 28V98C24 105.732 30.268 112 38 112H92C99.732 112 106 105.732 106 98V28C106 20.268 99.732 14 92 14Z" fill="url(#paint0_linear_0_12)"/>
+<g id="Vector_3" opacity="0.8">
+<path d="M34 20V106Z" fill="black"/>
+<path d="M34 20V106" stroke-width="4" stroke-linecap="round" stroke="#D67D9B"/>
+</g>
+<path id="Vector_4" d="M82 38H56C50.4772 38 46 42.4772 46 48V78C46 83.5228 50.4772 88 56 88H82C87.5228 88 92 83.5228 92 78V48C92 42.4772 87.5228 38 82 38Z" fill="#FFFAFC"/>
+<path id="Vector_5" d="M68 54C60 44 48 56 56 64L70 76L84 64C92 56 78 44 72 54L70 56L68 54Z" fill="url(#paint1_linear_0_12)"/>
+<g id="Vector_6">
+<path d="M50 20V30ZM66 20V30ZM82 20V30Z" fill="black"/>
+<path d="M50 20V30M66 20V30M82 20V30" stroke-width="3.5" stroke-linecap="round" stroke="#FFF3F8"/>
+</g>
+<path id="Vector_7" d="M94 88V120L86 114L78 120V88" fill="#E8BC6E"/>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_12" x1="24" y1="14" x2="120.463" y2="94.7144" gradientUnits="userSpaceOnUse">
+<stop stop-color="#F5C8D9"/>
+<stop offset="1" stop-color="#DD8DAE"/>
+</linearGradient>
+<linearGradient id="paint1_linear_0_12" x1="53.3617" y1="50.1996" x2="78.3915" y2="82.2585" gradientUnits="userSpaceOnUse">
+<stop stop-color="#BCA2F1"/>
+<stop offset="1" stop-color="#7C60D9"/>
+</linearGradient>
+</defs>
+</svg>

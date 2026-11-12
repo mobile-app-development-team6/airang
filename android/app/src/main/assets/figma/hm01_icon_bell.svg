@@ -1,0 +1,15 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="22" height="22" viewBox="0 0 22 22" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Filled illustration / bell">
+<path id="Vector" d="M11 20.625C14.797 20.625 17.875 20.0094 17.875 19.25C17.875 18.4906 14.797 17.875 11 17.875C7.20304 17.875 4.125 18.4906 4.125 19.25C4.125 20.0094 7.20304 20.625 11 20.625Z" fill="#DFD9EF"/>
+<path id="Vector_2" d="M11 19.5938C12.1391 19.5938 13.0625 18.6703 13.0625 17.5312C13.0625 16.3922 12.1391 15.4688 11 15.4688C9.86091 15.4688 8.9375 16.3922 8.9375 17.5312C8.9375 18.6703 9.86091 19.5938 11 19.5938Z" fill="#9B86CA"/>
+<path id="Vector_3" d="M5.15625 9.625C5.15625 5.5 7.5625 3.09375 11 3.09375C14.4375 3.09375 16.8438 5.5 16.8438 9.625V13.4062L18.5625 16.5H3.4375L5.15625 13.4062V9.625Z" fill="url(#paint0_linear_0_218)"/>
+<path id="Vector_4" d="M11 4.125C11.7594 4.125 12.375 3.50939 12.375 2.75C12.375 1.99061 11.7594 1.375 11 1.375C10.2406 1.375 9.625 1.99061 9.625 2.75C9.625 3.50939 10.2406 4.125 11 4.125Z" fill="#BBA4EA"/>
+<path id="Vector_5" d="M7.5625 7.5625C7.90625 5.84375 8.9375 5.15625 10.3125 5.15625" stroke-width="3" stroke-linecap="round" stroke="#DFD2FA"/>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_218" x1="3.4375" y1="3.09375" x2="16.7468" y2="18.1094" gradientUnits="userSpaceOnUse">
+<stop stop-color="#BCA2F1"/>
+<stop offset="1" stop-color="#7C60D9"/>
+</linearGradient>
+</defs>
+</svg>
