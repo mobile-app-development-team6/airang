@@ -252,4 +252,17 @@ export class MediaService {
       [id],
     );
   }
+  /** Internal cleanup only: caller must first persist an account deletion task. */
+  async cleanupAccountFiles(deletionId: string) {
+    const rows: { id: string; storage_key: string }[] = await this.db.query(
+      "SELECT m.id,m.storage_key FROM media m JOIN account_deletions d ON m.id=ANY(d.media_ids) WHERE d.id=$1 AND d.state<>'completed' AND m.state IN ('deleting','deleted')",
+      [deletionId],
+    );
+    for (const row of rows) {
+      await rm(this.path(row.storage_key), { force: true });
+      await this.db.query("UPDATE media SET state='deleted' WHERE id=$1", [
+        row.id,
+      ]);
+    }
+  }
 }

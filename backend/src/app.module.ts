@@ -19,6 +19,7 @@ import { StoriesModule } from './stories/stories.module.js';
 import { VoicesModule } from './voices/voices.module.js';
 import { StoryJobsModule } from './story-jobs/story-jobs.module.js';
 import { StoryPlaybackModule } from './story-playback/story-playback.module.js';
+import { AccountsModule } from './accounts/accounts.module.js';
 
 @Module({
   providers: [{ provide: APP_FILTER, useClass: ApiExceptionFilter }],
@@ -39,6 +40,7 @@ import { StoryPlaybackModule } from './story-playback/story-playback.module.js';
     VoicesModule,
     StoryJobsModule,
     StoryPlaybackModule,
+    AccountsModule,
     HealthModule,
   ],
 })
