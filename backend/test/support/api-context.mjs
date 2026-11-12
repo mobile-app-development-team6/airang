@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
 import { DataSource } from 'typeorm';
 import { Test } from '@nestjs/testing';
-import { ValidationPipe } from '@nestjs/common';
+import { configureApi } from '../../dist/configure-api.js';
 import request from 'supertest';
 import { databaseOptions } from '../../dist/database/database.options.js';
 import { rm } from 'node:fs/promises';
@@ -53,14 +53,7 @@ export async function createApiContext(prefix = 'api', options = {}) {
       builder.overrideProvider(AI_ADAPTER).useValue(options.aiAdapter);
     const module = await builder.compile();
     app = module.createNestApplication();
-    app.setGlobalPrefix('api/v1');
-    app.useGlobalPipes(
-      new ValidationPipe({
-        whitelist: true,
-        forbidNonWhitelisted: true,
-        transform: true,
-      }),
-    );
+    const swagger = configureApi(app);
     await app.init();
     const http = app.getHttpServer();
     return {
@@ -68,6 +61,7 @@ export async function createApiContext(prefix = 'api', options = {}) {
       http,
       source,
       mediaRoot,
+      swagger,
       close,
       async user(name) {
         const response = await request(http)
