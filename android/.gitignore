@@ -1,0 +1,27 @@
+# Android Studio and local build output
+.gradle/
+.kotlin/
+.idea/
+**/build/
+.local/
+.externalNativeBuild/
+.cxx/
+*.iml
+*.hprof
+*.apk
+*.aab
+.DS_Store
+
+# Machine-specific configuration and credentials
+local.properties
+.env
+.env.*
+*.jks
+*.keystore
+keystore.properties
+signing.properties
+google-services.json
+service-account*.json
+
+# The repository root ignores *.jar; keep the Gradle bootstrap executable.
+!gradle/wrapper/gradle-wrapper.jar
