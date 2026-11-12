@@ -1,0 +1,54 @@
+import type { DataSourceOptions } from 'typeorm';
+import { User } from './entities/user.entity.js';
+import { InitialUsers1794480000000 } from './migrations/1794480000000-initial-users.js';
+
+export function databaseOptions(
+  env: Record<string, unknown>,
+): Extract<DataSourceOptions, { type: 'postgres' }> {
+  const url = env.DATABASE_URL;
+  if (typeof url !== 'string' || !url)
+    throw new Error('DATABASE_URL is required');
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new Error('DATABASE_URL must be a PostgreSQL URL');
+  }
+  if (
+    !['postgres:', 'postgresql:'].includes(parsed.protocol) ||
+    !parsed.hostname ||
+    parsed.pathname.length < 2
+  ) {
+    throw new Error('DATABASE_URL must specify a PostgreSQL host and database');
+  }
+  // Keep TLS policy explicit: URL query parameters must not silently override it.
+  if (
+    [...parsed.searchParams.keys()].some((key) =>
+      key.toLowerCase().startsWith('ssl'),
+    )
+  ) {
+    throw new Error(
+      'Configure TLS with DATABASE_SSL rather than URL parameters',
+    );
+  }
+  const ssl = env.DATABASE_SSL ?? 'false';
+  if (ssl !== 'true' && ssl !== 'false')
+    throw new Error('DATABASE_SSL must be true or false');
+  if (env.NODE_ENV === 'production' && ssl !== 'true')
+    throw new Error('Production database requires TLS');
+  return {
+    type: 'postgres',
+    url,
+    ssl: ssl === 'true' ? { rejectUnauthorized: true } : false,
+    uuidExtension: 'pgcrypto',
+    installExtensions: false,
+    entities: [User],
+    migrations: [InitialUsers1794480000000],
+    synchronize: false,
+    migrationsRun: false,
+    migrationsTransactionMode: 'all',
+    logging: false,
+    connectTimeoutMS: 5000,
+    poolSize: 10,
+  };
+}
