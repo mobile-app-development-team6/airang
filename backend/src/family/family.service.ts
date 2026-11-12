@@ -151,7 +151,7 @@ export class FamilyService {
   async revoke(familyId: string, inviteId: string, userId: string) {
     await this.requireMember(familyId, userId, true);
     const rows = await this.db.query(
-      'UPDATE family_invites SET revoked_at=coalesce(revoked_at,now()) WHERE id=$1 AND family_id=$2 RETURNING id',
+      'WITH changed AS (UPDATE family_invites SET revoked_at=coalesce(revoked_at,now()) WHERE id=$1 AND family_id=$2 RETURNING id) SELECT * FROM changed',
       [inviteId, familyId],
     );
     if (!rows.length) throw missing();
