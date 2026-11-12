@@ -17,6 +17,7 @@ import { OutingsModule } from './outings/outings.module.js';
 import { ReportsModule } from './reports/reports.module.js';
 import { StoriesModule } from './stories/stories.module.js';
 import { VoicesModule } from './voices/voices.module.js';
+import { StoryJobsModule } from './story-jobs/story-jobs.module.js';
 
 @Module({
   providers: [{ provide: APP_FILTER, useClass: ApiExceptionFilter }],
@@ -35,6 +36,7 @@ import { VoicesModule } from './voices/voices.module.js';
     ReportsModule,
     StoriesModule,
     VoicesModule,
+    StoryJobsModule,
     HealthModule,
   ],
 })

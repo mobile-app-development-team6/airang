@@ -181,6 +181,9 @@ export class HttpAiAdapter implements AiAdapter {
           sentenceId: sentence.sentenceId,
           status: sentence.status,
           audioUrl: url.toString(),
+          ...(sentence.expiresAt !== undefined
+            ? { expiresAt: this.expiry(sentence.expiresAt) }
+            : {}),
         };
       }
       if (
@@ -208,6 +211,15 @@ export class HttpAiAdapter implements AiAdapter {
     )
       throw new AiError('INVALID_RESPONSE');
     return { jobId: result.jobId, status: result.status, sentences };
+  }
+  private expiry(value: string): string {
+    if (
+      typeof value !== 'string' ||
+      !Number.isFinite(Date.parse(value)) ||
+      !/^\d{4}-\d{2}-\d{2}T/.test(value)
+    )
+      throw new AiError('INVALID_RESPONSE');
+    return new Date(value).toISOString();
   }
   async registerVoice(input: VoiceRequest): Promise<VoiceResult> {
     validateVoiceRequest(input);
