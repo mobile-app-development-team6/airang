@@ -86,7 +86,9 @@ private fun Float.phase(start: Int, end: Int): Float =
         // Only the opening fades: two full-screen alpha layers needlessly doubled work.
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (revealContent) 1f else 0f }
             .focusProperties { onEnter = { if (showingIntro) cancelFocusChange() } }.focusGroup()
-            .then(if (showingIntro) Modifier.clearAndSetSemantics { } else Modifier)) { content() }
+            .then(if (showingIntro) Modifier.clearAndSetSemantics { } else Modifier)) {
+            CompositionLocalProvider(LocalAirangOpeningVisible provides showingIntro) { content() }
+        }
         if (showingIntro) {
             BackHandler { finished = true }
             BrandOpening(elapsed = { elapsed.value }, onSkip = { finished = true })
