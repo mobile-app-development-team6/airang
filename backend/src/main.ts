@@ -24,7 +24,11 @@ async function bootstrap() {
   if (config.getOrThrow<boolean>('SWAGGER_ENABLED')) {
     const document = SwaggerModule.createDocument(
       app,
-      new DocumentBuilder().setTitle('AIRANG Backend API').setVersion('1.0').build(),
+      new DocumentBuilder()
+        .setTitle('AIRANG Backend API')
+        .setVersion('1.0')
+        .addBearerAuth()
+        .build(),
     );
     SwaggerModule.setup('api/docs', app, document);
   }
