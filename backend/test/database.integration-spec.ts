@@ -39,10 +39,10 @@ describe('PostgreSQL migrations and persistence', () => {
   });
 
   it('applies, reverts, reapplies and persists without leaking password hashes', async () => {
-    expect(await source.runMigrations()).toHaveLength(2);
+    expect(await source.runMigrations()).toHaveLength(source.migrations.length);
     expect(await source.runMigrations()).toHaveLength(0);
-    await source.undoLastMigration();
-    await source.undoLastMigration();
+    for (let index = 0; index < source.migrations.length; index++)
+      await source.undoLastMigration();
     expect(
       (
         await source.query('SELECT to_regclass($1) AS name', [
@@ -50,7 +50,7 @@ describe('PostgreSQL migrations and persistence', () => {
         ])
       )[0].name,
     ).toBeNull();
-    expect(await source.runMigrations()).toHaveLength(2);
+    expect(await source.runMigrations()).toHaveLength(source.migrations.length);
     const repo = source.getRepository(User);
     const saved = await repo.save(
       repo.create({
