@@ -2,6 +2,8 @@
 
 package com.airang.app.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -61,7 +63,7 @@ private val Noto = FontFamily(
     MaterialTheme(colorScheme = lightColorScheme(primary = AirangColors.Primary, background = AirangColors.Canvas,
         surface = Color.White, onSurface = AirangColors.Ink, onBackground = AirangColors.Ink,
         secondaryContainer = AirangColors.Soft), typography = Typography(bodyLarge = TextStyle(fontFamily = Noto))) {
-        content()
+        ProvideAirangMotion(content)
     }
 }
 
@@ -110,7 +112,7 @@ fun illustration(name: String, size: Dp = 40.dp): String = when (name) {
     val interaction = remember { MutableInteractionSource() }
     val background = when { loading || secondary -> Brush.linearGradient(listOf(AirangColors.Soft, AirangColors.Soft))
         !enabled -> Brush.linearGradient(listOf(AirangColors.Line, AirangColors.Line)); else -> AirangColors.Button }
-    Row(modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape).background(background)
+    Row(modifier.fillMaxWidth().heightIn(min = 48.dp).pressFeedback(interaction).clip(shape).background(background)
         .clickable(interactionSource = interaction, indication = LocalIndication.current,
             enabled = enabled && !loading, role = Role.Button, onClick = onClick).testTag(tag)
         .semantics { if (!enabled || loading) disabled() }.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -125,15 +127,15 @@ fun illustration(name: String, size: Dp = 40.dp): String = when (name) {
 @Composable fun WhiteCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null,
     padding: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) {
     val interaction = remember { MutableInteractionSource() }
-    Box(modifier) {
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White)
+    RevealOnScroll(modifier) {
+        Column(Modifier.fillMaxWidth().pressFeedback(interaction).clip(RoundedCornerShape(20.dp)).background(Color.White)
             .then(if (onClick != null) Modifier.clickable(interactionSource = interaction, indication = LocalIndication.current, role = Role.Button, onClick = onClick) else Modifier)
             .padding(padding), verticalArrangement = Arrangement.spacedBy(AirangSpacing.Sm), content = content)
     }
 }
 
 @Composable fun Notice(title: String, body: String, modifier: Modifier = Modifier) {
-    Box(modifier) {
+    RevealOnScroll(modifier) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(AirangColors.Soft).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(AirangSpacing.Sm)) {
             AText(title, 14, true); AText(body, 12, color = AirangColors.Secondary)
@@ -142,7 +144,7 @@ fun illustration(name: String, size: Dp = 40.dp): String = when (name) {
 }
 
 @Composable fun Intro(title: String, subtitle: String, eyebrow: String? = null, size: Int = 24) {
-    Box {
+    RevealOnScroll {
         Column(verticalArrangement = Arrangement.spacedBy(AirangSpacing.Xs)) {
             eyebrow?.let { AText(it, 12, true, AirangColors.Primary) }
             AText(title, size, true); AText(subtitle, 14, color = AirangColors.Secondary)
@@ -150,8 +152,8 @@ fun illustration(name: String, size: Dp = 40.dp): String = when (name) {
     }
 }
 
-@Composable fun Feature(title: String, subtitle: String, icon: String, iconSize: Dp = 80.dp) {
-    Box {
+@Composable fun Feature(title: String, subtitle: String, icon: String, iconSize: Dp = 80.dp, celebrate: Boolean = false) {
+    RevealOnScroll(delayMillis = 60, emphasize = celebrate) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(AirangColors.Feature).padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(AirangSpacing.Md)) {
             SvgAsset(illustration(icon, iconSize), iconSize)
@@ -180,14 +182,16 @@ fun illustration(name: String, size: Dp = 40.dp): String = when (name) {
 }
 
 @Composable fun Choices(options: List<String>, selected: String?, onSelect: ((String) -> Unit)? = null, label: String? = null) {
-    Box {
+    val motionEnabled = LocalAirangMotionEnabled.current
+    RevealOnScroll {
         Column(verticalArrangement = Arrangement.spacedBy(AirangSpacing.Sm)) {
             label?.let { AText(it, 14, true) }
             Row(Modifier.fillMaxWidth().then(if (onSelect != null) Modifier.selectableGroup() else Modifier), horizontalArrangement = Arrangement.spacedBy(AirangSpacing.Sm)) {
                 options.forEach { option ->
                     val active = selected == option
                     val targetColor = if (active) AirangColors.Soft else Color.White
-                    Box(Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).background(targetColor)
+                    val background by animateColorAsState(targetColor, tween(if (motionEnabled) AirangMotion.FeedbackMillis else 0), label = "selection")
+                    Box(Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).background(if (motionEnabled) background else targetColor)
                         .then(if (onSelect != null) Modifier.clickable(role = Role.RadioButton) { onSelect(option) }.semantics { this.selected = active } else Modifier)
                         .padding(horizontal = 8.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
                         AText((if (active) "✓ " else "") + option, 12, active,
