@@ -1,0 +1,74 @@
+import 'reflect-metadata';
+import { randomUUID } from 'node:crypto';
+import { Client } from 'pg';
+import { DataSource } from 'typeorm';
+import { Test } from '@nestjs/testing';
+import { ValidationPipe } from '@nestjs/common';
+import request from 'supertest';
+import { databaseOptions } from '../../dist/database/database.options.js';
+
+export async function createApiContext(prefix = 'api') {
+  const value = process.env.TEST_DATABASE_URL;
+  if (!value) throw new Error('TEST_DATABASE_URL is required');
+  const url = new URL(value);
+  if (
+    !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) ||
+    !url.pathname.endsWith('_test')
+  )
+    throw new Error('Only local _test databases allowed');
+  const schema = `${prefix}_${randomUUID().replaceAll('-', '')}`;
+  const admin = new Client({ connectionString: value });
+  await admin.connect();
+  await admin.query(`CREATE SCHEMA "${schema}"`);
+  let source, app;
+  async function close() {
+    await app?.close();
+    if (source?.isInitialized) await source.destroy();
+    await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+    await admin.end();
+  }
+  try {
+    url.searchParams.set('options', `-c search_path=${schema}`);
+    process.env.DATABASE_URL = url.toString();
+    process.env.NODE_ENV = 'test';
+    source = new DataSource({ ...databaseOptions(process.env), schema });
+    await source.initialize();
+    await source.runMigrations();
+    const { AppModule } = await import('../../dist/app.module.js');
+    const module = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+    app = module.createNestApplication();
+    app.setGlobalPrefix('api/v1');
+    app.useGlobalPipes(
+      new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+      }),
+    );
+    await app.init();
+    const http = app.getHttpServer();
+    return {
+      app,
+      http,
+      source,
+      close,
+      async user(name) {
+        const response = await request(http)
+          .post('/api/v1/auth/register')
+          .send({
+            email: `${name}@example.test`,
+            password: 'test-password-only-123',
+            displayName: name,
+          });
+        if (response.status !== 201)
+          throw new Error(`Registration failed ${response.status}`);
+        return { ...response.body.user, token: response.body.accessToken };
+      },
+    };
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}
