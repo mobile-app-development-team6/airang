@@ -4,6 +4,8 @@ import { InitialUsers1794480000000 } from './migrations/1794480000000-initial-us
 import { AuthSessions1794480100000 } from './migrations/1794480100000-auth-sessions.js';
 import { Families1794480200000 } from './migrations/1794480200000-families.js';
 import { ChildrenSupplies1794480300000 } from './migrations/1794480300000-children-supplies.js';
+import { Catalog1794480400000 } from './migrations/1794480400000-catalog.js';
+import { CatalogItem } from './entities/catalog-item.entity.js';
 
 export function databaseOptions(
   env: Record<string, unknown>,
@@ -45,12 +47,13 @@ export function databaseOptions(
     ssl: ssl === 'true' ? { rejectUnauthorized: true } : false,
     uuidExtension: 'pgcrypto',
     installExtensions: false,
-    entities: [User],
+    entities: [User, CatalogItem],
     migrations: [
       InitialUsers1794480000000,
       AuthSessions1794480100000,
       Families1794480200000,
       ChildrenSupplies1794480300000,
+      Catalog1794480400000,
     ],
     synchronize: false,
     migrationsRun: false,
