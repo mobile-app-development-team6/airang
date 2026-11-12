@@ -20,6 +20,7 @@ import { VoicesModule } from './voices/voices.module.js';
 import { StoryJobsModule } from './story-jobs/story-jobs.module.js';
 import { StoryPlaybackModule } from './story-playback/story-playback.module.js';
 import { AccountsModule } from './accounts/accounts.module.js';
+import { CommunityModule } from './community/community.module.js';
 
 @Module({
   providers: [{ provide: APP_FILTER, useClass: ApiExceptionFilter }],
@@ -41,6 +42,7 @@ import { AccountsModule } from './accounts/accounts.module.js';
     StoryJobsModule,
     StoryPlaybackModule,
     AccountsModule,
+    CommunityModule,
     HealthModule,
   ],
 })

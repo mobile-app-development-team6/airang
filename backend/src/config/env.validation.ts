@@ -2,7 +2,10 @@ type Environment = Record<string, unknown>;
 
 export function validateEnvironment(env: Environment): Environment {
   const nodeEnv = env.NODE_ENV ?? 'development';
-  if (typeof nodeEnv !== 'string' || !['development', 'test', 'production'].includes(nodeEnv)) {
+  if (
+    typeof nodeEnv !== 'string' ||
+    !['development', 'test', 'production'].includes(nodeEnv)
+  ) {
     throw new Error('NODE_ENV must be development, test, or production');
   }
 
@@ -28,7 +31,17 @@ export function validateEnvironment(env: Environment): Environment {
   }
 
   const swaggerSetting = env.SWAGGER_ENABLED;
-  if (swaggerSetting !== undefined && swaggerSetting !== 'true' && swaggerSetting !== 'false') {
+  if (
+    env.PUBLIC_SHARING_ENABLED !== undefined &&
+    env.PUBLIC_SHARING_ENABLED !== 'true' &&
+    env.PUBLIC_SHARING_ENABLED !== 'false'
+  )
+    throw new Error('PUBLIC_SHARING_ENABLED must be true or false');
+  if (
+    swaggerSetting !== undefined &&
+    swaggerSetting !== 'true' &&
+    swaggerSetting !== 'false'
+  ) {
     throw new Error('SWAGGER_ENABLED must be true or false');
   }
 
@@ -38,6 +51,8 @@ export function validateEnvironment(env: Environment): Environment {
     PORT: port,
     CORS_ORIGINS: corsOrigins,
     SWAGGER_ENABLED:
-      swaggerSetting === undefined ? nodeEnv !== 'production' : swaggerSetting === 'true',
+      swaggerSetting === undefined
+        ? nodeEnv !== 'production'
+        : swaggerSetting === 'true',
   };
 }
