@@ -120,6 +120,24 @@ export async function seedCatalog(source: DataSource): Promise<number> {
         ],
       );
       inserted += rows.length;
+      if (item.kind === 'story') {
+        for (const role of item.details.roles)
+          await manager.query(
+            'INSERT INTO story_roles(story_id,role_id,name) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',
+            [item.id, role.roleId, role.name],
+          );
+        for (const [position, sentence] of item.details.sentences.entries())
+          await manager.query(
+            'INSERT INTO story_sentences(story_id,sentence_id,role_id,position,text) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING',
+            [
+              item.id,
+              sentence.sentenceId,
+              sentence.roleId,
+              position,
+              sentence.text,
+            ],
+          );
+      }
     }
     return inserted;
   });

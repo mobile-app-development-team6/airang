@@ -10,6 +10,7 @@ import { UserPreferences1794480500000 } from './migrations/1794480500000-user-pr
 import { Media1794480600000 } from './migrations/1794480600000-media.js';
 import { PlayRecommendations1794480700000 } from './migrations/1794480700000-play-recommendations.js';
 import { Activities1794480800000 } from './migrations/1794480800000-activities.js';
+import { StoryCasting1794480900000 } from './migrations/1794480900000-story-casting.js';
 
 export function databaseOptions(
   env: Record<string, unknown>,
@@ -62,6 +63,7 @@ export function databaseOptions(
       Media1794480600000,
       PlayRecommendations1794480700000,
       Activities1794480800000,
+      StoryCasting1794480900000,
     ],
     synchronize: false,
     migrationsRun: false,
