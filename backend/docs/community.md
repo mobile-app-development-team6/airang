@@ -19,3 +19,9 @@ BE-24: 익명 `GET /api/v1/public/reviews`는 neighborhood/ageBand 필터와 lim
 BE-25: 인증된 다른 사용자는 `PUT /api/v1/reviews/:id/helpful`(204), `DELETE .../helpful`(204)로 도움 표시를 설정/해제합니다. DB 복합 PK로 중복을 막고 공개 응답의 helpfulCount는 실제 행 수입니다. 본인 후기 표시는 403입니다. 비공개 상태에는 새 표시를 할 수 없지만 자신의 표시 해제는 가능합니다.
 
 작성자는 `PATCH /api/v1/reviews/:id`에 version/title/body/neighborhood/consent:true로 문안을 수정합니다. 공개 문안 검사를 반복하고 현재 version만 허용합니다. 숨김·철회·삭제 상태는 수정할 수 없습니다. 사진 선택은 변경하지 않으며 새 선택이 필요하면 기존 후기를 삭제한 후 새 공개 동의 흐름을 사용합니다. `DELETE /api/v1/reviews/:id?version=N`은 공개 내용만 삭제하며 재전송은 안전합니다. `GET /api/v1/users/me/reviews`는 작성자의 현재 가족 내 후기만 커서로 조회합니다. 원본 활동과 업로드 파일은 보존합니다.
+
+BE-26: 인증된 사용자는 `POST /api/v1/reviews/:id/reports`에 reason(spam/privacy/abuse/unsafe/other), details(500자)를 전달합니다. 작성자 본인 신고는 거부하며 사용자별 동일 후기는 한 번만 신고할 수 있습니다. 같은 내용은 원래 신고 ID를 반환하고 다른 중복 내용은 409입니다. 신고자/내용은 공개 DTO에 포함하지 않습니다. 다수 신고 자동 숨김 기준은 정책 미확정이므로 구현하지 않고 운영자의 명시적 판단만 반영합니다.
+
+운영자는 DB의 community_admins로 검증합니다. API/클라이언트 role 입력으로 부여할 수 없습니다. 담당자가 자격 있는 DB에서 빌드 후 `node dist/community/admin-role.js grant|revoke USER_UUID`로 관리하는 CLI를 제공하지만 이번 실행에서는 실제 계정에 운영자 권한을 부여하지 않았습니다. 테스트 schema에서만 fixture SQL을 사용했습니다.
+
+운영 전용 API는 `GET /api/v1/admin/reports`(state/limit/cursor), `PATCH /admin/reports/:id`(state:resolved/dismissed,version,note), `PATCH /admin/reviews/:id/moderation`(action:hide/restore,version,reason), `GET /admin/reviews/:id/moderation-events`(limit/cursor)입니다. 감사 이력을 같은 트랜잭션에 기록합니다. 숨김은 공개 접근만 차단하여 유효한 원본의 복구가 가능하고, 원본/동의 철회나 삭제는 복구할 수 없습니다. 일반 작성자 수정으로 숨김을 해제할 수 없습니다.

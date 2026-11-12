@@ -30,8 +30,8 @@ GitHub 연결 앱은 422를 반환했으나 기존 Git credential을 사용하�
 | BE-22 | #29 (closed) | feature/29-backend-public-review-model (삭제) | #54 (merged) | 2cec57ac303fb0688c2d8279f7154b7bbeabb29f | Done | HTTP82, 15 migrations up/down/up 통합1, typecheck/build/lint 통과; 후기 권한/제약/원본 삭제 검증 | 공개 정책 미확정으로 기본 비활성 |
 | BE-23 | #30 (closed) | feature/30-backend-review-publishing (삭제) | #55 (merged) | 0670f6072a34d1eb4562a66891238a2209c5be71 | Done | HTTP86, typecheck/build/lint 통과; 공개 문안·사진 동의·EXIF 없는 별도 인코딩·동시 게시·원본 보존 검증 | 공개 정책 미확정으로 기본 비활성 |
 | BE-24 | #31 (closed) | feature/31-backend-public-review-feed (삭제) | #56 (merged) | 24cd4fe5ff3942e814a094dfee389768b9ff0267 | Done | 공개 피드 HTTP5 및 기존 후기7, 16 migrations up/down/up 통합1, typecheck/build/lint 통과 | 공개 정책 미확정으로 기본 비활성 |
-| BE-25 | #32 (open) | feature/32-backend-review-helpful-edit | 생성 예정 | — | In Progress | 후기 HTTP16, 17 migrations up/down/up 통합1, typecheck/build/lint 통과; 동시 도움/수정 및 원본 보존 검증 | 공개 정책 미확정으로 기본 비활성 |
-| BE-26 | #33 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
+| BE-25 | #32 (closed) | feature/32-backend-review-helpful-edit (삭제) | #57 (merged) | 744ff8d6f5607c643e961856feeacd2bbd725345 | Done | 후기 HTTP16, 17 migrations up/down/up 통합1, typecheck/build/lint 통과; 동시 도움/수정 및 원본 보존 검증 | 공개 정책 미확정으로 기본 비활성 |
+| BE-26 | #33 (open) | feature/33-backend-review-moderation | 생성 예정 | — | In Progress | 후기 HTTP21, 18 migrations up/down/up 통합1, typecheck/build/lint 통과; 감사 이력 cursor와 운영자 권한 회수 검증 | 신고/공개 운영 정책 미확정으로 기본 비활성 |
 | BE-27 | #34 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
 | BE-28 | #35 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
 
