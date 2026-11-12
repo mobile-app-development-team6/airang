@@ -42,12 +42,14 @@ internal class AppFixture(val compose: ComposeContentTestRule) {
     private var keyboard: SoftwareKeyboardController? = null
     private fun newModel() = AirangViewModel(application, repository, SessionStorage(application, sessionName), { now }, 7)
         .also { model -> stores += ViewModelStore().also { it.put("test", model) } }
-    fun mount() {
+    fun mount(opening: Boolean = false) {
         onMain { current = mutableStateOf(newModel()) }
         compose.setContent {
             focus = LocalFocusManager.current
             keyboard = LocalSoftwareKeyboardController.current
-            AirangTheme { AirangApp(current.value) }
+            AirangTheme {
+                if (opening) AirangLaunch { AirangApp(current.value) } else AirangApp(current.value)
+            }
         }
     }
     fun recreate() = onMain {
