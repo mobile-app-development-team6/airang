@@ -21,8 +21,8 @@ GitHub 연결 앱은 422를 반환했으나 기존 Git credential을 사용하�
 | BE-12 | #20 (closed) | feature/20-backend-activities (삭제) | #45 (merged) | 37f2d4646af0a510ebb28c5930477943436e3346 | Done | Jest HTTP 45, migration integration1, typecheck/build/lint 통과 | 실제 앱 네트워크 연결 미검증 |
 | BE-13 | #21 (open) | feature/21-backend-outings (삭제) | #46 (merged; Refs) | e2bec1bed8848ff74c35f6f0a31f5f8aa0cac16d | Blocked | 로컬 API 및 직접 나들이 저장 구현; Jest HTTP48, typecheck/build/lint 통과 | 실제 장소 데이터·외부 제공자/계약/키 부재. 이슈 종료하지 않음 |
 | BE-14 | #22 (closed) | feature/22-backend-dashboard-reports (삭제) | #47 (merged) | 6aa4a7e15b9e8064becc184e1d5302471345d09a | Done | Jest HTTP51, typecheck/build/lint 통과; 한국 주간 1ms 경계 검증 | 실제 Android·외부 AI 분석 미검증 |
-| BE-15 | #23 | feature/23-backend-stories-casting | 생성 예정 | — | In Progress | Jest HTTP55, 10 migrations up/down/up 통합1, typecheck/build/lint, 기존 시드 역할3·문장4 backfill 및 seed0 검증 | 실제 AI 음성·Android 미검증 |
-| BE-16 | #24 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
+| BE-15 | #23 (closed) | feature/23-backend-stories-casting (삭제) | #48 (merged) | 50dd3661ac4b961a9d56bd81225cfe98676275ae | Done | Jest HTTP55, 10 migrations up/down/up 통합1, typecheck/build/lint, 기존 시드 역할3·문장4 backfill 및 seed0 검증 | 실제 AI 음성·Android 미검증 |
+| BE-16 | #24 (open) | feature/24-backend-voices | 생성 예정 | — | Blocked | 로컬 등록·WAV 전달·동의/권한·철회/삭제·취소 구현; HTTP61, AI 계약26, 11 migrations 통합1, health E2E1, typecheck/build/lint 통과 | 실제 AI 제공자 계약/키·요청 취소/삭제 보장 실검증 부재. 이슈 종료하지 않음 |
 | BE-17 | #25 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
 | BE-18 | #26 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
 | BE-19 | #27 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
