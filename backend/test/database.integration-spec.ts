@@ -39,8 +39,9 @@ describe('PostgreSQL migrations and persistence', () => {
   });
 
   it('applies, reverts, reapplies and persists without leaking password hashes', async () => {
-    expect(await source.runMigrations()).toHaveLength(1);
+    expect(await source.runMigrations()).toHaveLength(2);
     expect(await source.runMigrations()).toHaveLength(0);
+    await source.undoLastMigration();
     await source.undoLastMigration();
     expect(
       (
@@ -49,7 +50,7 @@ describe('PostgreSQL migrations and persistence', () => {
         ])
       )[0].name,
     ).toBeNull();
-    expect(await source.runMigrations()).toHaveLength(1);
+    expect(await source.runMigrations()).toHaveLength(2);
     const repo = source.getRepository(User);
     const saved = await repo.save(
       repo.create({
@@ -95,6 +96,35 @@ describe('PostgreSQL migrations and persistence', () => {
       }),
     ).rejects.toThrow('Rollback');
     expect(await repo.countBy({ email: 'rollback@example.test' })).toBe(0);
+    await expect(
+      source.query(
+        `INSERT INTO auth_sessions(user_id,access_hash,refresh_hash,access_expires_at,refresh_expires_at)
+      VALUES ($1,$2,$3,now(),now())`,
+        [randomUUID(), '1'.repeat(64), '2'.repeat(64)],
+      ),
+    ).rejects.toMatchObject({ code: '23503' });
+    const [session] = await source.query(
+      `INSERT INTO auth_sessions(user_id,access_hash,refresh_hash,access_expires_at,refresh_expires_at)
+      VALUES ($1,$2,$3,now(),now()) RETURNING id`,
+      [saved.id, '1'.repeat(64), '2'.repeat(64)],
+    );
+    await source.query(
+      'INSERT INTO consumed_refresh_tokens(token_hash,session_id) VALUES ($1,$2)',
+      ['3'.repeat(64), session.id],
+    );
+    await repo.delete(saved.id);
+    expect(
+      (
+        await source.query('SELECT count(*)::int AS count FROM auth_sessions')
+      )[0].count,
+    ).toBe(0);
+    expect(
+      (
+        await source.query(
+          'SELECT count(*)::int AS count FROM consumed_refresh_tokens',
+        )
+      )[0].count,
+    ).toBe(0);
   });
 
   afterAll(async () => {
