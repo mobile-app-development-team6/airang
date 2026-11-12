@@ -13,3 +13,5 @@ BE-23: `POST /api/v1/families/:familyId/review-drafts`는 본인이 작성한 ou
 미리보기는 실제 공개 문안과 선택 이미지 개수를 반환합니다. 사진 미리보기는 클라이언트가 이미 선택한 이미지 또는 인증된 private media API를 사용하고 공개 문안 payload에 원본 URL을 넣지 않습니다. `POST /api/v1/reviews/:id/publish`는 현재 version과 consent:true를 요구하며 사진이 있으면 imageConsent:true도 필요합니다. 식별 가능한 모든 사람의 사진 공개 권한은 사용자가 명시적으로 확인해야 합니다. 게시 때 별도 무작위 파일 키로 WebP를 다시 인코딩하여 원본과 분리합니다. 반복/동시 게시는 복사본을 추가로 생성하지 않습니다.
 
 게시 전 알려진 아이/사용자/가족 이름, 전화·이메일·링크·정확한 생일/연령·좌표·상세 주소·HTML을 거부합니다. 이 검사는 완전한 개인정보 검출기가 아닙니다. 다른 사람의 이름, 이미지 속 얼굴·글자 등을 자동 비식별화한다고 보장하지 않습니다. 따라서 정책 승인 전 공개 기본 비활성 원칙을 유지합니다. 외부 장소 제공자가 없어도 직접 저장한 나들이로 게시 흐름을 검증할 수 있습니다.
+
+BE-24: 익명 `GET /api/v1/public/reviews`는 neighborhood/ageBand 필터와 limit(20, 최대100)/cursor를 받습니다. publishedAt과 UUID 복합 커서로 같은 millisecond의 게시물도 중복 없이 순회합니다. `GET /api/v1/public/reviews/:id`, `GET /api/v1/public/review-images/:id`는 published·현재 가족 소속 작성자·살아 있는 원본·ready 원본 이미지 여부를 다시 검사합니다. 초안/숨김/철회/삭제는 404, 전역 공개 비활성은 503입니다. 공개 사진 ID와 URL은 원본 ID/파일 키와 다릅니다. 모든 공개 응답은 no-store이며 사진은 image/webp, nosniff입니다. 가족에서 나간 작성자의 후기도 DB 트리거로 철회합니다. 이미 다운로드한 데이터까지 회수할 수는 없습니다.
