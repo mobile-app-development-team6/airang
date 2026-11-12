@@ -52,6 +52,7 @@ describe('public review schema separation and author-only preview', () => {
       await auth('get', `/families/${family.id}/review-policy`).expect(200)
     ).body;
     expect(policy.enabled).toBe(false);
+    await request(ctx.http).get('/api/v1/public/reviews').expect(503);
     expect(policy.explicitConsentRequired).toBe(true);
     expect(
       (
