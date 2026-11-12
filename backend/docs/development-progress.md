@@ -22,8 +22,8 @@ GitHub 연결 앱은 422를 반환했으나 기존 Git credential을 사용하�
 | BE-13 | #21 (open) | feature/21-backend-outings (삭제) | #46 (merged; Refs) | e2bec1bed8848ff74c35f6f0a31f5f8aa0cac16d | Blocked | 로컬 API 및 직접 나들이 저장 구현; Jest HTTP48, typecheck/build/lint 통과 | 실제 장소 데이터·외부 제공자/계약/키 부재. 이슈 종료하지 않음 |
 | BE-14 | #22 (closed) | feature/22-backend-dashboard-reports (삭제) | #47 (merged) | 6aa4a7e15b9e8064becc184e1d5302471345d09a | Done | Jest HTTP51, typecheck/build/lint 통과; 한국 주간 1ms 경계 검증 | 실제 Android·외부 AI 분석 미검증 |
 | BE-15 | #23 (closed) | feature/23-backend-stories-casting (삭제) | #48 (merged) | 50dd3661ac4b961a9d56bd81225cfe98676275ae | Done | Jest HTTP55, 10 migrations up/down/up 통합1, typecheck/build/lint, 기존 시드 역할3·문장4 backfill 및 seed0 검증 | 실제 AI 음성·Android 미검증 |
-| BE-16 | #24 (open) | feature/24-backend-voices | 생성 예정 | — | Blocked | 로컬 등록·WAV 전달·동의/권한·철회/삭제·취소 구현; HTTP61, AI 계약26, 11 migrations 통합1, health E2E1, typecheck/build/lint 통과 | 실제 AI 제공자 계약/키·요청 취소/삭제 보장 실검증 부재. 이슈 종료하지 않음 |
-| BE-17 | #25 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
+| BE-16 | #24 (open) | feature/24-backend-voices (삭제) | #49 (merged; Refs) | 7f546027f0d7e2aa08ffcd9fed72aeb6ca95e8e1 | Blocked | 로컬 등록·WAV 전달·동의/권한·철회/삭제·취소 구현; HTTP61, AI 계약26, 11 migrations 통합1, health E2E1, typecheck/build/lint 통과 | 실제 AI 제공자 계약/키·요청 취소/삭제 보장 실검증 부재. 이슈 종료하지 않음 |
+| BE-17 | #25 (open) | feature/25-backend-story-jobs | 생성 예정 | — | Blocked | HTTP67, AI 계약26, 12 migrations up/down/up 통합1, typecheck/build/lint 통과; 폴링 실패 복구·늦은 생성 응답 차단 검증 | 실제 AI 제공자 오디오/만료/철회 보장 미검증. 이슈 종료하지 않음 |
 | BE-18 | #26 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
 | BE-19 | #27 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
 | BE-21 | #28 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
@@ -37,5 +37,5 @@ GitHub 연결 앱은 422를 반환했으나 기존 Git credential을 사용하�
 
 BE-01은 기존 #5 및 merged PR #6을 재사용했습니다. 나머지 25개 이슈는 #11~35로 등록했습니다. 제목의 BE ID가 내부 번호이며 GitHub 번호와 다릅니다. 제외 대상 BE-03/20/29/30/31~34 이슈는 생성하지 않았습니다.
 
-2026-11-13 컨벤션 정리: 모든 대상 이슈를 `[Feature] [BE-ID] 제목`과 저장소 Feature 템플릿(제안 배경/기능 설명/참고 자료/기타 사항)으로 갱신하고 BE 및 해당 Feat/Build/Test/Document 라벨을 적용했습니다. 기존 BE-01 설명은 보존했습니다. 현재 브랜치는 `feature/13-backend-auth`이며 이후 브랜치도 `feature/<GitHub 이슈번호>-<기능명>`을 사용합니다. 기존 커밋·PR은 `[feat]`, `[test]`, `[docs]` 등의 접두어를 사용합니다. PR #36/#37의 실제 병합·이슈 종료를 확인하고 해당 로컬·원격 브랜치를 삭제했습니다. 이미 병합된 PR의 과거 head 이름과 커밋 이력은 변경하지 않았습니다.
+2026-11-13 컨벤션 정리: 모든 대상 이슈를 `[Feature] [BE-ID] 제목`과 저장소 Feature 템플릿(제안 배경/기능 설명/참고 자료/기타 사항)으로 갱신하고 BE 및 해당 Feat/Build/Test/Document 라벨을 적용했습니다. 기존 BE-01 설명은 보존했습니다. 이후 브랜치는 `feature/<GitHub 이슈번호>-<기능명>`을 사용하며 커밋·PR은 `[feat]`, `[test]`, `[docs]` 등의 접두어를 사용합니다. PR 템플릿의 관련 이슈/변경 내용/확인 방법/리뷰 시 확인할 사항을 채웁니다. `main`/`develop`에 직접 push하지 않고 검사 후 일반 rebase merge하며, 실제 병합 확인 뒤 해당 로컬·원격 브랜치를 삭제합니다. 미완료 외부 의존성은 `Refs`로 연결하고 이슈를 종료하지 않습니다. 이미 병합된 PR #36/#37의 과거 head 이름과 커밋 이력은 변경하지 않았습니다. 실제 시크릿이 포함되면 해당 시크릿을 폐기하고 브랜치도 폐기 후 새로 작업합니다.
 
