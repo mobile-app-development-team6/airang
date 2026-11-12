@@ -144,6 +144,54 @@
     "sha256": "edbee5f026a75837a22f519623a534412324ade689c608bb8d168a743697c815"
   },
   {
+    "file": "pl01_icon_back.svg",
+    "width": "24",
+    "height": "24",
+    "sha256": "9a9f21adbdb2127ea8e7ff759fbbd30263a236969e3d1dec3a02752b6bbd3216"
+  },
+  {
+    "file": "pl02_icon_back.svg",
+    "width": "22",
+    "height": "22",
+    "sha256": "0072d4c97582095b2ecd60dad8fb14d437962b655e512018609528cd3b80d5c4"
+  },
+  {
+    "file": "pl02_icon_bookmark.svg",
+    "width": "22",
+    "height": "22",
+    "sha256": "c5023346f270db8a17861c5f50743e79f465a75ca4f9ae0d8a235948345ca59f"
+  },
+  {
+    "file": "pl02_icon_down.svg",
+    "width": "14",
+    "height": "14",
+    "sha256": "6c17b02b2a4b9529bca2aa26e55f92ad355e3d9a85c76fedfc32f30c360153b9"
+  },
+  {
+    "file": "pl02_icon_down1.svg",
+    "width": "14",
+    "height": "14",
+    "sha256": "62d10729f39ea404aac8100b70fe3a5bcc3735b349cfe36ac23567e0ad0f6e5b"
+  },
+  {
+    "file": "pl02_icon_heart.svg",
+    "width": "14",
+    "height": "14",
+    "sha256": "4de91ca12c7edb434c13ec1a3c55a1e3bbdc4a325b557b8e286b70c2282e5b02"
+  },
+  {
+    "file": "pl02_illustration_cups.svg",
+    "width": "96",
+    "height": "86",
+    "sha256": "94a01568faa652c716e0b953f61b715dcf633666cc9b8069d888e86c3300c00b"
+  },
+  {
+    "file": "pl06_airang_ui_icon_book.svg",
+    "width": "40",
+    "height": "40",
+    "sha256": "85c387d25b08f67b359c1720462b249a9293eed0eaf4946ea6fac5a658401c97"
+  },
+  {
     "file": "play_34.svg",
     "width": "34",
     "height": "34",
