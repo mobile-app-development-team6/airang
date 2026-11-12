@@ -6,6 +6,7 @@ import { validateEnvironment } from './config/env.validation.js';
 import { HealthModule } from './health/health.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { AuthModule } from './auth/auth.module.js';
+import { FamilyModule } from './family/family.module.js';
 
 @Module({
   providers: [{ provide: APP_FILTER, useClass: ApiExceptionFilter }],
@@ -13,6 +14,7 @@ import { AuthModule } from './auth/auth.module.js';
     ConfigModule.forRoot({ isGlobal: true, validate: validateEnvironment }),
     DatabaseModule,
     AuthModule,
+    FamilyModule,
     HealthModule,
   ],
 })

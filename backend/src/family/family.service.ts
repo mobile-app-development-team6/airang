@@ -1,0 +1,194 @@
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { DataSource } from 'typeorm';
+import type { EntityManager } from 'typeorm';
+import { randomBytes } from 'node:crypto';
+import { tokenHash } from '../auth/auth.service.js';
+import type { CreateFamilyDto } from './family.dto.js';
+const missing = () =>
+  new NotFoundException({
+    code: 'FAMILY_NOT_FOUND',
+    message: 'Family or resource not found',
+  });
+const conflict = (code: string) =>
+  new ConflictException({ code, message: code });
+
+@Injectable()
+export class FamilyService {
+  constructor(@InjectDataSource() private readonly db: DataSource) {}
+  async requireMember(
+    familyId: string,
+    userId: string,
+    owner = false,
+    manager: EntityManager = this.db.manager,
+  ): Promise<void> {
+    const [member] = (await manager.query(
+      'SELECT role FROM family_members WHERE family_id=$1 AND user_id=$2',
+      [familyId, userId],
+    )) as { role: string }[];
+    if (!member) throw missing();
+    if (owner && member.role !== 'owner')
+      throw new ForbiddenException({
+        code: 'OWNER_REQUIRED',
+        message: 'Family owner permission required',
+      });
+  }
+  async create(userId: string, input: CreateFamilyDto) {
+    return this.db.transaction(async (manager) => {
+      const inserted = (await manager.query(
+        `INSERT INTO families(name,created_by,creation_key) VALUES ($1,$2,$3)
+        ON CONFLICT(created_by,creation_key) DO NOTHING RETURNING id,name`,
+        [input.name, userId, input.idempotencyKey],
+      )) as { id: string; name: string }[];
+      if (!inserted.length) {
+        const [existing] = await manager.query(
+          'SELECT id,name FROM families WHERE created_by=$1 AND creation_key=$2',
+          [userId, input.idempotencyKey],
+        );
+        if (existing.name !== input.name)
+          throw conflict('IDEMPOTENCY_CONFLICT');
+        await this.requireMember(existing.id, userId, false, manager);
+        return existing;
+      }
+      const family = inserted[0]!;
+      await manager.query(
+        "INSERT INTO family_members(family_id,user_id,role) VALUES ($1,$2,'owner') ON CONFLICT DO NOTHING",
+        [family!.id, userId],
+      );
+      return family;
+    });
+  }
+  list(userId: string) {
+    return this.db.query(
+      'SELECT f.id,f.name,m.role FROM families f JOIN family_members m ON m.family_id=f.id WHERE m.user_id=$1 ORDER BY f.created_at,f.id',
+      [userId],
+    );
+  }
+  async get(familyId: string, userId: string) {
+    await this.requireMember(familyId, userId);
+    const [family] = await this.db.query(
+      'SELECT id,name FROM families WHERE id=$1',
+      [familyId],
+    );
+    const members = await this.db.query(
+      'SELECT m.user_id AS "userId",u.display_name AS "displayName",m.role FROM family_members m JOIN users u ON u.id=m.user_id WHERE m.family_id=$1 ORDER BY m.joined_at,m.user_id',
+      [familyId],
+    );
+    return { ...family, members };
+  }
+  async invite(familyId: string, userId: string, key: string) {
+    return this.db.transaction(async (manager) => {
+      await manager.query('SELECT id FROM families WHERE id=$1 FOR UPDATE', [
+        familyId,
+      ]);
+      await this.requireMember(familyId, userId, true, manager);
+      const token = randomBytes(32).toString('base64url');
+      const rows = await manager.query(
+        `INSERT INTO family_invites(family_id,created_by,creation_key,token_hash) VALUES ($1,$2,$3,$4)
+        ON CONFLICT(family_id,creation_key) DO NOTHING RETURNING id,expires_at AS "expiresAt"`,
+        [familyId, userId, key, tokenHash(token)],
+      );
+      if (!rows.length) throw conflict('INVITE_ALREADY_CREATED');
+      return { ...rows[0], token };
+    });
+  }
+  async accept(userId: string, token: string) {
+    return this.db.transaction(async (manager) => {
+      const [reference] = await manager.query(
+        'SELECT family_id FROM family_invites WHERE token_hash=$1',
+        [tokenHash(token)],
+      );
+      if (!reference) throw missing();
+      await manager.query('SELECT id FROM families WHERE id=$1 FOR UPDATE', [
+        reference.family_id,
+      ]);
+      const [invite] = (await manager.query(
+        `SELECT i.id,i.family_id,i.used_by,i.used_at,i.revoked_at,i.expires_at FROM family_invites i WHERE token_hash=$1 FOR UPDATE`,
+        [tokenHash(token)],
+      )) as {
+        id: string;
+        family_id: string;
+        used_by: string | null;
+        used_at: Date | null;
+        revoked_at: Date | null;
+        expires_at: Date;
+      }[];
+      if (!invite || invite.revoked_at) throw missing();
+      if (invite.used_at) {
+        if (invite.used_by === userId) {
+          await this.requireMember(invite.family_id, userId, false, manager);
+          return { familyId: invite.family_id };
+        }
+        throw conflict('INVITE_USED');
+      }
+      if (invite.expires_at <= new Date()) throw conflict('INVITE_EXPIRED');
+      const [count] = await manager.query(
+        'SELECT count(*)::int AS count FROM family_members WHERE family_id=$1',
+        [invite.family_id],
+      );
+      const existing = await manager.query(
+        'SELECT 1 FROM family_members WHERE family_id=$1 AND user_id=$2',
+        [invite.family_id, userId],
+      );
+      if (count.count >= 20 && !existing.length)
+        throw conflict('FAMILY_MEMBER_LIMIT');
+      await manager.query(
+        "INSERT INTO family_members(family_id,user_id,role) VALUES ($1,$2,'member') ON CONFLICT DO NOTHING",
+        [invite.family_id, userId],
+      );
+      await manager.query(
+        'UPDATE family_invites SET used_by=$1,used_at=now() WHERE id=$2',
+        [userId, invite.id],
+      );
+      return { familyId: invite.family_id };
+    });
+  }
+  async revoke(familyId: string, inviteId: string, userId: string) {
+    await this.requireMember(familyId, userId, true);
+    const rows = await this.db.query(
+      'UPDATE family_invites SET revoked_at=coalesce(revoked_at,now()) WHERE id=$1 AND family_id=$2 RETURNING id',
+      [inviteId, familyId],
+    );
+    if (!rows.length) throw missing();
+  }
+  async changeMember(
+    familyId: string,
+    targetId: string,
+    userId: string,
+    role: 'owner' | 'member' | null,
+  ) {
+    return this.db.transaction(async (manager) => {
+      await manager.query('SELECT id FROM families WHERE id=$1 FOR UPDATE', [
+        familyId,
+      ]);
+      await this.requireMember(familyId, userId, true, manager);
+      const [target] = await manager.query(
+        'SELECT role FROM family_members WHERE family_id=$1 AND user_id=$2',
+        [familyId, targetId],
+      );
+      if (!target) throw missing();
+      if (target.role === 'owner' && role !== 'owner') {
+        const [count] = await manager.query(
+          "SELECT count(*)::int AS count FROM family_members WHERE family_id=$1 AND role='owner'",
+          [familyId],
+        );
+        if (count.count <= 1) throw conflict('LAST_OWNER');
+      }
+      if (role)
+        await manager.query(
+          'UPDATE family_members SET role=$1 WHERE family_id=$2 AND user_id=$3',
+          [role, familyId, targetId],
+        );
+      else
+        await manager.query(
+          'DELETE FROM family_members WHERE family_id=$1 AND user_id=$2',
+          [familyId, targetId],
+        );
+    });
+  }
+}
