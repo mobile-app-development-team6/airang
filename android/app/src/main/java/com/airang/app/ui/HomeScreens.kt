@@ -45,7 +45,7 @@ fun weeklyRecords(records: List<ActivityRecord>): List<ActivityRecord> {
         }
     }
     s.draft?.let {
-        Notice(if (it.minutesInput.isBlank()) "함께하던 놀이가 있어요" else "작성 중인 기록이 있어요", "진행 상황을 기기에 남겨두었어요.")
+        Notice(if (!it.finished && !it.editing && it.minutesInput.isBlank()) "함께하던 놀이가 있어요" else "작성 중인 기록이 있어요", "진행 상황을 기기에 남겨두었어요.")
         PrimaryButton("이어서 하기", vm::resumeDraft, secondary = true)
     }
     Box {
