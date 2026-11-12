@@ -25,3 +25,9 @@ BE-26: 인증된 사용자는 `POST /api/v1/reviews/:id/reports`에 reason(spam/
 운영자는 DB의 community_admins로 검증합니다. API/클라이언트 role 입력으로 부여할 수 없습니다. 담당자가 자격 있는 DB에서 빌드 후 `node dist/community/admin-role.js grant|revoke USER_UUID`로 관리하는 CLI를 제공하지만 이번 실행에서는 실제 계정에 운영자 권한을 부여하지 않았습니다. 테스트 schema에서만 fixture SQL을 사용했습니다.
 
 운영 전용 API는 `GET /api/v1/admin/reports`(state/limit/cursor), `PATCH /admin/reports/:id`(state:resolved/dismissed,version,note), `PATCH /admin/reviews/:id/moderation`(action:hide/restore,version,reason), `GET /admin/reviews/:id/moderation-events`(limit/cursor)입니다. 감사 이력을 같은 트랜잭션에 기록합니다. 숨김은 공개 접근만 차단하여 유효한 원본의 복구가 가능하고, 원본/동의 철회나 삭제는 복구할 수 없습니다. 일반 작성자 수정으로 숨김을 해제할 수 없습니다.
+
+BE-27: 공개 이미지가 철회/삭제되거나 후기·가족이 cascade 삭제되면 FK 없는 `public_media_deletions` 큐에 파일 키를 먼저 남깁니다. DB row가 사라져도 실제 파일 정리를 계속할 수 있습니다. `npm run cleanup:public-media`는 5분 lease/SKIP LOCKED로 최대 100개 파일을 처리하고 미완료가 있으면 exit code 2입니다. 폴더가 파일 자리를 차지하는 실제 unlink 오류를 포함하여 실패·재시도를 검증합니다. 실패는 FILE_DELETE_FAILED로 남기며 공개 접근은 계속 404입니다.
+
+작성자 후기 삭제 API는 파일 정리도 즉시 시도합니다. 파일 오류는 503 PUBLIC_MEDIA_DELETE_PENDING이며 같은 DELETE로 재시도할 수 있습니다. 원본 활동/미디어 삭제·가족 탈퇴 같은 간접 철회는 접근을 즉시 막고 trusted worker로 물리 정리합니다. 계정 탈퇴 작업은 해당 계정/단독 가족의 공개 파일 키도 보관하고 모두 삭제한 뒤에만 completed가 됩니다. 외부 목소리 삭제는 별도 실패 상태를 유지합니다. 후기 작성자 FK는 사용자 제거 전에 익명화하여 연쇄 트리거 중 유효하지 않은 사용자 참조가 생기지 않도록 합니다. 탈퇴한 신고자의 details/해결 메모와 관련 감사 상세도 지웁니다.
+
+공개 사본은 가족별 100MiB·500개 파일, 활성 후기(초안/공개/숨김)는 가족별 100개로 제한합니다. 삭제 대기 파일도 정리되기 전에는 용량에 포함합니다. 원본 100MiB 미디어 한도와 별도입니다. 강제 프로세스 종료가 파일 쓰기와 DB commit 사이에 발생하면 DB에 없는 고아 파일이 생길 수 있다는 로컬 저장소 제한은 남습니다. 이를 실제 운영 저장소의 수명/보관 정책이 해결했다고 주장하지 않습니다. 공개 승인 전 얼굴·다른 사람의 개인정보·신고 보관 정책과 실제 저장소 운영 방안을 확정해야 합니다.
