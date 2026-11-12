@@ -14,8 +14,8 @@ GitHub 연결 앱은 422를 반환했으나 기존 Git credential을 사용하�
 | BE-05 | #13 (closed) | feature/13-backend-auth (삭제) | #38 (merged) | 40da19e86f2c015e21b1c2f136c3eae7d97d743c | Done | Node 24.22.3, build/typecheck/lint, Jest 인증 HTTP 11, migration integration 1, health E2E 1, 기존 unit 2 및 AI 계약 23 통과 | 실제 Android·Firebase/소셜 인증 미연동 |
 | BE-06 | #14 (closed) | feature/14-backend-family (삭제) | #39 (merged) | bf5c354bb2cfa1f40e72cd27024a9cc97c0964a9 | Done | 인증·가족 Jest HTTP 16, migration integration 1, health E2E 1, typecheck/build/lint 통과 | 상세 명세 미접근 |
 | BE-07 | #15 (closed) | feature/15-backend-children-supplies (삭제) | #40 (merged) | efded02e28450cdd3ebdbee9006df94bede46c0b | Done | Jest HTTP 21, migration integration 1, typecheck/build/lint 통과 | 외부 명세 미접근 |
-| BE-08 | #16 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
-| BE-09 | #17 | feature/17-backend-content | 생성 예정 | — | In Progress | Jest HTTP 25, migration integration 1, typecheck/build/lint, CLI 5 migrations 적용, seed 4→0 검증 | 개발 예제임을 표시; 실제 외부 장소 데이터 없음 |
+| BE-08 | #16 | feature/16-backend-profile | 생성 예정 | — | In Progress | Jest HTTP 29, migration integration 1, typecheck/build/lint 통과 | PR 예정; 외부 명세 미접근 |
+| BE-09 | #17 (closed) | feature/17-backend-content (삭제) | #41 (merged) | 1643512e1eafcbbeb2fc28663e35ef24cefa27cb | Done | Jest HTTP 25, migration integration 1, typecheck/build/lint, CLI 5 migrations 적용, seed 4→0 검증 | 개발 예제임을 표시; 실제 외부 장소 데이터 없음 |
 | BE-10 | #18 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
 | BE-11 | #19 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
 | BE-12 | #20 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
