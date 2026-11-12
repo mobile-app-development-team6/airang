@@ -125,7 +125,8 @@ private val LocalRevealHandled = staticCompositionLocalOf { false }
 }
 
 val LocalAirangMotionEnabled = staticCompositionLocalOf { true }
-internal val LocalAirangOpeningVisible = staticCompositionLocalOf { false }
+// Only reveal/entrance readers need to update at hand-off, not the entire app tree.
+internal val LocalAirangOpeningVisible = compositionLocalOf { false }
 
 /** Observe Android's Remove animations setting and TalkBack while the app is open. */
 @Composable fun ProvideAirangMotion(content: @Composable () -> Unit) {
