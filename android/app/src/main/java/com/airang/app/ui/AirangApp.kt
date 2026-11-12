@@ -53,9 +53,9 @@ import com.airang.app.domain.*
         }
         Column(Modifier.widthIn(max = 600.dp).fillMaxSize().background(AirangColors.Canvas).testTag("screen_${state.screen.specId}")) {
             AppBar(state, vm)
-            Box(Modifier.weight(1f).fillMaxWidth().background(AirangColors.Background)) {
+            RevealViewport(Modifier.weight(1f).fillMaxWidth().background(AirangColors.Background)) {
                 holder.SaveableStateProvider(state.screen.name) {
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 12.dp, bottom = 24.dp),
+                    Column(Modifier.fillMaxSize().screenEntrance(state.screen).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 12.dp, bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(if (state.screen == Screen.HOME) 20.dp else 16.dp)) {
                         when (state.screen) {
                             Screen.HOME -> HomeScreen(state, vm)

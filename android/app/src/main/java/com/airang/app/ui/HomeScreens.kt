@@ -23,13 +23,13 @@ fun weeklyRecords(records: List<ActivityRecord>): List<ActivityRecord> {
 }
 
 @Composable fun HomeScreen(s: AppState, vm: AirangViewModel) {
-    Box {
+    RevealOnScroll {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             AText("지우와 함께하는 오늘", 12, color = AirangColors.Muted)
             AText("오늘도, 한 뼘 더 가까이", 22, true)
         }
     }
-    Box {
+    RevealOnScroll(delayMillis = 70) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(AirangColors.Feature).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (LocalDensity.current.fontScale > 1.2f) {
@@ -48,7 +48,7 @@ fun weeklyRecords(records: List<ActivityRecord>): List<ActivityRecord> {
         Notice(if (!it.finished && !it.editing && it.minutesInput.isBlank()) "함께하던 놀이가 있어요" else "작성 중인 기록이 있어요", "진행 상황을 기기에 남겨두었어요.")
         PrimaryButton("이어서 하기", vm::resumeDraft, secondary = true)
     }
-    Box {
+    RevealOnScroll(delayMillis = 140) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             listOf(Triple("함께 놀이", "play", Color(0xFFEAE0FE)), Triple("목소리 동화", "book", Color(0xFFFFE9D7)),
                 Triple("주말 나들이", "pin", Color(0xFFDDF4E7)), Triple("성장 기록", "record", Color(0xFFFBE2EC))).forEach { (label, icon, tint) ->

@@ -6,6 +6,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.ViewModelProvider
+import com.airang.app.ui.AirangLaunch
 import com.airang.app.ui.AirangApp
 import com.airang.app.ui.AirangTheme
 
@@ -18,7 +19,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
         )
         model = ViewModelProvider(this)[AirangViewModel::class.java]
-        setContent { AirangTheme { AirangApp(model) } }
+        setContent { AirangTheme { AirangLaunch { AirangApp(model) } } }
     }
     override fun onStop() {
         if (::model.isInitialized && BuildConfig.MOCK_MODE) model.checkpoint()

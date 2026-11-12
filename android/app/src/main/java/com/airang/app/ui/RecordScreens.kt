@@ -15,7 +15,7 @@ import java.time.format.DateTimeFormatter
 private fun dateOf(epoch: Long): LocalDate = Instant.ofEpochMilli(epoch).atZone(ZoneId.systemDefault()).toLocalDate()
 
 @Composable fun CompleteScreen(s: AppState, vm: AirangViewModel) {
-    Feature("오늘도, 한 뼘 더 가까이", "함께한 순간을 가족의 기억에 담았어요.", "record", 104.dp)
+    Feature("오늘도, 한 뼘 더 가까이", "함께한 순간을 가족의 기억에 담았어요.", "record", 104.dp, celebrate = true)
     val r = s.record
     if (r != null) {
         Notice("우리의 작은 이야기", TemplateStoryProvider().summarize(r))
