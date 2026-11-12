@@ -16,4 +16,10 @@ if ($BodyFile) {
   $parameters.Body = [System.Text.Encoding]::UTF8.GetBytes([System.IO.File]::ReadAllText((Resolve-Path -LiteralPath $BodyFile)))
   $parameters.ContentType = 'application/json; charset=utf-8'
 }
-Invoke-RestMethod @parameters | ConvertTo-Json -Depth 30
+$result = Invoke-RestMethod @parameters
+if ($result -is [System.Array]) {
+  $parts = @($result | ForEach-Object { ConvertTo-Json -InputObject $_ -Depth 30 })
+  '[' + ($parts -join ',') + ']'
+} else {
+  ConvertTo-Json -InputObject $result -Depth 30
+}
