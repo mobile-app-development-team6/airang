@@ -6,6 +6,9 @@ import { Test } from '@nestjs/testing';
 import { ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
 import { databaseOptions } from '../../dist/database/database.options.js';
+import { rm } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { resolve, sep } from 'node:path';
 
 export async function createApiContext(prefix = 'api') {
   const value = process.env.TEST_DATABASE_URL;
@@ -17,6 +20,8 @@ export async function createApiContext(prefix = 'api') {
   )
     throw new Error('Only local _test databases allowed');
   const schema = `${prefix}_${randomUUID().replaceAll('-', '')}`;
+  const dataRoot = fileURLToPath(new URL('../../.data/', import.meta.url));
+  const mediaRoot = resolve(dataRoot, schema);
   const admin = new Client({ connectionString: value });
   await admin.connect();
   await admin.query(`CREATE SCHEMA "${schema}"`);
@@ -26,11 +31,15 @@ export async function createApiContext(prefix = 'api') {
     if (source?.isInitialized) await source.destroy();
     await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
     await admin.end();
+    if (!mediaRoot.startsWith(resolve(dataRoot) + sep))
+      throw new Error('Unsafe test cleanup path');
+    await rm(mediaRoot, { recursive: true, force: true });
   }
   try {
     url.searchParams.set('options', `-c search_path=${schema}`);
     process.env.DATABASE_URL = url.toString();
     process.env.NODE_ENV = 'test';
+    process.env.MEDIA_ROOT = `.data/${schema}`;
     source = new DataSource({ ...databaseOptions(process.env), schema });
     await source.initialize();
     await source.runMigrations();
@@ -53,6 +62,7 @@ export async function createApiContext(prefix = 'api') {
       app,
       http,
       source,
+      mediaRoot,
       close,
       async user(name) {
         const response = await request(http)

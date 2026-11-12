@@ -1,0 +1,184 @@
+import { beforeAll, afterAll, describe, it, expect } from '@jest/globals';
+import { randomUUID } from 'node:crypto';
+import { readdir, stat, mkdir, rename, rmdir } from 'node:fs/promises';
+import request from 'supertest';
+import sharp from 'sharp';
+import { createApiContext } from './support/api-context.mjs';
+function wav() {
+  const buffer = Buffer.alloc(44 + 32000);
+  buffer.write('RIFF');
+  buffer.writeUInt32LE(buffer.length - 8, 4);
+  buffer.write('WAVE', 8);
+  buffer.write('fmt ', 12);
+  buffer.writeUInt32LE(16, 16);
+  buffer.writeUInt16LE(1, 20);
+  buffer.writeUInt16LE(1, 22);
+  buffer.writeUInt32LE(16000, 24);
+  buffer.writeUInt32LE(32000, 28);
+  buffer.writeUInt16LE(2, 32);
+  buffer.writeUInt16LE(16, 34);
+  buffer.write('data', 36);
+  buffer.writeUInt32LE(32000, 40);
+  return buffer;
+}
+describe('private media upload, sanitization and deletion', () => {
+  let ctx, owner, member, outsider, family, png, image, voice;
+  const key = randomUUID();
+  const auth = (method, path, user = owner) =>
+    request(ctx.http)
+      [method](`/api/v1${path}`)
+      .set('Authorization', `Bearer ${user.token}`);
+  const upload = (
+    buffer,
+    mime,
+    purpose = 'image',
+    idempotencyKey = randomUUID(),
+    user = owner,
+  ) =>
+    auth('post', `/families/${family.id}/media`, user)
+      .field('purpose', purpose)
+      .field('idempotencyKey', idempotencyKey)
+      .attach('file', buffer, {
+        filename: '../../private-original.png',
+        contentType: mime,
+      });
+  const download = (id, user = owner) =>
+    auth('get', `/media/${id}/content`, user)
+      .buffer(true)
+      .parse((response, callback) => {
+        const chunks = [];
+        response.on('data', (chunk) => chunks.push(chunk));
+        response.on('end', () => callback(null, Buffer.concat(chunks)));
+      });
+  beforeAll(async () => {
+    ctx = await createApiContext('media');
+    owner = await ctx.user('owner');
+    member = await ctx.user('member');
+    outsider = await ctx.user('outsider');
+    family = (
+      await auth('post', '/families')
+        .send({ name: 'Family', idempotencyKey: randomUUID() })
+        .expect(201)
+    ).body;
+    const invite = (
+      await auth('post', `/families/${family.id}/invites`)
+        .send({ idempotencyKey: randomUUID() })
+        .expect(201)
+    ).body;
+    await auth('post', '/invites/accept', member)
+      .send({ token: invite.token })
+      .expect(200);
+    png = await sharp({
+      create: { width: 16, height: 16, channels: 3, background: '#8957e5' },
+    })
+      .withMetadata({ exif: { IFD0: { Artist: 'PRIVATE TEST METADATA' } } })
+      .png()
+      .toBuffer();
+  });
+  afterAll(async () => {
+    await ctx?.close();
+  });
+  it('stores one sanitized image, strips metadata and exposes no storage paths', async () => {
+    image = (await upload(png, 'image/png', 'image', key).expect(201)).body;
+    const repeated = (await upload(png, 'image/png', 'image', key).expect(201))
+      .body;
+    expect(repeated.id).toBe(image.id);
+    expect(image.contentType).toBe('image/webp');
+    expect(JSON.stringify(image)).not.toMatch(/storage|hash|private-original/);
+    const response = await download(image.id).expect(200);
+    expect(response.headers['cache-control']).toBe('private, no-store');
+    expect(response.headers['x-content-type-options']).toBe('nosniff');
+    const metadata = await sharp(response.body).metadata();
+    expect(metadata.format).toBe('webp');
+    expect(metadata.exif).toBeUndefined();
+    expect(response.body.includes(Buffer.from('PRIVATE TEST METADATA'))).toBe(
+      false,
+    );
+    expect(await readdir(ctx.mediaRoot)).toHaveLength(1);
+    const changed = await sharp({
+      create: { width: 16, height: 16, channels: 3, background: '#ffffff' },
+    })
+      .png()
+      .toBuffer();
+    await upload(changed, 'image/png', 'image', key).expect(409);
+  });
+  it('requires membership and uploader/owner deletion rights', async () => {
+    await auth('get', `/media/${image.id}`, outsider).expect(404);
+    await download(image.id, outsider).expect(404);
+    await auth('get', `/media/${image.id}`, member).expect(200);
+    await auth('delete', `/media/${image.id}`, member).expect(403);
+    await request(ctx.http)
+      .get(`/api/v1/media/${image.id}/content`)
+      .expect(401);
+    await upload(png, 'image/png', 'image', randomUUID(), outsider).expect(404);
+  });
+  it('rejects disguised image/WAV inputs and oversized multipart uploads', async () => {
+    await upload(
+      Buffer.from('<svg><script>bad</script></svg>'),
+      'image/svg+xml',
+    ).expect(400);
+    await upload(png, 'image/jpeg').expect(400);
+    await upload(Buffer.from('not wav'), 'audio/wav', 'voice').expect(400);
+    await upload(Buffer.alloc(12 * 1024 * 1024 + 1), 'image/png').expect(413);
+  });
+  it('validates PCM WAV bytes, stores actual audio and lets family members read it', async () => {
+    const sample = wav();
+    voice = (await upload(sample, 'audio/wav', 'voice').expect(201)).body;
+    expect(voice.contentType).toBe('audio/wav');
+    const response = await download(voice.id, member).expect(200);
+    expect(response.body).toEqual(sample);
+    expect(response.headers['content-type']).toMatch(/audio\/wav/);
+  });
+  it('deletes physical media before reporting success and prevents resurrection', async () => {
+    const [row] = await ctx.source.query(
+      'SELECT storage_key FROM media WHERE id=$1',
+      [image.id],
+    );
+    expect((await stat(`${ctx.mediaRoot}/${row.storage_key}`)).isFile()).toBe(
+      true,
+    );
+    await auth('delete', `/media/${image.id}`).expect(204);
+    await auth('delete', `/media/${image.id}`).expect(204);
+    await download(image.id).expect(404);
+    expect(
+      (
+        await ctx.source.query('SELECT state FROM media WHERE id=$1', [
+          image.id,
+        ])
+      )[0].state,
+    ).toBe('deleted');
+    expect(await readdir(ctx.mediaRoot)).toHaveLength(1);
+    await upload(png, 'image/png', 'image', key).expect(409);
+  });
+  it('persists deletion failure, hides the file and completes a later retry', async () => {
+    const [row] = await ctx.source.query(
+      'SELECT storage_key FROM media WHERE id=$1',
+      [voice.id],
+    );
+    const file = `${ctx.mediaRoot}/${row.storage_key}`;
+    const backup = file + '.backup';
+    await rename(file, backup);
+    await mkdir(file);
+    const failed = await auth('delete', `/media/${voice.id}`).expect(503);
+    expect(failed.body.code).toBe('MEDIA_UNAVAILABLE');
+    expect(
+      (
+        await ctx.source.query('SELECT state FROM media WHERE id=$1', [
+          voice.id,
+        ])
+      )[0].state,
+    ).toBe('deleting');
+    await download(voice.id).expect(404);
+    await rmdir(file);
+    await rename(backup, file);
+    await auth('delete', `/media/${voice.id}`).expect(204);
+    expect(
+      (
+        await ctx.source.query('SELECT state FROM media WHERE id=$1', [
+          voice.id,
+        ])
+      )[0].state,
+    ).toBe('deleted');
+    expect(await readdir(ctx.mediaRoot)).toEqual([]);
+  });
+});
