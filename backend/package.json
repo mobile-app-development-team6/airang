@@ -26,7 +26,8 @@
     "migration:show": "npm run build && typeorm migration:show -d dist/database/data-source.js",
     "test:integration": "vitest run --config ./vitest.config.integration.ts",
     "test:contract": "npm run build && node --experimental-vm-modules node_modules/jest/bin/jest.js --config jest.config.cjs --runInBand",
-    "test:api": "npm run build && node --experimental-vm-modules node_modules/jest/bin/jest.js --config jest.api.config.cjs --runInBand"
+    "test:api": "npm run build && node --experimental-vm-modules node_modules/jest/bin/jest.js --config jest.api.config.cjs --runInBand",
+    "seed": "npm run build && node dist/database/seed.js"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
