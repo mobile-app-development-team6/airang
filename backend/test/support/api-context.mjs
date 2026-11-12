@@ -9,8 +9,9 @@ import { databaseOptions } from '../../dist/database/database.options.js';
 import { rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve, sep } from 'node:path';
+import { AI_ADAPTER } from '../../dist/ai/ai.contract.js';
 
-export async function createApiContext(prefix = 'api') {
+export async function createApiContext(prefix = 'api', options = {}) {
   const value = process.env.TEST_DATABASE_URL;
   if (!value) throw new Error('TEST_DATABASE_URL is required');
   const url = new URL(value);
@@ -39,14 +40,18 @@ export async function createApiContext(prefix = 'api') {
     url.searchParams.set('options', `-c search_path=${schema}`);
     process.env.DATABASE_URL = url.toString();
     process.env.NODE_ENV = 'test';
+    process.env.AI_ADAPTER = options.aiMode ?? 'disabled';
     process.env.MEDIA_ROOT = `.data/${schema}`;
     source = new DataSource({ ...databaseOptions(process.env), schema });
     await source.initialize();
     await source.runMigrations();
     const { AppModule } = await import('../../dist/app.module.js');
-    const module = await Test.createTestingModule({
+    const builder = Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    });
+    if (options.aiAdapter)
+      builder.overrideProvider(AI_ADAPTER).useValue(options.aiAdapter);
+    const module = await builder.compile();
     app = module.createNestApplication();
     app.setGlobalPrefix('api/v1');
     app.useGlobalPipes(

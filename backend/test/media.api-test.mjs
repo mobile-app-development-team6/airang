@@ -121,11 +121,12 @@ describe('private media upload, sanitization and deletion', () => {
     await upload(Buffer.from('not wav'), 'audio/wav', 'voice').expect(400);
     await upload(Buffer.alloc(12 * 1024 * 1024 + 1), 'image/png').expect(413);
   });
-  it('validates PCM WAV bytes, stores actual audio and lets family members read it', async () => {
+  it('validates PCM WAV bytes and protects raw enrollment samples from other members', async () => {
     const sample = wav();
     voice = (await upload(sample, 'audio/wav', 'voice').expect(201)).body;
     expect(voice.contentType).toBe('audio/wav');
-    const response = await download(voice.id, member).expect(200);
+    await download(voice.id, member).expect(404);
+    const response = await download(voice.id).expect(200);
     expect(response.body).toEqual(sample);
     expect(response.headers['content-type']).toMatch(/audio\/wav/);
   });
