@@ -10,8 +10,8 @@ GitHub 연결 앱은 422를 반환했으나 기존 Git credential을 사용하�
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | BE-01 | #5 | chore/백엔드-프로젝트-초기세팅 | #6 | 365c02e | Done | 기존 unit 1, build 통과 | — |
 | BE-02 | #11 (closed) | chore/backend-database | #36 (merged) | 7f98b098ea5391f08e0632804a3ff3fe446f1420 | Done | typecheck/build/lint, unit 2, PostgreSQL integration 1, HTTP E2E 1 통과 | 상세 명세 미접근 |
-| BE-04 | #12 | feat/backend-ai-contract | 생성 예정 | — | In Progress | Jest 계약 23, 기존 unit/E2E 통과; DB 병합 후 회귀 검증 중 | 제안 계약이며 실제 외부 AI/Android 미연동 |
-| BE-05 | #13 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
+| BE-04 | #12 (closed) | feat/backend-ai-contract (삭제) | #37 (merged) | 4c55abb0a0da43c7ee082a6c01f4d2907cce5ea8 | Done | npm ci, typecheck/build/lint, unit 2, PostgreSQL integration 1, HTTP E2E 1, Jest 계약 23 통과 | 제안 계약이며 실제 외부 AI/Android 미연동 |
+| BE-05 | #13 | feature/13-backend-auth | — | — | In Progress | Node 24.22.3에서 Jest 실제 HTTP·PostgreSQL 인증 9개 통과 | 전체 회귀 검증 및 PR 예정 |
 | BE-06 | #14 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
 | BE-07 | #15 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
 | BE-08 | #16 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
@@ -36,4 +36,6 @@ GitHub 연결 앱은 422를 반환했으나 기존 Git credential을 사용하�
 | BE-28 | #35 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
 
 BE-01은 기존 #5 및 merged PR #6을 재사용했습니다. 나머지 25개 이슈는 #11~35로 등록했습니다. 제목의 BE ID가 내부 번호이며 GitHub 번호와 다릅니다. 제외 대상 BE-03/20/29/30/31~34 이슈는 생성하지 않았습니다.
+
+2026-11-13 컨벤션 정리: 모든 대상 이슈를 `[Feature] [BE-ID] 제목`과 저장소 Feature 템플릿(제안 배경/기능 설명/참고 자료/기타 사항)으로 갱신하고 BE 및 해당 Feat/Build/Test/Document 라벨을 적용했습니다. 기존 BE-01 설명은 보존했습니다. 현재 브랜치는 `feature/13-backend-auth`이며 이후 브랜치도 `feature/<GitHub 이슈번호>-<기능명>`을 사용합니다. 기존 커밋·PR은 `[feat]`, `[test]`, `[docs]` 등의 접두어를 사용합니다. PR #36/#37의 실제 병합·이슈 종료를 확인하고 해당 로컬·원격 브랜치를 삭제했습니다. 이미 병합된 PR의 과거 head 이름과 커밋 이력은 변경하지 않았습니다.
 
