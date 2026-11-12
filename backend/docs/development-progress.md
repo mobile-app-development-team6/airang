@@ -9,7 +9,7 @@ GitHub 연결 앱은 422를 반환했으나 기존 Git credential을 사용하�
 | BE ID | GitHub Issue | Branch | PR | Merge SHA | Status | Tests | Blockers |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | BE-01 | #5 | chore/백엔드-프로젝트-초기세팅 | #6 | 365c02e | Done | 기존 unit 1, build 통과 | — |
-| BE-02 | #11 | chore/backend-database | — | — | In Progress | DB 검증 실행 중 | 리뷰 승인 및 병합 대기 |
+| BE-02 | #11 | chore/backend-database | #36 | — | In Progress | typecheck/build/lint, unit 2, PostgreSQL integration 1, HTTP E2E 1 통과 | 리뷰 승인 및 병합 대기 |
 | BE-04 | #12 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
 | BE-05 | #13 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
 | BE-06 | #14 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
