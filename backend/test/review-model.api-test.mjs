@@ -53,6 +53,13 @@ describe('public review schema separation and author-only preview', () => {
     ).body;
     expect(policy.enabled).toBe(false);
     expect(policy.explicitConsentRequired).toBe(true);
+    expect(
+      (
+        await auth('post', `/reviews/${review.id}/publish`)
+          .send({ version: 1, consent: true })
+          .expect(503)
+      ).body.code,
+    ).toBe('PUBLIC_SHARING_DISABLED');
     const preview = (
       await auth('get', `/reviews/${review.id}/preview`).expect(200)
     ).body;
