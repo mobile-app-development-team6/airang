@@ -1,6 +1,6 @@
 # AIRANG Backend
 
-AIRANG의 NestJS 12 기반 TypeScript API 서버입니다. PostgreSQL·TypeORM 및 명시적 migration을 구성했습니다. 현재 공개 API는 프로세스 생존 확인용 health뿐이며 DB·AI readiness를 의미하지 않습니다. [DB 실행·검증](docs/database.md)을 먼저 확인하세요.
+AIRANG의 NestJS 12 기반 TypeScript API 서버입니다. PostgreSQL·TypeORM·명시적 migration과 [인증·사용자 API](docs/authentication.md), [AI 계약 및 Adapter](docs/ai-contract.md)를 구성했습니다. Health는 프로세스 생존 확인용이며 DB·AI readiness를 의미하지 않습니다. [DB 실행·검증](docs/database.md)을 먼저 확인하세요.
 
 ## 요구 환경
 
@@ -39,6 +39,9 @@ npm run build
 npm run lint
 npm test
 npm run test:e2e
+npm run test:integration
+npm run test:api
+npm run test:contract
 ```
 
 서버 실행 후:
