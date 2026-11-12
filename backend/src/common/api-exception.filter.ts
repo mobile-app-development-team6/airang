@@ -35,7 +35,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
           : typeof response === 'string'
             ? response
             : 'Request failed';
-    if (status >= 500)
+    if (status >= 500 && !(exception instanceof HttpException))
       this.logger.error(
         'Unhandled backend error; sensitive exception details suppressed',
       );

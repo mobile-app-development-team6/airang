@@ -1,0 +1,13 @@
+import { Module } from '@nestjs/common';
+import { AuthModule } from '../auth/auth.module.js';
+import { FamilyModule } from '../family/family.module.js';
+import { ContentModule } from '../content/content.module.js';
+import { ActivitiesModule } from '../activities/activities.module.js';
+import { OutingsController } from './outings.controller.js';
+import { OutingsService } from './outings.service.js';
+@Module({
+  imports: [AuthModule, FamilyModule, ContentModule, ActivitiesModule],
+  controllers: [OutingsController],
+  providers: [OutingsService],
+})
+export class OutingsModule {}
