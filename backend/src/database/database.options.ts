@@ -2,6 +2,7 @@ import type { DataSourceOptions } from 'typeorm';
 import { User } from './entities/user.entity.js';
 import { InitialUsers1794480000000 } from './migrations/1794480000000-initial-users.js';
 import { AuthSessions1794480100000 } from './migrations/1794480100000-auth-sessions.js';
+import { Families1794480200000 } from './migrations/1794480200000-families.js';
 
 export function databaseOptions(
   env: Record<string, unknown>,
@@ -44,7 +45,11 @@ export function databaseOptions(
     uuidExtension: 'pgcrypto',
     installExtensions: false,
     entities: [User],
-    migrations: [InitialUsers1794480000000, AuthSessions1794480100000],
+    migrations: [
+      InitialUsers1794480000000,
+      AuthSessions1794480100000,
+      Families1794480200000,
+    ],
     synchronize: false,
     migrationsRun: false,
     migrationsTransactionMode: 'all',
