@@ -1,0 +1,8 @@
+<resources>
+    <style name="Theme.Airang" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:colorAccent">#7C60D9</item>
+        <item name="android:windowBackground">@android:color/white</item>
+    </style>
+</resources>
