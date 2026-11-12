@@ -10,6 +10,12 @@ import { ReviewFeedController } from './feed.controller.js';
 import { ReviewFeedService } from './feed.service.js';
 import { ReviewInteractionsController } from './interactions.controller.js';
 import { ReviewInteractionsService } from './interactions.service.js';
+import {
+  ReviewModerationController,
+  ReviewReportController,
+} from './moderation.controller.js';
+import { ReviewModerationService } from './moderation.service.js';
+import { CommunityAdminGuard } from './admin.guard.js';
 @Module({
   imports: [AuthModule, FamilyModule, MediaModule],
   controllers: [
@@ -17,12 +23,16 @@ import { ReviewInteractionsService } from './interactions.service.js';
     SharingController,
     ReviewFeedController,
     ReviewInteractionsController,
+    ReviewModerationController,
+    ReviewReportController,
   ],
   providers: [
     CommunityService,
     SharingService,
     ReviewFeedService,
     ReviewInteractionsService,
+    ReviewModerationService,
+    CommunityAdminGuard,
   ],
   exports: [CommunityService],
 })
