@@ -39,6 +39,7 @@ const unavailable = () =>
 const columns =
   'id,purpose,content_type AS "contentType",bytes,created_at AS "createdAt"';
 interface MediaRow {
+  purpose: string;
   id: string;
   family_id: string;
   uploaded_by: string;
@@ -178,6 +179,7 @@ export class MediaService {
       id,
     ])) as MediaRow[];
     if (!row || row.state !== 'ready') throw missing();
+    if (row.purpose === 'voice' && row.uploaded_by !== userId) throw missing();
     try {
       await this.families.requireMember(row.family_id, userId);
     } catch {

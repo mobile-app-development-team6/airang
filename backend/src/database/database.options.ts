@@ -11,6 +11,7 @@ import { Media1794480600000 } from './migrations/1794480600000-media.js';
 import { PlayRecommendations1794480700000 } from './migrations/1794480700000-play-recommendations.js';
 import { Activities1794480800000 } from './migrations/1794480800000-activities.js';
 import { StoryCasting1794480900000 } from './migrations/1794480900000-story-casting.js';
+import { VoiceProfiles1794481000000 } from './migrations/1794481000000-voice-profiles.js';
 
 export function databaseOptions(
   env: Record<string, unknown>,
@@ -64,6 +65,7 @@ export function databaseOptions(
       PlayRecommendations1794480700000,
       Activities1794480800000,
       StoryCasting1794480900000,
+      VoiceProfiles1794481000000,
     ],
     synchronize: false,
     migrationsRun: false,
