@@ -10,13 +10,18 @@ import com.airang.app.ui.AirangApp
 import com.airang.app.ui.AirangTheme
 
 class MainActivity : ComponentActivity() {
+    private lateinit var model: AirangViewModel
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
         )
-        val model = ViewModelProvider(this)[AirangViewModel::class.java]
+        model = ViewModelProvider(this)[AirangViewModel::class.java]
         setContent { AirangTheme { AirangApp(model) } }
+    }
+    override fun onStop() {
+        if (::model.isInitialized && BuildConfig.MOCK_MODE) model.checkpoint()
+        super.onStop()
     }
 }
