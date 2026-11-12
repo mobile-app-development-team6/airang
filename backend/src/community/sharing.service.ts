@@ -76,6 +76,11 @@ export class SharingService {
             throw reviewConflict('IDEMPOTENCY_CONFLICT');
           return { id: existing.id as string };
         }
+        const [quota] = await m.query(
+          "SELECT count(*)::int AS n FROM public_reviews WHERE family_id=$1 AND state IN ('draft','published','hidden')",
+          [f],
+        );
+        if (quota.n >= 100) throw reviewConflict('PUBLIC_REVIEW_QUOTA');
         const source = await this.source(m, f, b.activityId, u);
         validatePublicText(b.title, b.body, b.neighborhood, [
           source.child_name,
@@ -170,6 +175,15 @@ export class SharingService {
             u,
           );
           written.push(copy.key);
+          const [usage] = await m.query(
+            "SELECT coalesce(sum(bytes),0)::bigint AS bytes,count(*)::int AS n FROM public_review_images WHERE family_id=$1 AND storage_key IS NOT NULL AND state<>'deleted'",
+            [row.family_id],
+          );
+          if (
+            Number(usage.bytes) + copy.bytes > 100 * 1024 * 1024 ||
+            usage.n >= 500
+          )
+            throw reviewConflict('PUBLIC_MEDIA_QUOTA');
           await m.query(
             "UPDATE public_review_images SET state='ready',storage_key=$2,bytes=$3 WHERE id=$1",
             [image.id, copy.key, copy.bytes],

@@ -17,6 +17,7 @@ interface Deletion {
   media_ids: string[];
   voice_ids: string[];
   family_ids: string[];
+  public_keys: string[];
   state: string;
   receipt_hash: string;
   lease_until: Date | null;
@@ -95,15 +96,25 @@ export class AccountsService {
         [userId, sole],
       );
       const [deletion] = await m.query(
-        'INSERT INTO account_deletions(receipt_hash,media_ids,voice_ids,family_ids) VALUES($1,$2,$3,$4) RETURNING id',
+        'INSERT INTO account_deletions(receipt_hash,media_ids,voice_ids,family_ids,public_keys) VALUES($1,$2,$3,$4,$5) RETURNING id',
         [
           tokenHash(receipt),
           media.map((row) => row.id),
           voices.map((row) => row.id),
           sole,
+          (
+            await m.query(
+              'SELECT i.storage_key FROM public_review_images i JOIN public_reviews r ON r.id=i.review_id WHERE (r.author_id=$1 OR r.family_id=ANY($2::uuid[])) AND i.storage_key IS NOT NULL',
+              [userId, sole],
+            )
+          ).map((image: { storage_key: string }) => image.storage_key),
         ],
       );
       await m.query('DELETE FROM auth_sessions WHERE user_id=$1', [userId]);
+      await m.query(
+        "UPDATE public_reviews SET state='withdrawn',title='',body='',neighborhood='',version=version+1,updated_at=now() WHERE family_id=ANY($1::uuid[]) AND state<>'deleted'",
+        [sole],
+      );
       await m.query('DELETE FROM activities WHERE author_id=$1', [userId]);
       await m.query('DELETE FROM play_recommendations WHERE requested_by=$1', [
         userId,
@@ -162,6 +173,12 @@ export class AccountsService {
       [row.voice_ids],
     );
     if (pending.length) failure ??= 'VOICE_DELETE_PENDING';
+    try {
+      if ((await this.media.cleanupPublicCopies(row.public_keys)).remaining)
+        failure ??= 'PUBLIC_MEDIA_DELETE_PENDING';
+    } catch {
+      failure ??= 'PUBLIC_MEDIA_DELETE_PENDING';
+    }
     if (!failure)
       try {
         await this.db.transaction(async (m) => {
@@ -188,7 +205,7 @@ export class AccountsService {
             row.family_ids,
           ]);
           await m.query(
-            "UPDATE account_deletions SET state='completed',error_code=NULL,completed_at=now(),media_ids='{}',voice_ids='{}',family_ids='{}',token=NULL,lease_until=NULL WHERE id=$1",
+            "UPDATE account_deletions SET state='completed',error_code=NULL,completed_at=now(),media_ids='{}',voice_ids='{}',family_ids='{}',public_keys='{}',token=NULL,lease_until=NULL WHERE id=$1",
             [id],
           );
         });
