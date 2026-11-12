@@ -10,6 +10,7 @@ import { FamilyModule } from './family/family.module.js';
 import { ChildrenModule } from './children/children.module.js';
 import { ContentModule } from './content/content.module.js';
 import { ProfileModule } from './profile/profile.module.js';
+import { MediaModule } from './media/media.module.js';
 
 @Module({
   providers: [{ provide: APP_FILTER, useClass: ApiExceptionFilter }],
@@ -21,6 +22,7 @@ import { ProfileModule } from './profile/profile.module.js';
     ChildrenModule,
     ContentModule,
     ProfileModule,
+    MediaModule,
     HealthModule,
   ],
 })
