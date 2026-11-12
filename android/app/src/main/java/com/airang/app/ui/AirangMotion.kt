@@ -61,6 +61,7 @@ private val LocalRevealHandled = staticCompositionLocalOf { false }
         return
     }
     val enabled = LocalAirangMotionEnabled.current
+    val openingVisible = LocalAirangOpeningVisible.current
     var revealed by rememberSaveable { mutableStateOf(!enabled) }
     var bounds by remember { mutableStateOf<Rect?>(null) }
     val progress = remember { Animatable(if (revealed || !enabled) 1f else 0f) }
@@ -78,8 +79,10 @@ private val LocalRevealHandled = staticCompositionLocalOf { false }
     }
     LaunchedEffect(visible, enabled) { if (visible || !enabled) revealed = true }
     // Visibility leaving the viewport must not cancel an animation half way through.
-    LaunchedEffect(revealed, enabled) {
-        if (!enabled) progress.snapTo(1f)
+    LaunchedEffect(revealed, enabled, openingVisible) {
+        // Prepare visible cards without drawing a second animation under the opening.
+        // Off-screen cards still wait for their first actual viewport entry.
+        if (!enabled || (revealed && openingVisible)) progress.snapTo(1f)
         else if (revealed) progress.animateTo(1f, tween(AirangMotion.RevealMillis, delayMillis, FastOutSlowInEasing))
     }
     Box(modifier.fillMaxWidth().onGloballyPositioned {
@@ -100,9 +103,10 @@ private val LocalRevealHandled = staticCompositionLocalOf { false }
 /** Only the incoming page animates: outgoing buttons cannot overlap or accept another tap. */
 @Composable fun Modifier.screenEntrance(screen: Any): Modifier {
     val enabled = LocalAirangMotionEnabled.current
+    val openingVisible = LocalAirangOpeningVisible.current
     val progress = remember(screen) { Animatable(if (enabled) 0f else 1f) }
-    LaunchedEffect(progress, enabled) {
-        if (enabled) progress.animateTo(1f, tween(AirangMotion.ScreenMillis, easing = FastOutSlowInEasing))
+    LaunchedEffect(progress, enabled, openingVisible) {
+        if (enabled && !openingVisible) progress.animateTo(1f, tween(AirangMotion.ScreenMillis, easing = FastOutSlowInEasing))
         else progress.snapTo(1f)
     }
     return graphicsLayer {
@@ -121,6 +125,7 @@ private val LocalRevealHandled = staticCompositionLocalOf { false }
 }
 
 val LocalAirangMotionEnabled = staticCompositionLocalOf { true }
+internal val LocalAirangOpeningVisible = staticCompositionLocalOf { false }
 
 /** Observe Android's Remove animations setting and TalkBack while the app is open. */
 @Composable fun ProvideAirangMotion(content: @Composable () -> Unit) {

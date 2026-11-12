@@ -128,7 +128,7 @@ fun illustration(name: String, size: Dp = 40.dp): String = when (name) {
     padding: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     RevealOnScroll(modifier) {
-        Column(Modifier.fillMaxWidth().pressFeedback(interaction).clip(RoundedCornerShape(20.dp)).background(Color.White)
+        Column(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.pressFeedback(interaction) else Modifier).clip(RoundedCornerShape(20.dp)).background(Color.White)
             .then(if (onClick != null) Modifier.clickable(interactionSource = interaction, indication = LocalIndication.current, role = Role.Button, onClick = onClick) else Modifier)
             .padding(padding), verticalArrangement = Arrangement.spacedBy(AirangSpacing.Sm), content = content)
     }
