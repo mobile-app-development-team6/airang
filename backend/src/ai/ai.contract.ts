@@ -28,6 +28,7 @@ export interface SentenceResult {
   sentenceId: string;
   status: 'pending' | 'completed' | 'failed';
   audioUrl?: string;
+  expiresAt?: string;
   errorCode?: string;
 }
 export interface JobResult {
