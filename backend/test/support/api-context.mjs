@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
 import { DataSource } from 'typeorm';
 import { Test } from '@nestjs/testing';
+import { ConfigService } from '@nestjs/config';
+import { validateEnvironment } from '../../dist/config/env.validation.js';
 import { configureApi } from '../../dist/configure-api.js';
 import request from 'supertest';
 import { databaseOptions } from '../../dist/database/database.options.js';
@@ -51,6 +53,9 @@ export async function createApiContext(prefix = 'api', options = {}) {
     const builder = Test.createTestingModule({
       imports: [AppModule],
     });
+    const config = new ConfigService(validateEnvironment({ ...process.env }));
+    config.skipProcessEnv = true;
+    builder.overrideProvider(ConfigService).useValue(config);
     if (options.aiAdapter)
       builder.overrideProvider(AI_ADAPTER).useValue(options.aiAdapter);
     const module = await builder.compile();
