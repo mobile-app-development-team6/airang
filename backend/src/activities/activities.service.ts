@@ -40,6 +40,7 @@ export class ActivitiesService {
     );
     return rows.map((row) => ({
       ...row,
+      id: row.id as string,
       photoMediaIds: photos
         .filter(
           (photo: { activity_id: string }) => photo.activity_id === row.id,
@@ -128,103 +129,111 @@ export class ActivitiesService {
       );
   }
   async create(familyId: string, userId: string, input: CreateActivityDto) {
-    return this.db.transaction(async (manager) => {
-      await manager.query('SELECT id FROM families WHERE id=$1 FOR UPDATE', [
-        familyId,
-      ]);
-      await this.families.requireMember(familyId, userId, false, manager);
-      const hash = createHash('sha256')
-        .update(
-          JSON.stringify([
-            input.kind,
-            input.childId,
-            input.contentId ?? null,
-            input.title ?? null,
-            input.durationSeconds,
-            input.reaction,
-            input.memo,
-            input.neighborhood ?? null,
-            input.happenedAt ? new Date(input.happenedAt).toISOString() : null,
-            input.photoMediaIds,
-          ]),
-        )
-        .digest('hex');
-      const [existing] = await manager.query(
-        'SELECT id,creation_hash,deleted_at FROM activities WHERE family_id=$1 AND author_id=$2 AND creation_key=$3',
-        [familyId, userId, input.idempotencyKey],
-      );
-      if (existing) {
-        if (existing.creation_hash !== hash || existing.deleted_at)
-          throw new ConflictException({
-            code: 'IDEMPOTENCY_CONFLICT',
-            message: 'Activity creation request changed or deleted',
-          });
-        return this.read(manager, familyId, existing.id);
-      }
-      const [child] = await manager.query(
-        "SELECT nickname,target.day>=birth_date AS born,(extract(year FROM age(target.day,birth_date))*12+extract(month FROM age(target.day,birth_date)))::int AS age FROM children CROSS JOIN LATERAL(SELECT (coalesce($3::timestamptz,now()) AT TIME ZONE 'Asia/Seoul')::date AS day) target WHERE id=$1 AND family_id=$2 AND deleted_at IS NULL",
-        [input.childId, familyId, input.happenedAt],
-      );
-      if (!child) throw missing();
-      if (!child.born) throw invalid('ACTIVITY_BEFORE_BIRTH');
-      let title = input.title;
-      if (input.contentId) {
-        const kind = { play: 'play', story: 'story', outing: 'place' }[
-          input.kind
-        ];
-        if (!kind || input.title !== undefined)
-          throw invalid('INVALID_ACTIVITY_CONTENT');
-        const [content] = await manager.query(
-          'SELECT title FROM catalog_items WHERE id=$1 AND kind=$2 AND published=true FOR SHARE',
-          [input.contentId, kind],
-        );
-        if (!content) throw invalid('INVALID_ACTIVITY_CONTENT');
-        title = content.title;
-      } else if (['play', 'story'].includes(input.kind) || !title)
-        throw invalid('ACTIVITY_CONTENT_REQUIRED');
-      if (input.neighborhood !== undefined && input.kind !== 'outing')
-        throw invalid('INVALID_ACTIVITY_NEIGHBORHOOD');
-      if (
-        input.happenedAt &&
-        (new Date(input.happenedAt).getTime() > Date.now() + 5 * 60000 ||
-          new Date(input.happenedAt).getUTCFullYear() < 1900)
-      )
-        throw invalid('INVALID_ACTIVITY_TIME');
-      await this.photos(manager, familyId, input.photoMediaIds);
-      const [author] = await manager.query(
-        'SELECT display_name FROM users WHERE id=$1',
-        [userId],
-      );
-      const [activity] = await manager.query(
-        `INSERT INTO activities(family_id,child_id,author_id,content_id,kind,title,child_name,author_name,child_age_months,duration_seconds,reaction,memo,neighborhood,happened_at,creation_key,creation_hash)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,coalesce($14::timestamptz,now()),$15,$16) RETURNING id`,
-        [
-          familyId,
-          input.childId,
-          userId,
-          input.contentId,
+    return this.db.transaction((manager) =>
+      this.createInTransaction(manager, familyId, userId, input),
+    );
+  }
+  async createInTransaction(
+    manager: EntityManager,
+    familyId: string,
+    userId: string,
+    input: CreateActivityDto,
+  ) {
+    await manager.query('SELECT id FROM families WHERE id=$1 FOR UPDATE', [
+      familyId,
+    ]);
+    await this.families.requireMember(familyId, userId, false, manager);
+    const hash = createHash('sha256')
+      .update(
+        JSON.stringify([
           input.kind,
-          title,
-          child.nickname,
-          author.display_name,
-          child.age,
+          input.childId,
+          input.contentId ?? null,
+          input.title ?? null,
           input.durationSeconds,
           input.reaction,
           input.memo,
-          input.neighborhood,
-          input.happenedAt,
-          input.idempotencyKey,
-          hash,
-        ],
+          input.neighborhood ?? null,
+          input.happenedAt ? new Date(input.happenedAt).toISOString() : null,
+          input.photoMediaIds,
+        ]),
+      )
+      .digest('hex');
+    const [existing] = await manager.query(
+      'SELECT id,creation_hash,deleted_at FROM activities WHERE family_id=$1 AND author_id=$2 AND creation_key=$3',
+      [familyId, userId, input.idempotencyKey],
+    );
+    if (existing) {
+      if (existing.creation_hash !== hash || existing.deleted_at)
+        throw new ConflictException({
+          code: 'IDEMPOTENCY_CONFLICT',
+          message: 'Activity creation request changed or deleted',
+        });
+      return this.read(manager, familyId, existing.id);
+    }
+    const [child] = await manager.query(
+      "SELECT nickname,target.day>=birth_date AS born,(extract(year FROM age(target.day,birth_date))*12+extract(month FROM age(target.day,birth_date)))::int AS age FROM children CROSS JOIN LATERAL(SELECT (coalesce($3::timestamptz,now()) AT TIME ZONE 'Asia/Seoul')::date AS day) target WHERE id=$1 AND family_id=$2 AND deleted_at IS NULL",
+      [input.childId, familyId, input.happenedAt],
+    );
+    if (!child) throw missing();
+    if (!child.born) throw invalid('ACTIVITY_BEFORE_BIRTH');
+    let title = input.title;
+    if (input.contentId) {
+      const kind = { play: 'play', story: 'story', outing: 'place' }[
+        input.kind
+      ];
+      if (!kind || input.title !== undefined)
+        throw invalid('INVALID_ACTIVITY_CONTENT');
+      const [content] = await manager.query(
+        'SELECT title FROM catalog_items WHERE id=$1 AND kind=$2 AND published=true FOR SHARE',
+        [input.contentId, kind],
       );
-      await this.replacePhotos(
-        manager,
+      if (!content) throw invalid('INVALID_ACTIVITY_CONTENT');
+      title = content.title;
+    } else if (['play', 'story'].includes(input.kind) || !title)
+      throw invalid('ACTIVITY_CONTENT_REQUIRED');
+    if (input.neighborhood !== undefined && input.kind !== 'outing')
+      throw invalid('INVALID_ACTIVITY_NEIGHBORHOOD');
+    if (
+      input.happenedAt &&
+      (new Date(input.happenedAt).getTime() > Date.now() + 5 * 60000 ||
+        new Date(input.happenedAt).getUTCFullYear() < 1900)
+    )
+      throw invalid('INVALID_ACTIVITY_TIME');
+    await this.photos(manager, familyId, input.photoMediaIds);
+    const [author] = await manager.query(
+      'SELECT display_name FROM users WHERE id=$1',
+      [userId],
+    );
+    const [activity] = await manager.query(
+      `INSERT INTO activities(family_id,child_id,author_id,content_id,kind,title,child_name,author_name,child_age_months,duration_seconds,reaction,memo,neighborhood,happened_at,creation_key,creation_hash)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,coalesce($14::timestamptz,now()),$15,$16) RETURNING id`,
+      [
         familyId,
-        activity.id,
-        input.photoMediaIds,
-      );
-      return this.read(manager, familyId, activity.id);
-    });
+        input.childId,
+        userId,
+        input.contentId,
+        input.kind,
+        title,
+        child.nickname,
+        author.display_name,
+        child.age,
+        input.durationSeconds,
+        input.reaction,
+        input.memo,
+        input.neighborhood,
+        input.happenedAt,
+        input.idempotencyKey,
+        hash,
+      ],
+    );
+    await this.replacePhotos(
+      manager,
+      familyId,
+      activity.id,
+      input.photoMediaIds,
+    );
+    return this.read(manager, familyId, activity.id);
   }
   private async lock(
     manager: EntityManager,

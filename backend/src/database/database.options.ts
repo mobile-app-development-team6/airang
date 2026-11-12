@@ -13,6 +13,7 @@ import { Activities1794480800000 } from './migrations/1794480800000-activities.j
 import { StoryCasting1794480900000 } from './migrations/1794480900000-story-casting.js';
 import { VoiceProfiles1794481000000 } from './migrations/1794481000000-voice-profiles.js';
 import { StoryJobs1794481100000 } from './migrations/1794481100000-story-jobs.js';
+import { StoryPlayback1794481200000 } from './migrations/1794481200000-story-playback.js';
 
 export function databaseOptions(
   env: Record<string, unknown>,
@@ -68,6 +69,7 @@ export function databaseOptions(
       StoryCasting1794480900000,
       VoiceProfiles1794481000000,
       StoryJobs1794481100000,
+      StoryPlayback1794481200000,
     ],
     synchronize: false,
     migrationsRun: false,
