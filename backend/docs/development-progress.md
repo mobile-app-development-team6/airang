@@ -11,8 +11,8 @@ GitHub 연결 앱은 422를 반환했으나 기존 Git credential을 사용하�
 | BE-01 | #5 | chore/백엔드-프로젝트-초기세팅 | #6 | 365c02e | Done | 기존 unit 1, build 통과 | — |
 | BE-02 | #11 (closed) | chore/backend-database | #36 (merged) | 7f98b098ea5391f08e0632804a3ff3fe446f1420 | Done | typecheck/build/lint, unit 2, PostgreSQL integration 1, HTTP E2E 1 통과 | 상세 명세 미접근 |
 | BE-04 | #12 (closed) | feat/backend-ai-contract (삭제) | #37 (merged) | 4c55abb0a0da43c7ee082a6c01f4d2907cce5ea8 | Done | npm ci, typecheck/build/lint, unit 2, PostgreSQL integration 1, HTTP E2E 1, Jest 계약 23 통과 | 제안 계약이며 실제 외부 AI/Android 미연동 |
-| BE-05 | #13 | feature/13-backend-auth | — | — | In Progress | Node 24.22.3에서 Jest 실제 HTTP·PostgreSQL 인증 9개 통과 | 전체 회귀 검증 및 PR 예정 |
-| BE-06 | #14 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
+| BE-05 | #13 (closed) | feature/13-backend-auth (삭제) | #38 (merged) | 40da19e86f2c015e21b1c2f136c3eae7d97d743c | Done | Node 24.22.3, build/typecheck/lint, Jest 인증 HTTP 11, migration integration 1, health E2E 1, 기존 unit 2 및 AI 계약 23 통과 | 실제 Android·Firebase/소셜 인증 미연동 |
+| BE-06 | #14 | feature/14-backend-family | 생성 예정 | — | In Progress | 인증·가족 Jest HTTP 16, migration integration 1, health E2E 1, typecheck/build/lint 통과 | 상세 명세 미접근; PR 예정 |
 | BE-07 | #15 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
 | BE-08 | #16 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
 | BE-09 | #17 | — | — | — | Not Started | 미실행 | 선행 이슈 및 상세 명세 확인 |
