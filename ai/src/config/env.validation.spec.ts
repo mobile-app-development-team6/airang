@@ -1,0 +1,75 @@
+import { validateEnvironment } from './env.validation.js';
+
+const KEY = 'unit-test-key-0001';
+
+describe('validateEnvironment', () => {
+  it('applies defaults when only the service key is set', () => {
+    expect(validateEnvironment({ AI_SERVICE_KEY: KEY })).toMatchObject({
+      NODE_ENV: 'development',
+      PORT: 4000,
+      AI_SERVICE_KEY: KEY,
+    });
+  });
+
+  it('converts PORT to a number', () => {
+    expect(
+      validateEnvironment({ AI_SERVICE_KEY: KEY, PORT: '4100' }).PORT,
+    ).toBe(4100);
+  });
+
+  it.each(['0', '65536', '40.5', 'abc'])('rejects PORT=%s', (port) => {
+    expect(() =>
+      validateEnvironment({ AI_SERVICE_KEY: KEY, PORT: port }),
+    ).toThrow('PORT');
+  });
+
+  it('rejects an unknown NODE_ENV', () => {
+    expect(() =>
+      validateEnvironment({ AI_SERVICE_KEY: KEY, NODE_ENV: 'staging' }),
+    ).toThrow('NODE_ENV');
+  });
+
+  it.each([undefined, '', 42])('refuses to start with key %s', (key) => {
+    expect(() => validateEnvironment({ AI_SERVICE_KEY: key })).toThrow(
+      'AI_SERVICE_KEY is required',
+    );
+  });
+
+  it.each([
+    'has space in the key',
+    'line\nbreak-in-the-key',
+    '한글키는허용하지않습니다열여섯자',
+  ])('rejects a key that is not plain ASCII: %j', (key) => {
+    expect(() => validateEnvironment({ AI_SERVICE_KEY: key })).toThrow(
+      'printable ASCII',
+    );
+  });
+
+  it('rejects a short key', () => {
+    expect(() => validateEnvironment({ AI_SERVICE_KEY: 'short-key' })).toThrow(
+      '16-256 characters',
+    );
+  });
+
+  it('requires a longer key in production', () => {
+    expect(() =>
+      validateEnvironment({ AI_SERVICE_KEY: KEY, NODE_ENV: 'production' }),
+    ).toThrow('32-256 characters');
+    expect(
+      validateEnvironment({
+        AI_SERVICE_KEY: 'p'.repeat(32),
+        NODE_ENV: 'production',
+      }).NODE_ENV,
+    ).toBe('production');
+  });
+
+  it('never puts the key value in an error message', () => {
+    const secret = 'too short!';
+    try {
+      validateEnvironment({ AI_SERVICE_KEY: secret });
+      throw new Error('expected validation to fail');
+    } catch (error) {
+      expect((error as Error).message).not.toContain(secret);
+    }
+  });
+});
