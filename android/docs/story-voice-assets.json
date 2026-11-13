@@ -1,0 +1,86 @@
+[
+  {
+    "nodeId": "156:1293",
+    "file": "story_book_80.svg",
+    "width": 80,
+    "height": 80,
+    "sha256": "ee603377274274f8533128b916e5ce89df9e3295cea3ff4266f163497f5e678a"
+  },
+  {
+    "nodeId": "156:1425",
+    "file": "story_book_112.svg",
+    "width": 112,
+    "height": 112,
+    "sha256": "3e7983b76e3ed4601442f29e9f04fe3f3ae5d9f89923ce3c758857b71dd1c49f"
+  },
+  {
+    "nodeId": "156:1776",
+    "file": "story_book_104.svg",
+    "width": 104,
+    "height": 104,
+    "sha256": "a09744fdddc51b36d63a6ff62a28980ed05cc3295d357c977ddcd08b57135873"
+  },
+  {
+    "nodeId": "156:2204",
+    "file": "story_book_64.svg",
+    "width": 64,
+    "height": 64,
+    "sha256": "07eed8f8b9d7272510b41be8aec9a4fcc63330e24871e83fe3c99713c30d07b0"
+  },
+  {
+    "nodeId": "157:1327",
+    "file": "story_sound_88.svg",
+    "width": 88,
+    "height": 88,
+    "sha256": "c08eda11d42a05f9d0d5b4b8d170175da3e2800be76c8d21c6ebc39a4bbc15df"
+  },
+  {
+    "nodeId": "157:1539",
+    "file": "story_sound_112.svg",
+    "width": 112,
+    "height": 112,
+    "sha256": "da1d22a60bc14d842168f526ebe6d0b26b2b94e6b177b6a3e4df7c148d14e32f"
+  },
+  {
+    "nodeId": "157:1625",
+    "file": "story_user_88.svg",
+    "width": 88,
+    "height": 88,
+    "sha256": "d77a056cafdc8308b84f2cd4651fea8f8d79c470479e73d530d06eafa612e038"
+  },
+  {
+    "nodeId": "156:2011",
+    "file": "story_record_112.svg",
+    "width": 112,
+    "height": 112,
+    "sha256": "ab0118ad5010bb80aff27e9df62d19a30129429a535d7da95115279571119ef9"
+  },
+  {
+    "nodeId": "I156:1660;153:36",
+    "file": "story_book_40.svg",
+    "width": 40,
+    "height": 40,
+    "sha256": "ef7b11b8f4d80ed8898eb2986fc47d4f16a5b4eae27d30334899bd5d134fd7f6"
+  },
+  {
+    "nodeId": "I156:1630;153:36",
+    "file": "story_user_40.svg",
+    "width": 40,
+    "height": 40,
+    "sha256": "41079bca937317557ad50222536b76d087c2d53ccddbcba71daaf26ef08d16bc"
+  },
+  {
+    "nodeId": "I156:1685;153:36",
+    "file": "story_record_40.svg",
+    "width": 40,
+    "height": 40,
+    "sha256": "91af117791db3d1e331e727ae64d47a901b0320f85ff07e84b9ce7661689a95f"
+  },
+  {
+    "nodeId": "I156:1710;153:36",
+    "file": "story_sound_40.svg",
+    "width": 40,
+    "height": 40,
+    "sha256": "397022999d43c6b65396585fd824648f32124695359471535d19f1674d76338e"
+  }
+]
