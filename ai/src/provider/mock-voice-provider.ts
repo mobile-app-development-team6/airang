@@ -1,0 +1,107 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { readWavInfo, toneWav, WavFormatError } from '../audio/wav.js';
+import { assertSynthesizeInput, ProviderError } from './voice-provider.js';
+import type {
+  CloneVoiceInput,
+  SynthesizedAudio,
+  SynthesizeInput,
+  VoiceProvider,
+} from './voice-provider.js';
+
+export type MockOperation = 'cloneVoice' | 'deleteVoice' | 'synthesize';
+
+export interface MockCall {
+  operation: MockOperation;
+  providerVoiceId?: string;
+  text?: string;
+  speed?: number;
+}
+
+const MS_PER_CHARACTER = 90;
+const MIN_DURATION_MS = 300;
+
+/**
+ * Development and test stand-in. It does not clone anyone's voice:
+ * every "voice" is a tone at its own pitch, and nothing survives a restart.
+ * It is never chosen as a fallback when a real provider fails.
+ */
+export class MockVoiceProvider implements VoiceProvider {
+  readonly name = 'mock';
+  readonly simulated = true;
+
+  /** Every call that reached the provider, including the ones that failed. */
+  readonly calls: MockCall[] = [];
+
+  private readonly voices = new Set<string>();
+  private readonly failures = new Map<MockOperation, ProviderError[]>();
+
+  /** Makes the next `times` calls of an operation fail with the given error. */
+  failNext(operation: MockOperation, error: ProviderError, times = 1): void {
+    const queue = this.failures.get(operation) ?? [];
+    for (let count = 0; count < times; count += 1) queue.push(error);
+    this.failures.set(operation, queue);
+  }
+
+  callCount(operation: MockOperation): number {
+    return this.calls.filter((call) => call.operation === operation).length;
+  }
+
+  private begin(call: MockCall): void {
+    this.calls.push(call);
+    const failure = this.failures.get(call.operation)?.shift();
+    if (failure) throw failure;
+  }
+
+  async cloneVoice(
+    input: CloneVoiceInput,
+  ): Promise<{ providerVoiceId: string }> {
+    this.begin({ operation: 'cloneVoice' });
+    try {
+      readWavInfo(input.sample);
+    } catch (error) {
+      if (error instanceof WavFormatError) {
+        throw new ProviderError('INVALID_SAMPLE');
+      }
+      throw error;
+    }
+    const providerVoiceId = `mock_${randomUUID().replaceAll('-', '')}`;
+    this.voices.add(providerVoiceId);
+    return { providerVoiceId };
+  }
+
+  async deleteVoice(providerVoiceId: string): Promise<void> {
+    this.begin({ operation: 'deleteVoice', providerVoiceId });
+    this.voices.delete(providerVoiceId);
+  }
+
+  async synthesize(input: SynthesizeInput): Promise<SynthesizedAudio> {
+    const speed = input.speed ?? 1;
+    this.begin({
+      operation: 'synthesize',
+      providerVoiceId: input.providerVoiceId,
+      text: input.text,
+      speed,
+    });
+    assertSynthesizeInput(input);
+    if (!this.voices.has(input.providerVoiceId)) {
+      throw new ProviderError('VOICE_NOT_FOUND');
+    }
+
+    // Longer text and slower speed give a longer clip, like real speech.
+    const durationMs = Math.max(
+      MIN_DURATION_MS,
+      Math.round((input.text.trim().length * MS_PER_CHARACTER) / speed),
+    );
+    // Each voice gets its own pitch, so two voices are told apart by ear and by bytes.
+    const pitch =
+      180 +
+      (createHash('sha256').update(input.providerVoiceId).digest()[0] % 24) *
+        10;
+    const audio = toneWav(durationMs, pitch);
+    return {
+      audio,
+      contentType: 'audio/wav',
+      durationMs: readWavInfo(audio).durationMs,
+    };
+  }
+}
