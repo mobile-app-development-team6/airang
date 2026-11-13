@@ -12,6 +12,8 @@ AIRANG 백엔드가 호출하는 AI 서비스입니다. NestJS 12 기반 TypeScr
 | DELETE `/v1/voice-registrations/:requestKey` | 서비스 키 | 예정 |
 | POST `/v1/story-jobs`, GET `/v1/story-jobs/:jobId` | 서비스 키 | 예정 |
 
+HTTP 경로와 별개로, 동화 원문을 문장·페이지·화자로 나누는 [대사 파서와 정답 데이터](docs/story-parser.md)가 `src/parser/`와 `seed/stories/`에 있습니다. 서버 실행과 무관한 오프라인 도구입니다.
+
 ## 요구 환경
 
 - Node.js 24.15.0 이상 (이번 검증: 24.18.0)
@@ -82,7 +84,10 @@ npm run lint
 npm test
 npm run test:e2e
 npm run build
+npm run -s story:report
 ```
+
+`story:report`는 동화별로 파서 결과와 정답의 일치율을 출력합니다.
 
 서버 실행 후:
 
