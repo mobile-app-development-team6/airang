@@ -48,6 +48,15 @@ export function validateEnvironment(env: Environment): Environment {
     throw new Error('VOICE_PROVIDER=mock is not allowed in production');
   }
 
+  const storyWriter = env.STORY_WRITER ?? 'disabled';
+  if (storyWriter !== 'disabled' && storyWriter !== 'mock') {
+    throw new Error('STORY_WRITER must be disabled or mock');
+  }
+  // The mock repeats one fixed story and must never pass for a real model.
+  if (storyWriter === 'mock' && nodeEnv === 'production') {
+    throw new Error('STORY_WRITER=mock is not allowed in production');
+  }
+
   const databasePath = env.AI_DATABASE_PATH ?? '.data/ai.sqlite';
   if (typeof databasePath !== 'string' || !databasePath.trim()) {
     throw new Error('AI_DATABASE_PATH must be a file path or :memory:');
@@ -111,11 +120,21 @@ export function validateEnvironment(env: Environment): Environment {
   // Like VOICE_REGISTER_WAIT_MS: the answer must reach the backend within its 5 seconds.
   const jobSubmitWaitMs = integer('JOB_SUBMIT_WAIT_MS', 1000, 0, 4500);
 
+  // After this the template is shown. The backend itself waits 5 seconds at most.
+  const storyWriterTimeoutMs = integer(
+    'STORY_WRITER_TIMEOUT_MS',
+    3000,
+    100,
+    4500,
+  );
+
   return {
     ...env,
     NODE_ENV: nodeEnv,
     PORT: port,
     VOICE_PROVIDER: voiceProvider,
+    STORY_WRITER: storyWriter,
+    STORY_WRITER_TIMEOUT_MS: storyWriterTimeoutMs,
     AI_AUDIO_DIR: audioDirectory,
     AUDIO_PUBLIC_BASE_URL: audioBaseUrl,
     AUDIO_URL_TTL_SECONDS: audioUrlTtlSeconds,

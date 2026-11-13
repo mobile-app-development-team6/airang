@@ -76,6 +76,7 @@ describe('AI service (e2e)', () => {
         contractVersion: 'v1',
         voiceProvider: 'mock',
         simulated: true,
+        storyWriter: 'disabled',
       });
   });
 
