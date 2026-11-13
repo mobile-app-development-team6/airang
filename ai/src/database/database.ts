@@ -35,6 +35,27 @@ const MIGRATIONS: string[] = [
      created_at   TEXT NOT NULL
    );
    CREATE INDEX audio_cache_voice ON audio_cache (voice_id)`,
+  `CREATE TABLE story_jobs (
+     job_id      TEXT PRIMARY KEY,
+     family_id   TEXT NOT NULL,
+     request_key TEXT NOT NULL,
+     fingerprint TEXT NOT NULL,
+     story_id    TEXT NOT NULL,
+     created_at  TEXT NOT NULL,
+     UNIQUE (family_id, request_key)
+   );
+   CREATE TABLE story_job_sentences (
+     job_id      TEXT NOT NULL REFERENCES story_jobs (job_id),
+     position    INTEGER NOT NULL,
+     sentence_id TEXT NOT NULL,
+     voice_id    TEXT NOT NULL,
+     status      TEXT NOT NULL CHECK (status IN ('pending','completed','failed')),
+     cache_key   TEXT,
+     file_name   TEXT,
+     duration_ms INTEGER,
+     error_code  TEXT,
+     PRIMARY KEY (job_id, sentence_id)
+   )`,
 ];
 
 function migrate(db: DatabaseSync): void {
