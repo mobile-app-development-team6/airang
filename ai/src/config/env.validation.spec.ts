@@ -56,6 +56,69 @@ describe('validateEnvironment', () => {
     ).toThrow('must not exceed');
   });
 
+  it('defaults the audio settings from the port', () => {
+    expect(
+      validateEnvironment({ AI_SERVICE_KEY: KEY, PORT: '4100' }),
+    ).toMatchObject({
+      AI_AUDIO_DIR: '.data/audio',
+      AUDIO_PUBLIC_BASE_URL: 'http://localhost:4100/v1',
+      AUDIO_URL_TTL_SECONDS: 300,
+      TTS_CONCURRENCY: 3,
+      TTS_RETRY_BASE_MS: 1000,
+    });
+  });
+
+  it.each([
+    'ai.example.test/v1',
+    'ftp://ai.example.test/v1',
+    'https://user:pass@ai.example.test/v1',
+    'https://ai.example.test/v1?x=1',
+    'https://ai.example.test/v1#top',
+    '',
+  ])('rejects the public audio address %j', (value) => {
+    expect(() =>
+      validateEnvironment({
+        AI_SERVICE_KEY: KEY,
+        AUDIO_PUBLIC_BASE_URL: value,
+      }),
+    ).toThrow('AUDIO_PUBLIC_BASE_URL');
+  });
+
+  it('requires an https audio address in production', () => {
+    const production = {
+      AI_SERVICE_KEY: 'p'.repeat(32),
+      NODE_ENV: 'production',
+    };
+    expect(() => validateEnvironment(production)).toThrow(
+      'must use https in production',
+    );
+    expect(() =>
+      validateEnvironment({
+        ...production,
+        AUDIO_PUBLIC_BASE_URL: 'http://ai.example.test/v1',
+      }),
+    ).toThrow('must use https in production');
+  });
+
+  it.each([
+    ['AUDIO_URL_TTL_SECONDS', '29'],
+    ['AUDIO_URL_TTL_SECONDS', '3601'],
+    ['TTS_CONCURRENCY', '0'],
+    ['TTS_CONCURRENCY', '11'],
+    ['TTS_RETRY_BASE_MS', '-1'],
+    ['TTS_RETRY_BASE_MS', '10001'],
+  ])('rejects %s=%s', (name, value) => {
+    expect(() =>
+      validateEnvironment({ AI_SERVICE_KEY: KEY, [name]: value }),
+    ).toThrow(name);
+  });
+
+  it('rejects an empty audio folder', () => {
+    expect(() =>
+      validateEnvironment({ AI_SERVICE_KEY: KEY, AI_AUDIO_DIR: ' ' }),
+    ).toThrow('AI_AUDIO_DIR');
+  });
+
   it('rejects an empty database path', () => {
     expect(() =>
       validateEnvironment({ AI_SERVICE_KEY: KEY, AI_DATABASE_PATH: ' ' }),
@@ -80,6 +143,7 @@ describe('validateEnvironment', () => {
     const production = {
       AI_SERVICE_KEY: 'p'.repeat(32),
       NODE_ENV: 'production',
+      AUDIO_PUBLIC_BASE_URL: 'https://ai.example.test/v1',
     };
     expect(() =>
       validateEnvironment({ ...production, VOICE_PROVIDER: 'mock' }),
@@ -144,6 +208,7 @@ describe('validateEnvironment', () => {
       validateEnvironment({
         AI_SERVICE_KEY: 'p'.repeat(32),
         NODE_ENV: 'production',
+        AUDIO_PUBLIC_BASE_URL: 'https://ai.example.test/v1',
       }).NODE_ENV,
     ).toBe('production');
   });

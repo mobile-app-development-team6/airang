@@ -1,3 +1,6 @@
+import { rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { existsSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -69,6 +72,7 @@ describe.skipIf(!existsSync(ADAPTER_PATH))(
       process.env.AI_SERVICE_KEY = KEY;
       process.env.VOICE_PROVIDER = 'mock';
       process.env.AI_DATABASE_PATH = ':memory:';
+      process.env.AI_AUDIO_DIR = join(tmpdir(), `airang-ai-e2e-${process.pid}`);
       process.env.VOICE_SAMPLE_MIN_SECONDS = '1';
       const { AppModule } = await import('../src/app.module.js');
       const { configureApp } = await import('../src/configure-app.js');
@@ -96,6 +100,10 @@ describe.skipIf(!existsSync(ADAPTER_PATH))(
 
     afterAll(async () => {
       await app?.close();
+      rmSync(process.env.AI_AUDIO_DIR as string, {
+        recursive: true,
+        force: true,
+      });
     });
 
     it('registers a voice and repeats the same answer for the same key', async () => {

@@ -1,3 +1,6 @@
+import { rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -27,6 +30,7 @@ describe('Voice routes (e2e)', () => {
     process.env.AI_SERVICE_KEY = KEY;
     process.env.VOICE_PROVIDER = 'mock';
     process.env.AI_DATABASE_PATH = ':memory:';
+    process.env.AI_AUDIO_DIR = join(tmpdir(), `airang-ai-e2e-${process.pid}`);
     process.env.VOICE_SAMPLE_MIN_SECONDS = '1';
     process.env.VOICE_SAMPLE_MAX_SECONDS = '120';
     const { AppModule } = await import('../src/app.module.js');
@@ -42,6 +46,10 @@ describe('Voice routes (e2e)', () => {
 
   afterAll(async () => {
     await app?.close();
+    rmSync(process.env.AI_AUDIO_DIR as string, {
+      recursive: true,
+      force: true,
+    });
   });
 
   it('needs the service key on every voice route', async () => {
