@@ -1,0 +1,27 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="40" height="40" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Illustrated / book">
+<path id="Vector" opacity="0.6" d="M20 38.125C28.9746 38.125 36.25 37.0057 36.25 35.625C36.25 34.2443 28.9746 33.125 20 33.125C11.0254 33.125 3.75 34.2443 3.75 35.625C3.75 37.0057 11.0254 38.125 20 38.125Z" fill="#E4D6CF"/>
+<path id="Vector_2" d="M3.125 10C8.75 8.125 15 9.375 20 12.5C25 9.375 31.25 8.125 36.875 10V31.25C30.625 30 25.625 30.625 20 34.375C14.375 30.625 9.375 30 3.125 31.25V10Z" fill="url(#paint0_linear_0_147)"/>
+<path id="Vector_3" d="M5.625 8.125C10.625 7.5 15.625 8.75 20 11.25V31.25C15.625 28.75 10.625 27.5 5.625 28.125V8.125Z" fill="#FFFBF5"/>
+<path id="Vector_4" d="M34.375 8.125C29.375 7.5 24.375 8.75 20 11.25V31.25C24.375 28.75 29.375 27.5 34.375 28.125V8.125Z" fill="#FFF0DA"/>
+<g id="Vector_5">
+<path d="M20 11.875V31.25Z" fill="black"/>
+<path d="M20 11.875V31.25" stroke-width="2" stroke="#EDC3A2"/>
+</g>
+<g id="Vector_6">
+<path d="M10 15L15 16.25ZM10 19.375L15 20.625ZM25 15.625L30 14.375ZM25 20L30 18.75Z" fill="black"/>
+<path d="M10 15L15 16.25M10 19.375L15 20.625M25 15.625L30 14.375M25 20L30 18.75" stroke-width="2.2" stroke-linecap="round" stroke="#DEC9B3"/>
+</g>
+<path id="Vector_7" d="M24.375 6.25C22.5 3.125 18.125 5.625 20.625 8.125L25 11.875L29.375 8.125C31.875 5.625 27.5 3.125 25.625 6.25L25 6.875L24.375 6.25Z" fill="url(#paint1_linear_0_147)"/>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_147" x1="3.125" y1="9.11904" x2="27.3555" y2="41.4987" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FBD9AD"/>
+<stop offset="1" stop-color="#EBA16F"/>
+</linearGradient>
+<linearGradient id="paint1_linear_0_147" x1="19.8726" y1="4.79167" x2="26.4973" y2="14.3824" gradientUnits="userSpaceOnUse">
+<stop stop-color="#BCA2F1"/>
+<stop offset="1" stop-color="#7C60D9"/>
+</linearGradient>
+</defs>
+</svg>

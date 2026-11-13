@@ -29,7 +29,14 @@ class MainActivity : ComponentActivity() {
         setContent {
             AirangTheme {
                 AirangLaunch {
-                    AirangRoot(identity) { family ->
+                    AirangRoot(identity, createStoryModel = { family, play ->
+                        val storage = LocalStoryStorage(application, "airang_stories_${family.familyId}")
+                        val repository = MockStoryRepository(storage, family.userId)
+                        val files = StoryFiles(application, family.familyId)
+                        StoryViewModel(repository, com.airang.app.domain.DemoStoryCatalog,
+                            MockSentenceAudioProvider(application, files, repository), MockFamilyVoiceProvider(),
+                            AndroidStoryAudio(application, files), files, play.repository, family)
+                    }) { family ->
                         AirangViewModel(application, MockRepository(LocalRecordStorage(application, family.recordsName), authorId = family.userId),
                             SessionStorage(application, family.sessionName), familyContext = family)
                     }

@@ -28,7 +28,7 @@ import com.airang.app.*
 import com.airang.app.data.Simulation
 import com.airang.app.domain.*
 
-@Composable fun AirangApp(vm: AirangViewModel, onProfile: (() -> Unit)? = null, myContent: (@Composable () -> Unit)? = null) {
+@Composable fun AirangApp(vm: AirangViewModel, onProfile: (() -> Unit)? = null, myContent: (@Composable () -> Unit)? = null, onStories: ((Boolean) -> Unit)? = null) {
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val holder = rememberSaveableStateHolder()
@@ -58,14 +58,14 @@ import com.airang.app.domain.*
                     Column(Modifier.fillMaxSize().screenEntrance(state.screen).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 12.dp, bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(if (state.screen == Screen.HOME) 20.dp else 16.dp)) {
                         when (state.screen) {
-                            Screen.HOME -> HomeScreen(state, vm)
-                            Screen.TOGETHER -> TogetherScreen(vm, state.childName)
+                            Screen.HOME -> HomeScreen(state, vm, onStories)
+                            Screen.TOGETHER -> TogetherScreen(vm, state.childName, onStories)
                             Screen.CONDITIONS -> ConditionsScreen(state, vm)
                             Screen.RECOMMENDATIONS -> RecommendationsScreen(state, vm)
                             Screen.PLAY_DETAIL -> PlayDetailScreen(state, vm)
                             Screen.TIMER -> TimerScreen(state, vm)
                             Screen.REFLECTION -> ReflectionScreen(state, vm) { photoPicker.launch(arrayOf("image/*")) }
-                            Screen.COMPLETE -> CompleteScreen(state, vm)
+                            Screen.COMPLETE -> CompleteScreen(state, vm, onStories)
                             Screen.RECORDS -> RecordsScreen(state, vm)
                             Screen.RECORD_DETAIL -> RecordDetailScreen(state, vm)
                             Screen.MY -> if (myContent != null) myContent() else PreparingScreen(vm)
@@ -76,7 +76,7 @@ import com.airang.app.domain.*
             if (state.message != null) {
                 SnackbarHost(snackbar, Modifier.fillMaxWidth().padding(horizontal = AirangSpacing.Lg, vertical = AirangSpacing.Sm))
             }
-            FixedAction(state, vm)
+            FixedAction(state, vm, onStories)
             if (state.screen in listOf(Screen.HOME, Screen.TOGETHER, Screen.RECOMMENDATIONS, Screen.RECORDS, Screen.MY)) BottomTabs(state.screen, vm::tab)
         }
     }
@@ -128,7 +128,7 @@ import com.airang.app.domain.*
     }
 }
 
-@Composable private fun BottomTabs(screen: Screen, navigate: (Screen) -> Unit) {
+@Composable internal fun BottomTabs(screen: Screen, navigate: (Screen) -> Unit) {
     val active = if (screen == Screen.RECOMMENDATIONS) Screen.TOGETHER else screen
     val prefix = when (active) { Screen.HOME -> "hm01"; Screen.TOGETHER -> "hm02"; else -> "rc01" }
     val tabs = listOf(Triple(Screen.HOME, "홈", "home"), Triple(Screen.TOGETHER, "함께하기", "play"),
@@ -150,13 +150,13 @@ import com.airang.app.domain.*
     }
 }
 
-@Composable private fun FixedAction(s: AppState, vm: AirangViewModel) {
+@Composable private fun FixedAction(s: AppState, vm: AirangViewModel, onStories: ((Boolean) -> Unit)? = null) {
     val action: Pair<String, () -> Unit>? = when (s.screen) {
         Screen.CONDITIONS -> "우리에게 맞는 놀이 찾기" to { vm.recommend() }
         Screen.PLAY_DETAIL -> if (s.play != null) "함께 놀이 시작" to vm::startPlay else null
         Screen.TIMER -> "놀이 마치고 기록" to vm::finishPlay
         Screen.REFLECTION -> (if (s.saving) "기록을 저장하고 있어요" else if (s.draft?.editing == true) "수정한 기록 저장" else "우리 가족 기록에 저장") to vm::save
-        Screen.COMPLETE -> "가족 목소리 동화 듣기" to { vm.comingSoon("가족 목소리 동화") }
+        Screen.COMPLETE -> "가족 목소리 동화 듣기" to { onStories?.invoke(true) ?: vm.comingSoon("가족 목소리 동화") }
         Screen.RECORDS -> "새로운 기억 남기기" to { vm.comingSoon("직접 기억 작성") }
         else -> null
     }

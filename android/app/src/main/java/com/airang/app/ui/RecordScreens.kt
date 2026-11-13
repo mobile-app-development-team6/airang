@@ -14,7 +14,7 @@ import java.time.format.DateTimeFormatter
 
 private fun dateOf(epoch: Long): LocalDate = Instant.ofEpochMilli(epoch).atZone(ZoneId.systemDefault()).toLocalDate()
 
-@Composable fun CompleteScreen(s: AppState, vm: AirangViewModel) {
+@Composable fun CompleteScreen(s: AppState, vm: AirangViewModel, onStories: ((Boolean) -> Unit)? = null) {
     Feature("오늘도, 한 뼘 더 가까이", "함께한 순간을 가족의 기억에 담았어요.", "record", 104.dp, celebrate = true)
     val r = s.record
     if (r != null) {
@@ -24,8 +24,8 @@ private fun dateOf(epoch: Long): LocalDate = Instant.ofEpochMilli(epoch).atZone(
     } else if (s.recordsLoading) SkeletonRows()
     else if (s.recordsError != null) ErrorNotice(s.recordsError.orEmpty(), vm::loadRecords)
     else { Notice("기록을 확인해 주세요", "기록 목록에서 함께한 순간을 확인할 수 있어요."); PrimaryButton("기록 목록 보기", { vm.tab(Screen.RECORDS) }, secondary = true) }
-    ContentRow("이제 포근한 이야기 어때요?", "가족 목소리로 듣는 잠자리 동화", "짧고 차분한 이야기부터 · 준비 중", "book",
-        { vm.comingSoon("가족 목소리 동화") }, "pl06_airang_ui_icon_book")
+    ContentRow("이제 포근한 이야기 어때요?", "가족 목소리로 듣는 잠자리 동화", if (onStories == null) "짧고 차분한 이야기부터 · 준비 중" else "짧고 차분한 이야기부터", "book",
+        { onStories?.invoke(true) ?: vm.comingSoon("가족 목소리 동화") }, "pl06_airang_ui_icon_book")
 }
 
 @Composable fun RecordsScreen(s: AppState, vm: AirangViewModel) {
@@ -42,7 +42,7 @@ private fun dateOf(epoch: Long): LocalDate = Instant.ofEpochMilli(epoch).atZone(
     Intro("함께한 순간이\n차곡차곡", "작은 하루도 소중한 기억이 돼요.", "${s.childName}와 우리 가족")
     Choices(listOf("전체", "놀이", "동화", "나들이"), s.recordFilter, vm::filter)
     val weekly = weeklyRecords(s.records)
-    Notice("이번 주 우리 가족", "놀이 ${weekly.count { it.kind == "놀이" }}번 · 동화 0편 · 소중한 추억 ${weekly.size}개")
+    Notice("이번 주 우리 가족", "놀이 ${weekly.count { it.kind == "놀이" }}번 · 동화 ${weekly.count { it.kind == "동화" }}편 · 소중한 추억 ${weekly.size}개")
     PrimaryButton("한 주의 기록 모아보기", { vm.comingSoon("주간 리포트") }, secondary = true)
     val filtered = s.records.filter { s.recordFilter == "전체" || it.kind == s.recordFilter }
     if (filtered.isEmpty()) {
@@ -54,7 +54,7 @@ private fun dateOf(epoch: Long): LocalDate = Instant.ofEpochMilli(epoch).atZone(
         records.forEach { r ->
             key(r.id) {
                 ContentRow(r.title, if (r.memo.isBlank()) "함께한 순간을 남겼어요." else "“${r.memo}”",
-                    "${r.authorName} · ${r.minutes}분 · ${r.reaction} · 기기 저장", PlayCatalog.find(r.playId)?.icon ?: "play", { vm.openRecord(r.id) })
+                    "${r.authorName} · ${r.minutes}분 · ${r.reaction} · 기기 저장", if (r.kind == "동화") "book" else PlayCatalog.find(r.playId)?.icon ?: "play", { vm.openRecord(r.id) })
             }
         }
     }
@@ -70,7 +70,7 @@ private fun dateOf(epoch: Long): LocalDate = Instant.ofEpochMilli(epoch).atZone(
         }
         return
     }
-    Feature(r.title, "${dateOf(r.createdAt).format(DateTimeFormatter.ofPattern("yyyy.MM.dd"))} · ${r.authorName}와 ${r.childName}", PlayCatalog.find(r.playId)?.icon ?: "play", 88.dp)
+    Feature(r.title, "${dateOf(r.createdAt).format(DateTimeFormatter.ofPattern("yyyy.MM.dd"))} · ${r.authorName}와 ${r.childName}", if (r.kind == "동화") "book" else PlayCatalog.find(r.playId)?.icon ?: "play", 88.dp, assetFile = if (r.kind == "동화") "auth_book_88" else null)
     Choices(listOf("${r.minutes}분", r.reaction), null)
     Notice("기억할 한 줄", r.memo.ifBlank { "한 줄 대신 함께한 마음을 남겼어요." })
     if (r.photoUri.isNotEmpty()) LocalPhoto(r.photoUri)

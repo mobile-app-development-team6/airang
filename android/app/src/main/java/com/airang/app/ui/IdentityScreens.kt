@@ -33,7 +33,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-@Composable fun IdentityScreenContent(s: IdentityState, vm: IdentityViewModel) {
+@Composable fun IdentityScreenContent(s: IdentityState, vm: IdentityViewModel, onVoice: (() -> Unit)? = null, voiceLabel: ((String) -> String)? = null) {
     val holder = rememberSaveableStateHolder()
     val keyboard = LocalSoftwareKeyboardController.current
     val context = LocalContext.current
@@ -137,7 +137,7 @@ import java.time.format.DateTimeFormatter
                                 PrimaryButton("가족 초대하기", vm::openInvite, enabled = s.ready)
                                 Notice("초대는 나중에도 할 수 있어요", "마이 → 우리 가족에서 언제든 초대해요.\n목소리는 각자의 계정에서 등록해요.")
                             }
-                            IdentityScreen.FAMILY -> FamilyContent(s, vm)
+                            IdentityScreen.FAMILY -> FamilyContent(s, vm, onVoice, voiceLabel)
                             IdentityScreen.INVITE -> {
                                 Intro("가족을 초대해요", "함께 돌볼 분에게 코드를 전해주세요.")
                                 Choices(listOf("부모", "조부모"), s.draft.inviteRole.label, if (s.ready) ({ role -> vm.edit { it.copy(inviteRole = if (role == "부모") FamilyRole.PARENT else FamilyRole.GRANDPARENT) } }) else null, "초대할 가족의 역할")
@@ -227,7 +227,7 @@ import java.time.format.DateTimeFormatter
     }
 }
 
-@Composable private fun FamilyContent(s: IdentityState, vm: IdentityViewModel) {
+@Composable private fun FamilyContent(s: IdentityState, vm: IdentityViewModel, onVoice: (() -> Unit)? = null, voiceLabel: ((String) -> String)? = null) {
     val f = s.data.family ?: return
     Intro("함께 돌보는 사람들", "서로 다른 하루를, 하나의 가족으로.", f.name)
     f.child?.let { child ->
@@ -237,12 +237,12 @@ import java.time.format.DateTimeFormatter
     }
     f.members.forEach { member ->
         val file = when(member.role) { FamilyRole.OWNER -> "auth_user_40"; FamilyRole.PARENT -> "auth_book_40"; FamilyRole.GRANDPARENT -> "auth_record_40" }
-        ContentRow(member.name + if (member.userId == s.data.activeUserId) " · 나" else "", member.role.label, member.voice.label, "book", illustrationFile = file)
+        ContentRow(member.name + if (member.userId == s.data.activeUserId) " · 나" else "", member.role.label, voiceLabel?.invoke(member.userId) ?: member.voice.label, "book", onClick = if (member.userId == s.data.activeUserId) onVoice else null, illustrationFile = file)
     }
     Notice("목소리는 각자 등록해요", "가족도 다른 사람의 목소리를 대신\n등록하거나 삭제할 수 없어요.")
 }
 
-@Composable fun MyScreen(s: IdentityState, vm: IdentityViewModel) {
+@Composable fun MyScreen(s: IdentityState, vm: IdentityViewModel, onVoice: (() -> Unit)? = null, voiceLabel: String = "준비 중") {
     val f = s.data.family ?: return
     Feature(s.data.account?.name.orEmpty(), "${f.name} 가족 · ${s.data.member?.name}", "user", 64.dp, assetFile = "auth_user_64")
     WhiteCard(padding = 0.dp) {
@@ -252,7 +252,7 @@ import java.time.format.DateTimeFormatter
         MyRow("우리 집 준비물", "${f.supplies.size}개 ›") { vm.open(IdentityScreen.SUPPLIES) }
     }
     WhiteCard(padding = 0.dp) {
-        MyRow("내 목소리", "준비 중") { vm.message("목소리 등록을 준비하고 있어요.") }
+        MyRow("내 목소리", voiceLabel) { onVoice?.invoke() ?: vm.message("목소리 등록을 준비하고 있어요.") }
         MyRow("찜한 놀이와 장소", "준비 중") { vm.message("찜 목록을 준비하고 있어요.") }
         MyRow("앱 설정", "준비 중") { vm.message("앱 설정을 준비하고 있어요.") }
     }

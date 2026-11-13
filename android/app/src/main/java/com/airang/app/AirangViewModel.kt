@@ -35,7 +35,7 @@ val RootScreens = setOf(Screen.HOME, Screen.TOGETHER, Screen.RECORDS, Screen.MY)
 
 class AirangViewModel @JvmOverloads constructor(
     application: Application,
-    private val repository: AirangRepository = if (BuildConfig.MOCK_MODE) MockRepository(LocalRecordStorage(application)) else UnconfiguredRealRepository(),
+    internal val repository: AirangRepository = if (BuildConfig.MOCK_MODE) MockRepository(LocalRecordStorage(application)) else UnconfiguredRealRepository(),
     private val session: SessionStorage = SessionStorage(application),
     private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
     private val boot: Int = Settings.Global.getInt(application.contentResolver, Settings.Global.BOOT_COUNT, 0),
