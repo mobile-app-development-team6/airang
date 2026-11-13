@@ -9,7 +9,57 @@ describe('validateEnvironment', () => {
       PORT: 4000,
       AI_SERVICE_KEY: KEY,
       VOICE_PROVIDER: 'disabled',
+      AI_DATABASE_PATH: '.data/ai.sqlite',
+      VOICE_SAMPLE_MIN_SECONDS: 30,
+      VOICE_SAMPLE_MAX_SECONDS: 120,
+      VOICE_REGISTER_WAIT_MS: 3000,
     });
+  });
+
+  it('reads the voice limits as numbers', () => {
+    expect(
+      validateEnvironment({
+        AI_SERVICE_KEY: KEY,
+        AI_DATABASE_PATH: ':memory:',
+        VOICE_SAMPLE_MIN_SECONDS: '5',
+        VOICE_SAMPLE_MAX_SECONDS: '60',
+        VOICE_REGISTER_WAIT_MS: '0',
+      }),
+    ).toMatchObject({
+      AI_DATABASE_PATH: ':memory:',
+      VOICE_SAMPLE_MIN_SECONDS: 5,
+      VOICE_SAMPLE_MAX_SECONDS: 60,
+      VOICE_REGISTER_WAIT_MS: 0,
+    });
+  });
+
+  it.each([
+    ['VOICE_SAMPLE_MIN_SECONDS', '0'],
+    ['VOICE_SAMPLE_MIN_SECONDS', '2.5'],
+    ['VOICE_SAMPLE_MAX_SECONDS', '301'],
+    ['VOICE_REGISTER_WAIT_MS', '5000'],
+    ['VOICE_REGISTER_WAIT_MS', '-1'],
+    ['VOICE_REGISTER_WAIT_MS', 'soon'],
+  ])('rejects %s=%s', (name, value) => {
+    expect(() =>
+      validateEnvironment({ AI_SERVICE_KEY: KEY, [name]: value }),
+    ).toThrow(name);
+  });
+
+  it('rejects a minimum sample length above the maximum', () => {
+    expect(() =>
+      validateEnvironment({
+        AI_SERVICE_KEY: KEY,
+        VOICE_SAMPLE_MIN_SECONDS: '90',
+        VOICE_SAMPLE_MAX_SECONDS: '60',
+      }),
+    ).toThrow('must not exceed');
+  });
+
+  it('rejects an empty database path', () => {
+    expect(() =>
+      validateEnvironment({ AI_SERVICE_KEY: KEY, AI_DATABASE_PATH: ' ' }),
+    ).toThrow('AI_DATABASE_PATH');
   });
 
   it('accepts the mock voice provider outside production', () => {
