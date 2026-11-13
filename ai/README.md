@@ -37,12 +37,28 @@ Windows PowerShell에서는 `Copy-Item .env.example .env`를 사용합니다. `.
 | `NODE_ENV` | `development` | `development`, `test`, `production` 중 하나 |
 | `PORT` | `4000` | 1~65535 사이의 포트 번호. 백엔드 기본 포트(3000)와 겹치지 않게 둡니다. |
 | `AI_SERVICE_KEY` | 필수 | 백엔드만 호출할 수 있게 하는 공유 키. 공백 없는 ASCII 16~256자, 운영에서는 32자 이상 |
+| `VOICE_PROVIDER` | 코드 기본 `disabled`, 예제 `mock` | 음성 공급자. `mock`은 개발/테스트 전용이며 운영에서는 서버가 뜨지 않습니다. |
 
 키는 아래 명령으로 만들 수 있습니다.
 
 ```bash
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
+
+## 음성 공급자
+
+외부 음성 서비스 호출은 `src/provider/`의 `VoiceProvider` 인터페이스 뒤에만 둡니다. 목소리 만들기(`cloneVoice`), 목소리 삭제(`deleteVoice`), 문장 합성(`synthesize`) 세 가지입니다. 공급자를 바꾸려면 이 인터페이스의 구현을 하나 추가합니다.
+
+| `VOICE_PROVIDER` | 동작 |
+| --- | --- |
+| `disabled` | 모든 호출을 `UNAVAILABLE`로 거부합니다. 공급자 없이도 서버는 뜹니다. |
+| `mock` | 키 없이 동작합니다. **사람 목소리를 복제하지 않고**, 목소리마다 높이가 다른 신호음 WAV를 돌려줍니다. 글자 수와 속도에 따라 길이가 달라집니다. 상태는 메모리에만 있어 재시작하면 사라집니다. |
+
+실제 공급자(ElevenLabs) 구현은 아직 없습니다. Mock은 실제 공급자가 실패했을 때의 대체로 쓰지 않으며, `GET /v1/status`의 `simulated: true`로 구분할 수 있습니다.
+
+공급자 오류는 `ProviderError`의 코드로 통일합니다. `UNAVAILABLE`, `TIMEOUT`, `RATE_LIMITED`는 다시 시도할 수 있는 오류이고, `AUTH_FAILED`, `INVALID_SAMPLE`, `INVALID_TEXT`, `VOICE_NOT_FOUND`는 아닙니다. 오류 메시지에는 코드만 담아 공급자 응답이나 키가 새지 않게 합니다.
+
+테스트에서는 `MockVoiceProvider`의 `callCount()`로 호출 횟수를 세고 `failNext()`로 실패를 주입합니다.
 
 ## 인증과 오류 응답
 
@@ -92,6 +108,6 @@ npm run -s story:report
 서버 실행 후:
 
 - Health: `GET http://localhost:4000/v1/health` → `{"status":"ok","service":"airang-ai"}`
-- 키 확인: `GET http://localhost:4000/v1/status` + `Authorization` 헤더 → `{"service":"airang-ai","contractVersion":"v1"}`
+- 키 확인: `GET http://localhost:4000/v1/status` + `Authorization` 헤더 → `{"service":"airang-ai","contractVersion":"v1","voiceProvider":"mock","simulated":true}`
 
 `npm run lint`는 백엔드와 같은 `oxlint --type-aware`입니다. 타입 인식 검사는 서명되지 않은 `tsgolint.exe`를 실행하므로, Windows 앱 제어 정책이 켜진 PC에서는 차단될 수 있습니다. 그 경우 `npx oxlint src/ test/`로 일반 규칙만 확인할 수 있습니다.
