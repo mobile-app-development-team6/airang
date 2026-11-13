@@ -36,6 +36,8 @@ class MainActivity : ComponentActivity() {
                         StoryViewModel(repository, com.airang.app.domain.DemoStoryCatalog,
                             MockSentenceAudioProvider(application, files, repository), MockFamilyVoiceProvider(),
                             AndroidStoryAudio(application, files), files, play.repository, family)
+                    }, createOutingModel = { family, play ->
+                        OutingViewModel(MockOutingRepository(LocalOutingStorage(application, "airang_outings_${family.familyId}"), family.userId), play.repository, family)
                     }) { family ->
                         AirangViewModel(application, MockRepository(LocalRecordStorage(application, family.recordsName), authorId = family.userId),
                             SessionStorage(application, family.sessionName), familyContext = family)

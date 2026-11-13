@@ -153,9 +153,9 @@ fun illustration(name: String, size: Dp = 40.dp): String = when (name) {
     }
 }
 
-@Composable fun Feature(title: String, subtitle: String, icon: String, iconSize: Dp = 80.dp, celebrate: Boolean = false, assetFile: String? = null) {
+@Composable fun Feature(title: String, subtitle: String, icon: String, iconSize: Dp = 80.dp, celebrate: Boolean = false, assetFile: String? = null, background: Brush = AirangColors.Feature) {
     RevealOnScroll(delayMillis = 60, emphasize = celebrate) {
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(AirangColors.Feature).padding(24.dp),
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(background).padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(AirangSpacing.Md)) {
             SvgAsset(assetFile ?: illustration(icon, iconSize), iconSize)
             AText(title, 18, true, align = TextAlign.Center)

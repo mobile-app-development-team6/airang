@@ -1,0 +1,24 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="88" height="88" viewBox="0 0 88 88" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Illustrated / pin">
+<path id="Vector" opacity="0.65" d="M44 83.875C63.7442 83.875 79.75 80.797 79.75 77C79.75 73.203 63.7442 70.125 44 70.125C24.2558 70.125 8.25 73.203 8.25 77C8.25 80.797 24.2558 83.875 44 83.875Z" fill="#CCE5D7"/>
+<path id="Vector_2" d="M6.875 39.875L30.25 31.625L57.75 38.5L81.125 31.625V74.25L57.75 82.5L30.25 75.625L6.875 82.5V39.875Z" fill="url(#paint0_linear_0_20)"/>
+<g id="Vector_3">
+<path d="M30.25 34.375V72.875ZM57.75 41.25V77Z" fill="black"/>
+<path d="M30.25 34.375V72.875M57.75 41.25V77" stroke="#D7F5E4" stroke-width="2"/>
+</g>
+<path id="Vector_4" d="M12.375 64.625C23.375 52.25 31.625 74.25 44 64.625C56.375 55 63.25 49.5 74.25 56.375" stroke="#F4FFF8" stroke-width="3" stroke-linecap="round"/>
+<path id="Vector_5" d="M66 27.5C66 42.625 45.375 59.125 45.375 59.125C45.375 59.125 24.75 42.625 24.75 27.5C24.75 22.0299 26.923 16.7839 30.7909 12.9159C34.6589 9.04798 39.9049 6.875 45.375 6.875C50.8451 6.875 56.0911 9.04798 59.9591 12.9159C63.827 16.7839 66 22.0299 66 27.5Z" fill="url(#paint1_linear_0_20)"/>
+<path id="Vector_6" d="M45.375 33.6875C49.5517 33.6875 52.9375 30.3017 52.9375 26.125C52.9375 21.9483 49.5517 18.5625 45.375 18.5625C41.1983 18.5625 37.8125 21.9483 37.8125 26.125C37.8125 30.3017 41.1983 33.6875 45.375 33.6875Z" fill="#FFFEFF"/>
+<path id="Vector_7" d="M34.375 16.5C37.125 13.75 39.875 12.375 44 12.375" stroke="#DBCAFF" stroke-width="2.5" stroke-linecap="round"/>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_20" x1="6.875" y1="31.625" x2="54.3188" y2="100.867" gradientUnits="userSpaceOnUse">
+<stop stop-color="#B3E8CB"/>
+<stop offset="1" stop-color="#6FB79C"/>
+</linearGradient>
+<linearGradient id="paint1_linear_0_20" x1="24.75" y1="6.875" x2="75.5734" y2="46.9987" gradientUnits="userSpaceOnUse">
+<stop stop-color="#BCA2F1"/>
+<stop offset="1" stop-color="#7C60D9"/>
+</linearGradient>
+</defs>
+</svg>

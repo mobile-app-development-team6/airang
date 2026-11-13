@@ -28,7 +28,7 @@ import com.airang.app.*
 import com.airang.app.data.Simulation
 import com.airang.app.domain.*
 
-@Composable fun AirangApp(vm: AirangViewModel, onProfile: (() -> Unit)? = null, myContent: (@Composable () -> Unit)? = null, onStories: ((Boolean) -> Unit)? = null) {
+@Composable fun AirangApp(vm: AirangViewModel, onProfile: (() -> Unit)? = null, myContent: (@Composable () -> Unit)? = null, onStories: ((Boolean) -> Unit)? = null, onOutings: (() -> Unit)? = null) {
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val holder = rememberSaveableStateHolder()
@@ -58,8 +58,8 @@ import com.airang.app.domain.*
                     Column(Modifier.fillMaxSize().screenEntrance(state.screen).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 12.dp, bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(if (state.screen == Screen.HOME) 20.dp else 16.dp)) {
                         when (state.screen) {
-                            Screen.HOME -> HomeScreen(state, vm, onStories)
-                            Screen.TOGETHER -> TogetherScreen(vm, state.childName, onStories)
+                            Screen.HOME -> HomeScreen(state, vm, onStories, onOutings)
+                            Screen.TOGETHER -> TogetherScreen(vm, state.childName, onStories, onOutings)
                             Screen.CONDITIONS -> ConditionsScreen(state, vm)
                             Screen.RECOMMENDATIONS -> RecommendationsScreen(state, vm)
                             Screen.PLAY_DETAIL -> PlayDetailScreen(state, vm)
