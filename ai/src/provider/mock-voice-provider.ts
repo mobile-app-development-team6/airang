@@ -12,6 +12,7 @@ export type MockOperation = 'cloneVoice' | 'deleteVoice' | 'synthesize';
 
 export interface MockCall {
   operation: MockOperation;
+  label?: string;
   providerVoiceId?: string;
   text?: string;
   speed?: number;
@@ -20,9 +21,13 @@ export interface MockCall {
 const MS_PER_CHARACTER = 90;
 const MIN_DURATION_MS = 300;
 
+const MOCK_VOICE_ID = /^mock_[0-9a-f]{32}$/;
+
 /**
  * Development and test stand-in. It does not clone anyone's voice:
- * every "voice" is a tone at its own pitch, and nothing survives a restart.
+ * every "voice" is a tone at its own pitch.
+ * It keeps no list of voices, so ids stored by the service still work after a
+ * restart; only deletions are remembered, and only until the process ends.
  * It is never chosen as a fallback when a real provider fails.
  */
 export class MockVoiceProvider implements VoiceProvider {
@@ -32,7 +37,7 @@ export class MockVoiceProvider implements VoiceProvider {
   /** Every call that reached the provider, including the ones that failed. */
   readonly calls: MockCall[] = [];
 
-  private readonly voices = new Set<string>();
+  private readonly deleted = new Set<string>();
   private readonly failures = new Map<MockOperation, ProviderError[]>();
 
   /** Makes the next `times` calls of an operation fail with the given error. */
@@ -55,7 +60,7 @@ export class MockVoiceProvider implements VoiceProvider {
   async cloneVoice(
     input: CloneVoiceInput,
   ): Promise<{ providerVoiceId: string }> {
-    this.begin({ operation: 'cloneVoice' });
+    this.begin({ operation: 'cloneVoice', label: input.label });
     try {
       readWavInfo(input.sample);
     } catch (error) {
@@ -64,14 +69,12 @@ export class MockVoiceProvider implements VoiceProvider {
       }
       throw error;
     }
-    const providerVoiceId = `mock_${randomUUID().replaceAll('-', '')}`;
-    this.voices.add(providerVoiceId);
-    return { providerVoiceId };
+    return { providerVoiceId: `mock_${randomUUID().replaceAll('-', '')}` };
   }
 
   async deleteVoice(providerVoiceId: string): Promise<void> {
     this.begin({ operation: 'deleteVoice', providerVoiceId });
-    this.voices.delete(providerVoiceId);
+    this.deleted.add(providerVoiceId);
   }
 
   async synthesize(input: SynthesizeInput): Promise<SynthesizedAudio> {
@@ -83,7 +86,10 @@ export class MockVoiceProvider implements VoiceProvider {
       speed,
     });
     assertSynthesizeInput(input);
-    if (!this.voices.has(input.providerVoiceId)) {
+    if (
+      !MOCK_VOICE_ID.test(input.providerVoiceId) ||
+      this.deleted.has(input.providerVoiceId)
+    ) {
       throw new ProviderError('VOICE_NOT_FOUND');
     }
 
