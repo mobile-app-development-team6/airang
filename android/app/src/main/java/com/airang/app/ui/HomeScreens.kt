@@ -22,7 +22,7 @@ fun weeklyRecords(records: List<ActivityRecord>): List<ActivityRecord> {
     return records.filter { it.createdAt >= monday }
 }
 
-@Composable fun HomeScreen(s: AppState, vm: AirangViewModel) {
+@Composable fun HomeScreen(s: AppState, vm: AirangViewModel, onStories: ((Boolean) -> Unit)? = null) {
     RevealOnScroll {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             AText("${s.childName}와 함께하는 오늘", 12, color = AirangColors.Muted)
@@ -53,7 +53,7 @@ fun weeklyRecords(records: List<ActivityRecord>): List<ActivityRecord> {
             listOf(Triple("함께 놀이", "play", Color(0xFFEAE0FE)), Triple("목소리 동화", "book", Color(0xFFFFE9D7)),
                 Triple("주말 나들이", "pin", Color(0xFFDDF4E7)), Triple("성장 기록", "record", Color(0xFFFBE2EC))).forEach { (label, icon, tint) ->
                 Column(Modifier.weight(1f).clickable { when (icon) {
-                    "play" -> vm.openConditions(); "record" -> vm.tab(Screen.RECORDS); else -> vm.comingSoon(label)
+                    "play" -> vm.openConditions(); "record" -> vm.tab(Screen.RECORDS); "book" -> onStories?.invoke(false) ?: vm.comingSoon(label); else -> vm.comingSoon(label)
                 } }.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(Brush.linearGradient(listOf(Color.White, tint))), contentAlignment = Alignment.Center) {
                         SvgAsset(illustration(icon, 34.dp), 34.dp)
@@ -74,7 +74,7 @@ fun weeklyRecords(records: List<ActivityRecord>): List<ActivityRecord> {
             else -> {
                 val weekly = weeklyRecords(s.records)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    listOf("놀이 ${weekly.count { it.kind == "놀이" }}번" to "hm01_icon_play1", "동화 0편" to "hm01_icon_book",
+                    listOf("놀이 ${weekly.count { it.kind == "놀이" }}번" to "hm01_icon_play1", "동화 ${weekly.count { it.kind == "동화" }}편" to "hm01_icon_book",
                         "추억 ${weekly.size}개" to "hm01_icon_heart1").forEach { (label, icon) ->
                         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             SvgAsset(icon, 16.dp); AText(label, 13, color = AirangColors.Secondary)
@@ -85,15 +85,15 @@ fun weeklyRecords(records: List<ActivityRecord>): List<ActivityRecord> {
             }
         }
     }
-    WhiteCard(onClick = { vm.comingSoon("가족 목소리 동화") }, padding = 12.dp) {
+    WhiteCard(onClick = { onStories?.invoke(false) ?: vm.comingSoon("가족 목소리 동화") }, padding = 12.dp) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(52.dp, 60.dp).clip(RoundedCornerShape(12.dp)).background(AirangColors.Peach), contentAlignment = Alignment.Center) {
                 SvgAsset("hm01_icon_book1", 36.dp)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 AText("잠들기 전, 우리 가족 목소리", 10, color = AirangColors.Muted)
-                AText("엄마 목소리로 듣는 동화", 14, true)
-                AText("달님 이야기 · 8분 · 준비 중", 11, color = AirangColors.Muted)
+                AText(if (onStories == null) "엄마 목소리로 듣는 동화" else "함께 듣는 포근한 동화", 14, true)
+                AText(if (onStories == null) "달님 이야기 · 8분 · 준비 중" else "달님 이야기 · 로컬 데모", 11, color = AirangColors.Muted)
             }
             SvgAsset("hm01_icon_chevron", 14.dp)
         }
@@ -108,12 +108,12 @@ fun weeklyRecords(records: List<ActivityRecord>): List<ActivityRecord> {
     }
 }
 
-@Composable fun TogetherScreen(vm: AirangViewModel, childName: String = "지우") {
+@Composable fun TogetherScreen(vm: AirangViewModel, childName: String = "지우", onStories: ((Boolean) -> Unit)? = null) {
     Intro("오늘은 무엇을 해볼까요?", "놀이도, 동화도, 나들이도 함께해요.", "${childName}와 함께")
     TogetherActivityCard("함께 놀이", "시간과 준비물에 맞춰\n가볍게 시작해요.", "지금 맞는 놀이 찾기", "play_40",
         onClick = vm::openConditions)
     TogetherActivityCard("가족 목소리 동화", "익숙한 가족의 목소리로\n이야기를 함께 들어요.", "책장 열기", "hm02_airang_ui_icon_book",
-        comingSoon = true, onClick = { vm.comingSoon("가족 목소리 동화") })
+        comingSoon = onStories == null, onClick = { onStories?.invoke(false) ?: vm.comingSoon("가족 목소리 동화") })
     TogetherActivityCard("주말 나들이", "함께 가고 싶은 곳과\n부모들의 후기를 찾아요.", "장소와 후기 둘러보기", "hm02_airang_ui_icon_pin",
         comingSoon = true, onClick = { vm.comingSoon("주말 나들이") })
     AText("짧아도 괜찮아요. 함께하는 게 중요하니까요.", 12, color = AirangColors.Secondary)

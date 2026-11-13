@@ -1,0 +1,27 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Illustrated / book">
+<path id="Vector" opacity="0.6" d="M32 61C46.3594 61 58 59.2091 58 57C58 54.7909 46.3594 53 32 53C17.6406 53 6 54.7909 6 57C6 59.2091 17.6406 61 32 61Z" fill="#E4D6CF"/>
+<path id="Vector_2" d="M5 16C14 13 24 15 32 20C40 15 50 13 59 16V50C49 48 41 49 32 55C23 49 15 48 5 50V16Z" fill="url(#paint0_linear_0_20)"/>
+<path id="Vector_3" d="M9 13C17 12 25 14 32 18V50C25 46 17 44 9 45V13Z" fill="#FFFBF5"/>
+<path id="Vector_4" d="M55 13C47 12 39 14 32 18V50C39 46 47 44 55 45V13Z" fill="#FFF0DA"/>
+<g id="Vector_5">
+<path d="M32 19V50Z" fill="black"/>
+<path d="M32 19V50" stroke="#EDC3A2" stroke-width="2"/>
+</g>
+<g id="Vector_6">
+<path d="M16 24L24 26ZM16 31L24 33ZM40 25L48 23ZM40 32L48 30Z" fill="black"/>
+<path d="M16 24L24 26M16 31L24 33M40 25L48 23M40 32L48 30" stroke="#DEC9B3" stroke-width="2.2" stroke-linecap="round"/>
+</g>
+<path id="Vector_7" d="M39 10C36 5 29 9 33 13L40 19L47 13C51 9 44 5 41 10L40 11L39 10Z" fill="url(#paint1_linear_0_20)"/>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_20" x1="5" y1="14.5905" x2="43.7688" y2="66.3979" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FBD9AD"/>
+<stop offset="1" stop-color="#EBA16F"/>
+</linearGradient>
+<linearGradient id="paint1_linear_0_20" x1="31.7962" y1="7.66667" x2="42.3957" y2="23.0118" gradientUnits="userSpaceOnUse">
+<stop stop-color="#BCA2F1"/>
+<stop offset="1" stop-color="#7C60D9"/>
+</linearGradient>
+</defs>
+</svg>

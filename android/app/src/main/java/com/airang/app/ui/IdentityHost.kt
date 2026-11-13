@@ -21,7 +21,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.airang.app.*
 import com.airang.app.domain.*
 
-@Composable fun AirangRoot(identity: IdentityViewModel, createPlayModel: (FamilyPlayContext) -> AirangViewModel) {
+@Composable fun AirangRoot(identity: IdentityViewModel, createStoryModel: ((FamilyPlayContext, AirangViewModel) -> StoryViewModel)? = null, createPlayModel: (FamilyPlayContext) -> AirangViewModel) {
     if (!BuildConfig.MOCK_MODE) {
         IdentityStatus {
             Intro("서비스 연결을 준비하고 있어요", "실제 연동 모드")
@@ -43,19 +43,35 @@ import com.airang.app.domain.*
                     override fun <T : ViewModel> create(modelClass: Class<T>): T = createPlayModel(context) as T
                 })[AirangViewModel::class.java]
             }
+            val story = remember {
+                createStoryModel?.let { factory -> ViewModelProvider(store, object : ViewModelProvider.Factory {
+                    @Suppress("UNCHECKED_CAST")
+                    override fun <T : ViewModel> create(modelClass: Class<T>): T = factory(context, play) as T
+                })[StoryViewModel::class.java] }
+            }
+            val storyState = story?.state?.collectAsStateWithLifecycle()?.value
+            val voiceLabel: (String) -> String = { id ->
+                val profile = storyState?.library?.voices?.get(id)
+                when { profile?.status == VoiceJobState.DELETING -> "목소리 삭제 중"; profile?.selectable == true -> "Mock 목소리 준비됨"
+                    profile?.status in setOf(VoiceJobState.QUEUED, VoiceJobState.PROCESSING) -> "목소리 준비 중"; else -> "목소리 등록 전" }
+            }
             val lifecycle = LocalLifecycleOwner.current.lifecycle
             DisposableEffect(play, lifecycle) {
-                val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) play.checkpoint() }
+                val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) { play.checkpoint(); story?.background() } }
                 lifecycle.addObserver(observer)
-                onDispose { play.checkpoint(); lifecycle.removeObserver(observer); store.clear() }
+                onDispose { story?.background(); play.checkpoint(); lifecycle.removeObserver(observer); store.clear() }
             }
-            LaunchedEffect(context) { play.syncFamily(context) }
+            LaunchedEffect(storyState?.screen) { if (story != null && storyState?.screen == null) play.loadRecords() }
+            LaunchedEffect(context, family) { play.syncFamily(context); story?.syncFamily(context, family!!.members) }
             when {
                 s.loading || s.loadError != null -> IdentityLoading(s, identity)
+                story != null && storyState?.screen != null -> StoryHost(story,
+                    navigateTab = { identity.open(IdentityScreen.MAIN); play.tab(it) },
+                    viewRecord = { id -> story.show(null); identity.open(IdentityScreen.MAIN); play.loadRecords(); play.openRecord(id) })
                 s.screen == IdentityScreen.MAIN -> holder.SaveableStateProvider("main_${context.familyId}_${context.userId}") {
-                    AirangApp(play, onProfile = { identity.open(IdentityScreen.CHILD) }, myContent = { MyScreen(s, identity) })
+                    AirangApp(play, onProfile = { identity.open(IdentityScreen.CHILD) }, myContent = { MyScreen(s, identity, story?.let { it::openVoice }, if (story == null) "준비 중" else voiceLabel(context.userId)) }, onStories = story?.let { it::openShelf })
                 }
-                else -> IdentityScreenContent(s, identity)
+                else -> IdentityScreenContent(s, identity, story?.let { it::openVoice }, if (story == null) null else voiceLabel)
             }
         }
     } else if (s.loading || s.loadError != null) IdentityLoading(s, identity)
