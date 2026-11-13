@@ -7,6 +7,7 @@ import { AiExceptionFilter } from './common/ai-exception.filter.js';
 import { validateEnvironment } from './config/env.validation.js';
 import { DatabaseModule } from './database/database.module.js';
 import { HealthModule } from './health/health.module.js';
+import { ShortStoriesModule } from './short-stories/short-stories.module.js';
 import { StoryJobsModule } from './story-jobs/story-jobs.module.js';
 import { VoicesModule } from './voices/voices.module.js';
 
@@ -18,6 +19,7 @@ import { VoicesModule } from './voices/voices.module.js';
     AudioModule,
     VoicesModule,
     StoryJobsModule,
+    ShortStoriesModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: AiExceptionFilter },

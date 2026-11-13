@@ -56,6 +56,18 @@ const MIGRATIONS: string[] = [
      error_code  TEXT,
      PRIMARY KEY (job_id, sentence_id)
    )`,
+  `CREATE TABLE short_stories (
+     family_id   TEXT NOT NULL,
+     request_key TEXT NOT NULL,
+     fingerprint TEXT NOT NULL,
+     sentences   TEXT NOT NULL,
+     source      TEXT NOT NULL CHECK (source IN ('llm','template')),
+     model       TEXT,
+     template_id TEXT,
+     reason      TEXT,
+     created_at  TEXT NOT NULL,
+     PRIMARY KEY (family_id, request_key)
+   )`,
 ];
 
 function migrate(db: DatabaseSync): void {

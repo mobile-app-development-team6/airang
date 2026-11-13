@@ -66,6 +66,8 @@ describe('validateEnvironment', () => {
       TTS_CONCURRENCY: 3,
       TTS_RETRY_BASE_MS: 1000,
       JOB_SUBMIT_WAIT_MS: 1000,
+      STORY_WRITER: 'disabled',
+      STORY_WRITER_TIMEOUT_MS: 3000,
     });
   });
 
@@ -110,10 +112,33 @@ describe('validateEnvironment', () => {
     ['TTS_RETRY_BASE_MS', '10001'],
     ['JOB_SUBMIT_WAIT_MS', '4501'],
     ['JOB_SUBMIT_WAIT_MS', '-1'],
+    ['STORY_WRITER_TIMEOUT_MS', '99'],
+    ['STORY_WRITER_TIMEOUT_MS', '4501'],
+    ['STORY_WRITER_TIMEOUT_MS', 'soon'],
   ])('rejects %s=%s', (name, value) => {
     expect(() =>
       validateEnvironment({ AI_SERVICE_KEY: KEY, [name]: value }),
     ).toThrow(name);
+  });
+
+  it('accepts the mock story writer outside production only', () => {
+    expect(
+      validateEnvironment({ AI_SERVICE_KEY: KEY, STORY_WRITER: 'mock' }),
+    ).toMatchObject({ STORY_WRITER: 'mock' });
+    expect(() =>
+      validateEnvironment({
+        AI_SERVICE_KEY: 'p'.repeat(32),
+        NODE_ENV: 'production',
+        AUDIO_PUBLIC_BASE_URL: 'https://ai.example.test/v1',
+        STORY_WRITER: 'mock',
+      }),
+    ).toThrow('STORY_WRITER=mock is not allowed in production');
+  });
+
+  it('rejects an unknown story writer', () => {
+    expect(() =>
+      validateEnvironment({ AI_SERVICE_KEY: KEY, STORY_WRITER: 'gpt' }),
+    ).toThrow('STORY_WRITER must be disabled or mock');
   });
 
   it('rejects an empty audio folder', () => {
