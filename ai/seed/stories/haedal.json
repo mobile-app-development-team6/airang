@@ -1,0 +1,341 @@
+{
+  "storyId": "haedal",
+  "title": "해와 달이 된 오누이",
+  "description": "호랑이를 피해 하늘로 올라간 오누이가 해와 달이 되는 이야기예요.",
+  "source": "한국 전래동화 「해와 달이 된 오누이」",
+  "adaptedBy": "AIRANG 팀",
+  "ageMinMonths": 48,
+  "ageMaxMonths": 72,
+  "roles": [
+    {
+      "roleId": "narrator",
+      "name": "이야기꾼"
+    },
+    {
+      "roleId": "tiger",
+      "name": "호랑이"
+    },
+    {
+      "roleId": "mother",
+      "name": "어머니"
+    },
+    {
+      "roleId": "siblings",
+      "name": "오누이"
+    }
+  ],
+  "sentences": [
+    {
+      "sentenceId": "s1",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "옛날 옛날 깊은 산골에 오누이가 어머니와 살았어요."
+    },
+    {
+      "sentenceId": "s2",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "어느 날 어머니는 고개 너머 잔칫집에 일을 하러 갔어요."
+    },
+    {
+      "sentenceId": "s3",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "어머니가 말했어요."
+    },
+    {
+      "sentenceId": "s4",
+      "page": 0,
+      "roleId": "mother",
+      "text": "얘들아, 문을 꼭 잠그고 기다리렴."
+    },
+    {
+      "sentenceId": "s5",
+      "page": 0,
+      "roleId": "siblings",
+      "text": "네, 어머니. 조심히 다녀오세요."
+    },
+    {
+      "sentenceId": "s6",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "오누이가 대답했어요."
+    },
+    {
+      "sentenceId": "s7",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "해가 지고 어머니는 떡을 이고 고개를 넘었어요."
+    },
+    {
+      "sentenceId": "s8",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "그때 커다란 호랑이가 나타났어요."
+    },
+    {
+      "sentenceId": "s9",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "호랑이가 외쳤어요."
+    },
+    {
+      "sentenceId": "s10",
+      "page": 1,
+      "roleId": "tiger",
+      "text": "떡 하나 주면 안 잡아먹지!"
+    },
+    {
+      "sentenceId": "s11",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "어머니는 떨리는 손으로 떡을 하나 주었어요."
+    },
+    {
+      "sentenceId": "s12",
+      "page": 1,
+      "roleId": "mother",
+      "text": "고개가 아직 많이 남았는데..."
+    },
+    {
+      "sentenceId": "s13",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "어머니가 중얼거렸어요."
+    },
+    {
+      "sentenceId": "s14",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "고개를 넘을 때마다 호랑이가 또 나타났어요."
+    },
+    {
+      "sentenceId": "s15",
+      "page": 1,
+      "roleId": "tiger",
+      "text": "떡 하나 더 주면 안 잡아먹지!"
+    },
+    {
+      "sentenceId": "s16",
+      "page": 1,
+      "roleId": "mother",
+      "text": "이제 떡이 하나도 없단다."
+    },
+    {
+      "sentenceId": "s17",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "호랑이는 떡을 모두 먹고 오누이의 집으로 달려갔어요."
+    },
+    {
+      "sentenceId": "s18",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "호랑이는 어머니 옷을 입고 문을 두드렸어요."
+    },
+    {
+      "sentenceId": "s19",
+      "page": 2,
+      "roleId": "tiger",
+      "text": "얘들아, 엄마 왔다. 문 열어라."
+    },
+    {
+      "sentenceId": "s20",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "호랑이가 말했어요."
+    },
+    {
+      "sentenceId": "s21",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "오누이가 물었어요."
+    },
+    {
+      "sentenceId": "s22",
+      "page": 2,
+      "roleId": "siblings",
+      "text": "우리 엄마 목소리가 아닌데요?"
+    },
+    {
+      "sentenceId": "s23",
+      "page": 2,
+      "roleId": "tiger",
+      "text": "고개를 넘느라 목이 쉬었단다."
+    },
+    {
+      "sentenceId": "s24",
+      "page": 2,
+      "roleId": "siblings",
+      "text": "그럼 손을 보여 주세요."
+    },
+    {
+      "sentenceId": "s25",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "호랑이는 문틈으로 털이 숭숭 난 손을 내밀었어요."
+    },
+    {
+      "sentenceId": "s26",
+      "page": 2,
+      "roleId": "siblings",
+      "text": "우리 엄마 손이 아니야! 호랑이다!"
+    },
+    {
+      "sentenceId": "s27",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "오누이가 소리쳤어요."
+    },
+    {
+      "sentenceId": "s28",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "오누이는 뒷문으로 나가 높은 나무 위로 올라갔어요."
+    },
+    {
+      "sentenceId": "s29",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "호랑이가 나무 아래에서 물었어요."
+    },
+    {
+      "sentenceId": "s30",
+      "page": 3,
+      "roleId": "tiger",
+      "text": "얘들아, 거기는 어떻게 올라갔니?"
+    },
+    {
+      "sentenceId": "s31",
+      "page": 3,
+      "roleId": "siblings",
+      "text": "손에 참기름을 바르고 올라왔지요."
+    },
+    {
+      "sentenceId": "s32",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "오누이가 대답했어요."
+    },
+    {
+      "sentenceId": "s33",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "호랑이는 참기름을 바르고 오르다가 주르륵 미끄러졌어요."
+    },
+    {
+      "sentenceId": "s34",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "오누이가 그 모습을 보고 웃으며 말했어요."
+    },
+    {
+      "sentenceId": "s35",
+      "page": 3,
+      "roleId": "siblings",
+      "text": "하하, 도끼로 찍으면서 올라오면 되는데!"
+    },
+    {
+      "sentenceId": "s36",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "호랑이는 도끼로 나무를 쿵쿵 찍으며 올라오기 시작했어요."
+    },
+    {
+      "sentenceId": "s37",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "오누이는 하늘을 보며 빌었어요."
+    },
+    {
+      "sentenceId": "s38",
+      "page": 4,
+      "roleId": "siblings",
+      "text": "하느님, 저희를 살려 주세요. 튼튼한 동아줄을 내려 주세요."
+    },
+    {
+      "sentenceId": "s39",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "그러자 하늘에서 튼튼한 동아줄이 스르르 내려왔어요."
+    },
+    {
+      "sentenceId": "s40",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "오누이는 동아줄을 타고 하늘로 올라갔어요."
+    },
+    {
+      "sentenceId": "s41",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "호랑이도 하늘을 보며 외쳤어요."
+    },
+    {
+      "sentenceId": "s42",
+      "page": 4,
+      "roleId": "tiger",
+      "text": "나에게도 동아줄을 내려 다오!"
+    },
+    {
+      "sentenceId": "s43",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "이번에는 썩은 동아줄이 내려왔어요."
+    },
+    {
+      "sentenceId": "s44",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "호랑이가 줄을 잡자마자 줄이 뚝 끊어졌어요."
+    },
+    {
+      "sentenceId": "s45",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "호랑이는 수수밭에 쿵 떨어져 멀리멀리 달아났어요."
+    },
+    {
+      "sentenceId": "s46",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "하늘로 올라간 오누이는 해와 달이 되기로 했어요."
+    },
+    {
+      "sentenceId": "s47",
+      "page": 5,
+      "roleId": "siblings",
+      "text": "오빠, 나는 캄캄한 밤이 무서워."
+    },
+    {
+      "sentenceId": "s48",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "누이가 속삭였어요."
+    },
+    {
+      "sentenceId": "s49",
+      "page": 5,
+      "roleId": "siblings",
+      "text": "그럼 내가 달이 될게. 너는 환한 해가 되렴."
+    },
+    {
+      "sentenceId": "s50",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "오빠가 대답했어요."
+    },
+    {
+      "sentenceId": "s51",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "그래서 누이는 낮을 밝히는 해가 되고, 오빠는 밤을 지키는 달이 되었어요."
+    },
+    {
+      "sentenceId": "s52",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "어머니는 낮에도 밤에도 하늘을 보며 오누이에게 손을 흔들었답니다."
+    }
+  ]
+}
