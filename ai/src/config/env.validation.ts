@@ -39,5 +39,19 @@ export function validateEnvironment(env: Environment): Environment {
     );
   }
 
-  return { ...env, NODE_ENV: nodeEnv, PORT: port };
+  const voiceProvider = env.VOICE_PROVIDER ?? 'disabled';
+  if (voiceProvider !== 'disabled' && voiceProvider !== 'mock') {
+    throw new Error('VOICE_PROVIDER must be disabled or mock');
+  }
+  // Mock audio is a placeholder tone and must never be served as a real voice.
+  if (voiceProvider === 'mock' && nodeEnv === 'production') {
+    throw new Error('VOICE_PROVIDER=mock is not allowed in production');
+  }
+
+  return {
+    ...env,
+    NODE_ENV: nodeEnv,
+    PORT: port,
+    VOICE_PROVIDER: voiceProvider,
+  };
 }
