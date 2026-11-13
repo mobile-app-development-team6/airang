@@ -20,7 +20,8 @@
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "typecheck": "tsc --noEmit",
     "story:draft": "npm run -s build && node dist/parser/cli.js draft",
-    "story:report": "npm run -s build && node dist/parser/cli.js report"
+    "story:report": "npm run -s build && node dist/parser/cli.js report",
+    "integration:backend": "npm run build && node scripts/backend-integration.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
