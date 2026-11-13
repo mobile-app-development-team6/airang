@@ -1,0 +1,199 @@
+{
+  "storyId": "goldaxe",
+  "title": "금도끼 은도끼",
+  "description": "정직한 나무꾼이 산신령에게 도끼 세 자루를 받는 이야기예요.",
+  "source": "한국 전래동화 「금도끼 은도끼」",
+  "adaptedBy": "AIRANG 팀",
+  "ageMinMonths": 36,
+  "ageMaxMonths": 72,
+  "roles": [
+    {
+      "roleId": "narrator",
+      "name": "이야기꾼"
+    },
+    {
+      "roleId": "woodcutter",
+      "name": "나무꾼"
+    },
+    {
+      "roleId": "spirit",
+      "name": "산신령"
+    }
+  ],
+  "sentences": [
+    {
+      "sentenceId": "s1",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "옛날 어느 마을에 마음씨 착한 나무꾼이 살았어요."
+    },
+    {
+      "sentenceId": "s2",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "나무꾼은 날마다 산에 올라 열심히 나무를 했어요."
+    },
+    {
+      "sentenceId": "s3",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "어느 날 도끼가 손에서 쑥 빠져 연못에 풍덩 빠지고 말았어요."
+    },
+    {
+      "sentenceId": "s4",
+      "page": 0,
+      "roleId": "woodcutter",
+      "text": "아이고, 하나뿐인 내 도끼가 빠졌네. 이제 어떡하지?"
+    },
+    {
+      "sentenceId": "s5",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "나무꾼이 울먹이며 말했어요."
+    },
+    {
+      "sentenceId": "s6",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "그때 연못에서 수염이 하얀 산신령이 스르르 나타났어요."
+    },
+    {
+      "sentenceId": "s7",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "산신령이 물었어요."
+    },
+    {
+      "sentenceId": "s8",
+      "page": 1,
+      "roleId": "spirit",
+      "text": "나무꾼아, 왜 그리 슬피 우느냐?"
+    },
+    {
+      "sentenceId": "s9",
+      "page": 1,
+      "roleId": "woodcutter",
+      "text": "하나뿐인 도끼를 연못에 빠뜨렸어요."
+    },
+    {
+      "sentenceId": "s10",
+      "page": 1,
+      "roleId": "spirit",
+      "text": "그렇구나. 내가 찾아 주마."
+    },
+    {
+      "sentenceId": "s11",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "산신령은 연못 속으로 들어갔어요."
+    },
+    {
+      "sentenceId": "s12",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "잠시 뒤 산신령이 번쩍번쩍 빛나는 금도끼를 들고 나왔어요."
+    },
+    {
+      "sentenceId": "s13",
+      "page": 2,
+      "roleId": "spirit",
+      "text": "이 금도끼가 네 도끼냐?"
+    },
+    {
+      "sentenceId": "s14",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "산신령이 물었어요."
+    },
+    {
+      "sentenceId": "s15",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "나무꾼이 고개를 저으며 대답했어요."
+    },
+    {
+      "sentenceId": "s16",
+      "page": 2,
+      "roleId": "woodcutter",
+      "text": "아니에요. 제 도끼가 아니에요."
+    },
+    {
+      "sentenceId": "s17",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "이번에는 산신령이 반짝반짝 은도끼를 들고 나왔어요."
+    },
+    {
+      "sentenceId": "s18",
+      "page": 3,
+      "roleId": "spirit",
+      "text": "그럼 이 은도끼가 네 도끼냐?"
+    },
+    {
+      "sentenceId": "s19",
+      "page": 3,
+      "roleId": "woodcutter",
+      "text": "아니에요. 그것도 제 도끼가 아니에요."
+    },
+    {
+      "sentenceId": "s20",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "마지막으로 산신령이 낡은 쇠도끼를 들고 나왔어요."
+    },
+    {
+      "sentenceId": "s21",
+      "page": 4,
+      "roleId": "spirit",
+      "text": "그럼 이 쇠도끼가 네 도끼냐?"
+    },
+    {
+      "sentenceId": "s22",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "라고 산신령이 물었어요."
+    },
+    {
+      "sentenceId": "s23",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "나무꾼이 활짝 웃으며 외쳤어요."
+    },
+    {
+      "sentenceId": "s24",
+      "page": 4,
+      "roleId": "woodcutter",
+      "text": "네, 맞아요! 그게 바로 제 도끼예요!"
+    },
+    {
+      "sentenceId": "s25",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "산신령이 껄껄 웃으며 말했어요."
+    },
+    {
+      "sentenceId": "s26",
+      "page": 5,
+      "roleId": "spirit",
+      "text": "너는 참으로 정직하구나. 세 도끼를 모두 가져가거라."
+    },
+    {
+      "sentenceId": "s27",
+      "page": 5,
+      "roleId": "woodcutter",
+      "text": "고맙습니다, 산신령님!"
+    },
+    {
+      "sentenceId": "s28",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "나무꾼이 대답했어요."
+    },
+    {
+      "sentenceId": "s29",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "나무꾼은 도끼 세 자루를 메고 기쁜 마음으로 집에 돌아갔답니다."
+    }
+  ]
+}
