@@ -4,12 +4,16 @@ import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ServiceKeyGuard } from './auth/service-key.guard.js';
 import { AiExceptionFilter } from './common/ai-exception.filter.js';
 import { validateEnvironment } from './config/env.validation.js';
+import { DatabaseModule } from './database/database.module.js';
 import { HealthModule } from './health/health.module.js';
+import { VoicesModule } from './voices/voices.module.js';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, validate: validateEnvironment }),
+    DatabaseModule,
     HealthModule,
+    VoicesModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: AiExceptionFilter },
