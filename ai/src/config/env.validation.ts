@@ -1,5 +1,16 @@
 type Environment = Record<string, unknown>;
 
+/**
+ * The backend takes story audio links only when they are https, so an http
+ * address lets every story job run and then fail there. Returns what to tell
+ * the operator, or null when the address is fine.
+ */
+export function audioAddressWarning(audioBaseUrl: string): string | null {
+  return new URL(audioBaseUrl).protocol === 'https:'
+    ? null
+    : 'AUDIO_PUBLIC_BASE_URL is not https: the backend will refuse story audio links (INVALID_RESPONSE). See docs/backend-integration.md';
+}
+
 export const SERVICE_KEY_MIN_LENGTH = 16;
 export const SERVICE_KEY_MIN_LENGTH_PRODUCTION = 32;
 export const SERVICE_KEY_MAX_LENGTH = 256;
@@ -74,7 +85,8 @@ export function validateEnvironment(env: Environment): Environment {
     }
     return value;
   };
-  const sampleMinSeconds = integer('VOICE_SAMPLE_MIN_SECONDS', 30, 1, 300);
+  // The Android app records 5 to 60 seconds, so anything stricter fails in the app.
+  const sampleMinSeconds = integer('VOICE_SAMPLE_MIN_SECONDS', 5, 1, 300);
   const sampleMaxSeconds = integer('VOICE_SAMPLE_MAX_SECONDS', 120, 1, 300);
   if (sampleMinSeconds > sampleMaxSeconds) {
     throw new Error(
@@ -119,6 +131,8 @@ export function validateEnvironment(env: Environment): Environment {
   const ttsRetryBaseMs = integer('TTS_RETRY_BASE_MS', 1000, 0, 10000);
   // Like VOICE_REGISTER_WAIT_MS: the answer must reach the backend within its 5 seconds.
   const jobSubmitWaitMs = integer('JOB_SUBMIT_WAIT_MS', 1000, 0, 4500);
+  // Only the mock reads this: a real provider is as slow as it is.
+  const mockSynthesisDelayMs = integer('MOCK_SYNTHESIS_DELAY_MS', 0, 0, 10000);
 
   // After this the template is shown. The backend itself waits 5 seconds at most.
   const storyWriterTimeoutMs = integer(
@@ -133,6 +147,7 @@ export function validateEnvironment(env: Environment): Environment {
     NODE_ENV: nodeEnv,
     PORT: port,
     VOICE_PROVIDER: voiceProvider,
+    MOCK_SYNTHESIS_DELAY_MS: mockSynthesisDelayMs,
     STORY_WRITER: storyWriter,
     STORY_WRITER_TIMEOUT_MS: storyWriterTimeoutMs,
     AI_AUDIO_DIR: audioDirectory,

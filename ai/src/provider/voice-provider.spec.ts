@@ -276,3 +276,35 @@ describe('MockVoiceProvider', () => {
     });
   });
 });
+
+describe('MockVoiceProvider with a synthesis delay', () => {
+  it('takes the configured time for each sentence', async () => {
+    const provider = new MockVoiceProvider(60);
+    const providerVoiceId = await clone(provider);
+    const startedAt = Date.now();
+    await provider.synthesize({ text: '옛날 옛날에.', providerVoiceId });
+    expect(Date.now() - startedAt).toBeGreaterThanOrEqual(50);
+  });
+
+  it('does not make a refused request wait', async () => {
+    const provider = new MockVoiceProvider(5000);
+    const startedAt = Date.now();
+    expect(
+      await codeOf(() =>
+        provider.synthesize({
+          text: '옛날 옛날에.',
+          providerVoiceId: 'nobody',
+        }),
+      ),
+    ).toBe('VOICE_NOT_FOUND');
+    expect(Date.now() - startedAt).toBeLessThan(1000);
+  });
+
+  it('passes the delay from the configuration to the mock', async () => {
+    const provider = createVoiceProvider('mock', 60) as MockVoiceProvider;
+    const providerVoiceId = await clone(provider);
+    const startedAt = Date.now();
+    await provider.synthesize({ text: '옛날 옛날에.', providerVoiceId });
+    expect(Date.now() - startedAt).toBeGreaterThanOrEqual(50);
+  });
+});
