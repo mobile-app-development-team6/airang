@@ -43,7 +43,8 @@ Windows PowerShell에서는 `Copy-Item .env.example .env`를 사용합니다. `.
 | `AI_SERVICE_KEY` | 필수 | 백엔드만 호출할 수 있게 하는 공유 키. 공백 없는 ASCII 16~256자, 운영에서는 32자 이상 |
 | `VOICE_PROVIDER` | 코드 기본 `disabled`, 예제 `mock` | 음성 공급자. `mock`은 개발/테스트 전용이며 운영에서는 서버가 뜨지 않습니다. |
 | `AI_DATABASE_PATH` | `.data/ai.sqlite` | 목소리 · 작업 · 이야기 기록과 멱등 키를 저장하는 SQLite 파일. 없으면 만들고, `.data/`는 Git에 포함되지 않습니다. `:memory:`는 테스트용입니다. |
-| `VOICE_SAMPLE_MIN_SECONDS` | `30` | 목소리 샘플의 최소 길이(초). 1~300 |
+| `MOCK_SYNTHESIS_DELAY_MS` | `0` | `mock` 전용. 문장 하나를 만드는 데 걸리는 시간(ms)을 흉내 냅니다. 0~10000 |
+| `VOICE_SAMPLE_MIN_SECONDS` | `5` | 목소리 샘플의 최소 길이(초). Android 앱의 최소 녹음 길이와 같습니다. 1~300 |
 | `VOICE_SAMPLE_MAX_SECONDS` | `120` | 목소리 샘플의 최대 길이(초). 1~300 |
 | `AI_AUDIO_DIR` | `.data/audio` | 생성한 문장 오디오를 저장하는 폴더 |
 | `AUDIO_PUBLIC_BASE_URL` | `http://localhost:<PORT>/v1` | 플레이어가 오디오를 받는 주소. 운영에서는 https 필수이고, 호스트를 백엔드 `AI_AUDIO_HOSTS`에 넣어야 합니다. |
@@ -117,9 +118,12 @@ AI_API_KEY=<AI_SERVICE_KEY와 같은 값>
 AI_ALLOW_LOCAL_HTTP=true
 ```
 
-목소리와 동화 작업 경로는 백엔드의 `HttpAiAdapter` 코드로 직접 호출해 검증합니다(`test/backend-adapter.e2e-spec.ts`). 백엔드 전체(NestJS + PostgreSQL)를 띄워 붙여 본 것은 아닙니다.
+목소리와 동화 작업 경로는 두 가지로 검증합니다.
 
-백엔드는 오디오 주소가 HTTPS이고 `AI_AUDIO_HOSTS`에 있는 호스트일 때만 받습니다. 로컬 HTTP 주소(기본값)로는 연결되지 않으며, 방법은 [문장 음성 문서](docs/sentence-audio.md)에 정리했습니다.
+- `test/backend-adapter.e2e-spec.ts`: 백엔드의 `HttpAiAdapter` 코드로 직접 호출합니다. `npm run test:e2e`에 포함됩니다.
+- `npm run integration:backend`: 백엔드 전체(NestJS + PostgreSQL)와 이 서비스를 실제로 띄우고 백엔드의 공개 API로 가입부터 동화 생성까지 실행합니다. PostgreSQL과 백엔드 빌드가 필요하며, 준비 방법과 결과는 [백엔드 연동 문서](docs/backend-integration.md)에 있습니다.
+
+백엔드는 오디오 주소가 HTTPS이고 `AI_AUDIO_HOSTS`에 있는 호스트일 때만 받습니다. 위 설정(로컬 HTTP)으로는 목소리 등록까지만 되고 동화 생성은 `INVALID_RESPONSE`로 실패합니다. 이 서비스는 시작할 때 주소가 HTTPS가 아니면 경고를 남깁니다. 해결 방법은 [백엔드 연동 문서](docs/backend-integration.md)에 정리했습니다.
 
 ## 확인 및 빌드
 
