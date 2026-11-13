@@ -28,7 +28,7 @@ import com.airang.app.*
 import com.airang.app.data.Simulation
 import com.airang.app.domain.*
 
-@Composable fun AirangApp(vm: AirangViewModel) {
+@Composable fun AirangApp(vm: AirangViewModel, onProfile: (() -> Unit)? = null, myContent: (@Composable () -> Unit)? = null) {
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val holder = rememberSaveableStateHolder()
@@ -52,14 +52,14 @@ import com.airang.app.domain.*
             return@Box
         }
         Column(Modifier.widthIn(max = 600.dp).fillMaxSize().background(AirangColors.Canvas).testTag("screen_${state.screen.specId}")) {
-            AppBar(state, vm)
+            AppBar(state, vm, onProfile)
             RevealViewport(Modifier.weight(1f).fillMaxWidth().background(AirangColors.Background)) {
                 holder.SaveableStateProvider(state.screen.name) {
                     Column(Modifier.fillMaxSize().screenEntrance(state.screen).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 12.dp, bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(if (state.screen == Screen.HOME) 20.dp else 16.dp)) {
                         when (state.screen) {
                             Screen.HOME -> HomeScreen(state, vm)
-                            Screen.TOGETHER -> TogetherScreen(vm)
+                            Screen.TOGETHER -> TogetherScreen(vm, state.childName)
                             Screen.CONDITIONS -> ConditionsScreen(state, vm)
                             Screen.RECOMMENDATIONS -> RecommendationsScreen(state, vm)
                             Screen.PLAY_DETAIL -> PlayDetailScreen(state, vm)
@@ -68,7 +68,7 @@ import com.airang.app.domain.*
                             Screen.COMPLETE -> CompleteScreen(state, vm)
                             Screen.RECORDS -> RecordsScreen(state, vm)
                             Screen.RECORD_DETAIL -> RecordDetailScreen(state, vm)
-                            Screen.MY -> PreparingScreen(vm)
+                            Screen.MY -> if (myContent != null) myContent() else PreparingScreen(vm)
                         }
                     }
                 }
@@ -84,16 +84,16 @@ import com.airang.app.domain.*
 }
 
 @OptIn(ExperimentalFoundationApi::class)
-@Composable private fun AppBar(state: AppState, vm: AirangViewModel) {
+@Composable private fun AppBar(state: AppState, vm: AirangViewModel, onProfile: (() -> Unit)?) {
     val root = state.screen in listOf(Screen.HOME, Screen.TOGETHER, Screen.RECORDS, Screen.MY)
-    if (state.screen == Screen.HOME && LocalDensity.current.fontScale > 1.2f) {
+    if (state.screen == Screen.HOME && (LocalDensity.current.fontScale > 1.2f || state.childName.length > 8)) {
         Column(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 24.dp, vertical = 8.dp)) {
             Row(Modifier.fillMaxWidth().combinedClickable(onClick = {}, onLongClick = { vm.dialog("debug") }),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SvgAsset("hm01_icon_heart", 22.dp); AText("AIRANG", 20, true); AText("로컬", 10, color = AirangColors.Muted)
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                AText("지우 · 4세", 12, color = AirangColors.Secondary, modifier = Modifier.weight(1f).clickable { vm.comingSoon("가족 프로필") })
+                AText("${state.childName} · ${state.conditions.age}세", 12, color = AirangColors.Secondary, modifier = Modifier.weight(1f).clickable { if (onProfile != null) onProfile() else vm.comingSoon("가족 프로필") })
                 IconButton(onClick = { vm.comingSoon("알림") }) { SvgAsset("hm01_icon_bell", 22.dp, description = "알림") }
             }
         }
@@ -112,8 +112,8 @@ import com.airang.app.domain.*
                 AText("로컬", 9, color = AirangColors.Muted)
             }
             Row(Modifier.clip(RoundedCornerShape(100.dp)).background(AirangColors.Canvas)
-                .clickable { vm.comingSoon("가족 프로필") }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                AText("지우 · 4세", 11, color = AirangColors.Secondary)
+                .clickable { if (onProfile != null) onProfile() else vm.comingSoon("가족 프로필") }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                AText("${state.childName} · ${state.conditions.age}세", 11, color = AirangColors.Secondary)
                 Spacer(Modifier.width(4.dp)); SvgAsset("hm01_icon_down", 12.dp)
             }
             IconButton(onClick = { vm.comingSoon("알림") }) { SvgAsset("hm01_icon_bell", 22.dp, description = "알림") }

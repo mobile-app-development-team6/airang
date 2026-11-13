@@ -19,7 +19,7 @@ interface AirangRepository {
 
 enum class Simulation { NORMAL, RECOMMENDATION_ERROR, EMPTY_RESULTS, SAVE_ERROR, RECORDS_ERROR }
 
-class MockRepository(private val storage: RecordStorage, private val latencyMs: Long = 450) : AirangRepository {
+class MockRepository(private val storage: RecordStorage, private val latencyMs: Long = 450, private val authorId: String = "mock-parent") : AirangRepository {
     private val mutex = Mutex()
     var simulation: Simulation = Simulation.NORMAL
     private fun consume(value: Simulation): Boolean = (simulation == value).also { if (it) simulation = Simulation.NORMAL }
@@ -51,6 +51,7 @@ class MockRepository(private val storage: RecordStorage, private val latencyMs: 
         check(!consume(Simulation.SAVE_ERROR)) { "저장하지 못했어요. 입력한 내용은 그대로 남아 있어요." }
         val existing = storage.read()
         val previous = existing.find { it.id == record.id }
+        check(record.authorId == authorId && (previous == null || previous.authorId == authorId)) { "작성자만 저장·수정할 수 있어요." }
         if (previous != null && !editing) return@withLock previous // persisted idempotency key
         check(!editing || previous != null) { "이 기록은 이미 삭제되었어요." }
         check(!editing || previous?.authorId == record.authorId) { "작성자만 수정할 수 있어요." }
@@ -60,7 +61,7 @@ class MockRepository(private val storage: RecordStorage, private val latencyMs: 
 
     override suspend fun delete(id: String) = mutex.withLock {
         val existing = storage.read()
-        check(existing.find { it.id == id }?.authorId == "mock-parent") { "작성자만 삭제할 수 있어요." }
+        check(existing.find { it.id == id }?.authorId == authorId) { "작성자만 삭제할 수 있어요." }
         storage.write(existing.filterNot { it.id == id })
     }
 }

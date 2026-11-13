@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 
 data class AppState(
     val screen: Screen = Screen.HOME,
+    val childName: String = "지우", val authorId: String = "mock-parent",
     val conditions: PlayConditions = PlayConditions(),
     val recommendations: List<Play> = emptyList(), val loadingRecommendations: Boolean = false,
     val recommendationError: String? = null, val recommendationsLoaded: Boolean = false,
@@ -38,9 +39,12 @@ class AirangViewModel @JvmOverloads constructor(
     private val session: SessionStorage = SessionStorage(application),
     private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
     private val boot: Int = Settings.Global.getInt(application.contentResolver, Settings.Global.BOOT_COUNT, 0),
+    private var familyContext: FamilyPlayContext? = null,
 ) : AndroidViewModel(application) {
     private val restored = if (BuildConfig.MOCK_MODE) session.load(boot) else RestoredSession()
-    private val _state = MutableStateFlow(AppState(screen = restored.screen, conditions = restored.conditions,
+    private val _state = MutableStateFlow(AppState(screen = restored.screen,
+        childName = familyContext?.child?.name ?: "지우", authorId = familyContext?.userId ?: "mock-parent",
+        conditions = familyContext?.let { restored.conditions.copy(age = it.child.age(), materials = if (session.exists()) restored.conditions.materials else it.supplies) } ?: restored.conditions,
         draft = restored.draft, selectedPlayId = restored.selectedPlay, selectedRecordId = restored.recordId,
         recordFilter = restored.recordFilter, tick = elapsedRealtime()))
     val state = _state.asStateFlow()
@@ -81,6 +85,14 @@ class AirangViewModel @JvmOverloads constructor(
         if (persist) persist()
     }
     private fun persist() { val s = _state.value; session.save(RestoredSession(s.conditions, s.draft, s.screen, s.selectedPlayId, s.selectedRecordId, conditionOrigin, s.recordFilter)) }
+    fun syncFamily(value: FamilyPlayContext) {
+        val previous = familyContext
+        familyContext = value
+        if (previous != value) {
+            conditions(state.value.conditions.copy(age = value.child.age(), materials = if (previous?.supplies != value.supplies) value.supplies else state.value.conditions.materials))
+            change(false) { it.copy(childName = value.child.name, authorId = value.userId) }
+        }
+    }
     fun checkpoint() { change { s -> s.copy(draft = s.draft?.let { it.copy(timer = it.timer.checkpoint(elapsedRealtime())) }) } }
     fun showMessage(message: String) = change(false) { it.copy(message = message) }
     fun clearMessage(message: String) = change(false) { if (it.message == message) it.copy(message = null) else it }
@@ -181,7 +193,8 @@ class AirangViewModel @JvmOverloads constructor(
                 val payload = if (d.editing && previous != null) previous.copy(durationSeconds = seconds.coerceAtLeast(1),
                     reaction = d.reaction, memo = d.memo.trim(), photoUri = d.photoUri)
                 else ActivityRecord(d.id, d.playId, p.title, d.createdAt,
-                    seconds.coerceAtLeast(1), d.reaction, d.memo.trim(), d.photoUri)
+                    seconds.coerceAtLeast(1), d.reaction, d.memo.trim(), d.photoUri,
+                    authorId = s.authorId, childName = s.childName, authorName = familyContext?.authorName ?: "아빠")
                 val record = repository.save(payload, d.editing)
                 invalidateRecordRead()
                 change { current -> current.copy(saving = false, draft = null, selectedRecordId = record.id,
@@ -219,14 +232,14 @@ class AirangViewModel @JvmOverloads constructor(
     }
     fun replaceDraftWithRecord() {
         val r = _state.value.record ?: return
-        if (r.authorId != "mock-parent" || r.kind != "놀이" || PlayCatalog.find(r.playId) == null || _state.value.saving) return
+        if (r.authorId != _state.value.authorId || r.kind != "놀이" || PlayCatalog.find(r.playId) == null || _state.value.saving) return
         change { it.copy(screen = Screen.REFLECTION, selectedPlayId = r.playId, saveError = null, dialog = null, message = null,
             draft = PlayDraft(r.id, r.playId, r.createdAt, PlayTimer(r.durationSeconds * 1000, bootCount = boot),
                 reaction = r.reaction, minutesInput = r.minutes.toString(), memo = r.memo, photoUri = r.photoUri, editing = true, finished = true)) }
     }
     fun deleteRecord() {
         val r = _state.value.record ?: return
-        if (!BuildConfig.MOCK_MODE || _state.value.saving || r.authorId != "mock-parent") return
+        if (!BuildConfig.MOCK_MODE || _state.value.saving || r.authorId != _state.value.authorId) return
         invalidateRecordRead()
         change(false) { it.copy(saving = true, recordsLoading = false) }
         viewModelScope.launch {
