@@ -2,14 +2,14 @@
 
 AIRANG 백엔드가 호출하는 AI 서비스입니다. NestJS 12 기반 TypeScript 서버이며, 백엔드의 `AI_ADAPTER=http` 모드가 [AI 서비스 HTTP v1 계약](../backend/docs/ai-contract.md)에 따라 이 서비스를 호출합니다. 앱(Android)은 이 서비스를 직접 호출하지 않습니다.
 
-현재는 서비스 뼈대만 있습니다. 목소리 등록과 동화 음성 생성은 아직 구현 전이며, 실제 음성 공급자도 연결하지 않았습니다.
+목소리 등록·조회·삭제·등록 취소까지 구현했습니다. 동화 음성 생성은 아직 구현 전이며, 실제 음성 공급자는 연결하지 않아 Mock으로만 동작합니다.
 
 | 경로 | 인증 | 상태 |
 | --- | --- | --- |
 | GET `/v1/health` | 없음 | 구현 |
 | GET `/v1/status` | 서비스 키 | 구현 |
-| POST `/v1/voices`, GET·DELETE `/v1/voices/:voiceId` | 서비스 키 | 예정 |
-| DELETE `/v1/voice-registrations/:requestKey` | 서비스 키 | 예정 |
+| POST `/v1/voices`, GET·DELETE `/v1/voices/:voiceId` | 서비스 키 | 구현 ([상세](docs/voices.md)) |
+| DELETE `/v1/voice-registrations/:requestKey` | 서비스 키 | 구현 ([상세](docs/voices.md)) |
 | POST `/v1/story-jobs`, GET `/v1/story-jobs/:jobId` | 서비스 키 | 예정 |
 
 HTTP 경로와 별개로, 동화 원문을 문장·페이지·화자로 나누는 [대사 파서와 정답 데이터](docs/story-parser.md)가 `src/parser/`와 `seed/stories/`에 있습니다. 서버 실행과 무관한 오프라인 도구입니다.
@@ -38,6 +38,10 @@ Windows PowerShell에서는 `Copy-Item .env.example .env`를 사용합니다. `.
 | `PORT` | `4000` | 1~65535 사이의 포트 번호. 백엔드 기본 포트(3000)와 겹치지 않게 둡니다. |
 | `AI_SERVICE_KEY` | 필수 | 백엔드만 호출할 수 있게 하는 공유 키. 공백 없는 ASCII 16~256자, 운영에서는 32자 이상 |
 | `VOICE_PROVIDER` | 코드 기본 `disabled`, 예제 `mock` | 음성 공급자. `mock`은 개발/테스트 전용이며 운영에서는 서버가 뜨지 않습니다. |
+| `AI_DATABASE_PATH` | `.data/ai.sqlite` | 목소리 기록과 멱등 키를 저장하는 SQLite 파일. 없으면 만들고, `.data/`는 Git에 포함되지 않습니다. `:memory:`는 테스트용입니다. |
+| `VOICE_SAMPLE_MIN_SECONDS` | `30` | 목소리 샘플의 최소 길이(초). 1~300 |
+| `VOICE_SAMPLE_MAX_SECONDS` | `120` | 목소리 샘플의 최대 길이(초). 1~300 |
+| `VOICE_REGISTER_WAIT_MS` | `3000` | 등록 요청이 공급자를 기다리는 시간(ms). 넘으면 `pending`으로 응답합니다. 0~4500 |
 
 키는 아래 명령으로 만들 수 있습니다.
 
@@ -90,7 +94,7 @@ AI_API_KEY=<AI_SERVICE_KEY와 같은 값>
 AI_ALLOW_LOCAL_HTTP=true
 ```
 
-목소리·동화 경로가 구현되기 전에는 백엔드의 AI 요청이 404로 실패합니다. 그동안은 백엔드를 `AI_ADAPTER=mock`으로 두고 개발합니다.
+목소리 경로는 백엔드의 `HttpAiAdapter` 코드로 직접 호출해 검증합니다(`test/backend-adapter.e2e-spec.ts`). 동화 음성 생성(`story-jobs`) 경로는 아직 없어 404로 실패하므로, 그 기능을 쓸 때는 백엔드를 `AI_ADAPTER=mock`으로 둡니다.
 
 ## 확인 및 빌드
 
