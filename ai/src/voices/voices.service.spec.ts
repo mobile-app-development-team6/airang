@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HttpException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
+import { AudioCache } from '../audio/audio-cache.js';
+import { LocalAudioStorage } from '../audio/audio-storage.js';
 import { toneWav } from '../audio/wav.js';
 import { IN_MEMORY, openDatabase } from '../database/database.js';
 import type { Database } from '../database/database.js';
@@ -35,6 +37,9 @@ class GatedProvider extends MockVoiceProvider {
   }
 }
 
+const audioDirectory = mkdtempSync(join(tmpdir(), 'airang-ai-voice-audio-'));
+afterAll(() => rmSync(audioDirectory, { recursive: true, force: true }));
+
 interface Options {
   db?: Database;
   provider?: VoiceProvider;
@@ -56,9 +61,11 @@ function setup<P extends VoiceProvider = MockVoiceProvider>(
   const config = {
     getOrThrow: (name: string) => values[name],
   } as unknown as ConfigService;
-  const service = new VoicesService(db, provider, config);
+  const storage = new LocalAudioStorage(audioDirectory);
+  const audio = new AudioCache(db, storage);
+  const service = new VoicesService(db, provider, config, audio);
   service.onModuleInit();
-  return { db, provider, service };
+  return { db, provider, service, audio, storage };
 }
 
 const request = (overrides: Record<string, unknown> = {}, pitch = 200) =>
@@ -265,6 +272,50 @@ describe('VoicesService.delete', () => {
     expect(db.prepare('SELECT provider_voice_id FROM voices').get()).toEqual({
       provider_voice_id: null,
     });
+  });
+
+  it('removes the audio made with the voice, and only that voice', async () => {
+    const { service, audio, storage } = setup();
+    const mine = await service.register(request());
+    const other = await service.register(request({ familyId: 'family-2' }));
+    const clip = (voiceId: string, key: string) =>
+      audio.put(
+        {
+          cacheKey: key.repeat(64),
+          voiceId,
+          fileName: `${key.repeat(64)}.wav`,
+          contentType: 'audio/wav',
+          durationMs: 300,
+        },
+        toneWav(300, 200),
+      );
+    clip(mine.voiceId, 'a');
+    clip(mine.voiceId, 'b');
+    clip(other.voiceId, 'c');
+
+    await service.delete(mine.voiceId);
+
+    expect(audio.get('a'.repeat(64))).toBeNull();
+    expect(storage.exists(`${'b'.repeat(64)}.wav`)).toBe(false);
+    expect(audio.get('c'.repeat(64))).not.toBeNull();
+  });
+
+  it('removes the audio even when the provider fails to delete the voice', async () => {
+    const { service, provider, audio } = setup();
+    const { voiceId } = await service.register(request());
+    audio.put(
+      {
+        cacheKey: 'd'.repeat(64),
+        voiceId,
+        fileName: `${'d'.repeat(64)}.wav`,
+        contentType: 'audio/wav',
+        durationMs: 300,
+      },
+      toneWav(300, 200),
+    );
+    provider.failNext('deleteVoice', new ProviderError('UNAVAILABLE'));
+    await errorOf(() => service.delete(voiceId));
+    expect(audio.get('d'.repeat(64))).toBeNull();
   });
 
   it('can be repeated without calling the provider again', async () => {

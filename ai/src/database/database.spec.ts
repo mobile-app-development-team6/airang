@@ -1,6 +1,7 @@
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { IN_MEMORY, openDatabase } from './database.js';
 
 describe('openDatabase', () => {
@@ -23,7 +24,7 @@ describe('openDatabase', () => {
     expect(db.prepare('SELECT count(*) AS n FROM voices').get()).toEqual({
       n: 0,
     });
-    expect(version(db)).toBe(1);
+    expect(version(db)).toBe(2);
     db.close();
   });
 
@@ -47,8 +48,34 @@ describe('openDatabase', () => {
     expect(second.prepare('SELECT voice_id FROM voices').all()).toEqual([
       { voice_id: 'v_1' },
     ]);
-    expect(version(second)).toBe(1);
+    expect(version(second)).toBe(2);
     second.close();
+  });
+
+  it('upgrades a database from an older version without losing rows', () => {
+    const path = join(directory, 'ai.sqlite');
+    const old = new DatabaseSync(path);
+    old.exec(
+      `CREATE TABLE voices (
+         voice_id TEXT PRIMARY KEY, family_id TEXT NOT NULL, request_key TEXT NOT NULL,
+         fingerprint TEXT NOT NULL, status TEXT NOT NULL, provider TEXT NOT NULL,
+         provider_voice_id TEXT, error_code TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+         UNIQUE (family_id, request_key)
+       );
+       INSERT INTO voices VALUES ('v_old','family','key','print','ready','mock','mock_1',NULL,'t','t');
+       PRAGMA user_version = 1`,
+    );
+    old.close();
+
+    const db = openDatabase(path);
+    expect(version(db)).toBe(2);
+    expect(db.prepare('SELECT voice_id FROM voices').all()).toEqual([
+      { voice_id: 'v_old' },
+    ]);
+    expect(db.prepare('SELECT count(*) AS n FROM audio_cache').get()).toEqual({
+      n: 0,
+    });
+    db.close();
   });
 
   it('refuses a database made by a newer version', () => {
