@@ -58,6 +58,11 @@ export interface VoiceProvider {
   readonly name: VoiceProviderName;
   /** True when the audio is a placeholder and not a real cloned voice. */
   readonly simulated: boolean;
+  /**
+   * Identifies what turns text into sound. Cached audio is keyed by it, so
+   * changing the model must change this value.
+   */
+  readonly model: string;
 
   /** Creates a voice from a recording and returns the vendor's id for it. */
   cloneVoice(input: CloneVoiceInput): Promise<{ providerVoiceId: string }>;

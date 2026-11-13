@@ -75,11 +75,50 @@ export function validateEnvironment(env: Environment): Environment {
   // The backend gives up on a request after 5 seconds, so the answer must come sooner.
   const registerWaitMs = integer('VOICE_REGISTER_WAIT_MS', 3000, 0, 4500);
 
+  const audioDirectory = env.AI_AUDIO_DIR ?? '.data/audio';
+  if (typeof audioDirectory !== 'string' || !audioDirectory.trim()) {
+    throw new Error('AI_AUDIO_DIR must be a folder path');
+  }
+
+  // Where players reach GET /v1/audio/:file from outside this machine.
+  const audioBaseUrl =
+    env.AUDIO_PUBLIC_BASE_URL ?? `http://localhost:${port}/v1`;
+  let parsedAudioBaseUrl: URL | null = null;
+  try {
+    parsedAudioBaseUrl = new URL(String(audioBaseUrl));
+  } catch {
+    // reported below
+  }
+  if (
+    typeof audioBaseUrl !== 'string' ||
+    !parsedAudioBaseUrl ||
+    !['http:', 'https:'].includes(parsedAudioBaseUrl.protocol) ||
+    parsedAudioBaseUrl.username ||
+    parsedAudioBaseUrl.password ||
+    parsedAudioBaseUrl.search ||
+    parsedAudioBaseUrl.hash
+  ) {
+    throw new Error(
+      'AUDIO_PUBLIC_BASE_URL must be an http(s) URL without credentials, query, or fragment',
+    );
+  }
+  if (nodeEnv === 'production' && parsedAudioBaseUrl.protocol !== 'https:') {
+    throw new Error('AUDIO_PUBLIC_BASE_URL must use https in production');
+  }
+  const audioUrlTtlSeconds = integer('AUDIO_URL_TTL_SECONDS', 300, 30, 3600);
+  const ttsConcurrency = integer('TTS_CONCURRENCY', 3, 1, 10);
+  const ttsRetryBaseMs = integer('TTS_RETRY_BASE_MS', 1000, 0, 10000);
+
   return {
     ...env,
     NODE_ENV: nodeEnv,
     PORT: port,
     VOICE_PROVIDER: voiceProvider,
+    AI_AUDIO_DIR: audioDirectory,
+    AUDIO_PUBLIC_BASE_URL: audioBaseUrl,
+    AUDIO_URL_TTL_SECONDS: audioUrlTtlSeconds,
+    TTS_CONCURRENCY: ttsConcurrency,
+    TTS_RETRY_BASE_MS: ttsRetryBaseMs,
     AI_DATABASE_PATH: databasePath,
     VOICE_SAMPLE_MIN_SECONDS: sampleMinSeconds,
     VOICE_SAMPLE_MAX_SECONDS: sampleMaxSeconds,

@@ -5,6 +5,7 @@ import type { SynthesizedAudio, VoiceProvider } from './voice-provider.js';
 export class DisabledVoiceProvider implements VoiceProvider {
   readonly name = 'disabled';
   readonly simulated = false;
+  readonly model = 'none';
 
   cloneVoice(): Promise<{ providerVoiceId: string }> {
     return Promise.reject(new ProviderError('UNAVAILABLE', false));

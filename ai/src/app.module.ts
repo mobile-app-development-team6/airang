@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { AudioModule } from './audio/audio.module.js';
 import { ServiceKeyGuard } from './auth/service-key.guard.js';
 import { AiExceptionFilter } from './common/ai-exception.filter.js';
 import { validateEnvironment } from './config/env.validation.js';
@@ -13,6 +14,7 @@ import { VoicesModule } from './voices/voices.module.js';
     ConfigModule.forRoot({ isGlobal: true, validate: validateEnvironment }),
     DatabaseModule,
     HealthModule,
+    AudioModule,
     VoicesModule,
   ],
   providers: [
