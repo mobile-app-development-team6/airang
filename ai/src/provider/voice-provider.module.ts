@@ -6,9 +6,12 @@ import { VOICE_PROVIDER } from './voice-provider.js';
 import type { VoiceProvider, VoiceProviderName } from './voice-provider.js';
 
 /** env.validation.ts has already rejected unknown names and a production mock. */
-export function createVoiceProvider(name: VoiceProviderName): VoiceProvider {
+export function createVoiceProvider(
+  name: VoiceProviderName,
+  mockSynthesisDelayMs = 0,
+): VoiceProvider {
   return name === 'mock'
-    ? new MockVoiceProvider()
+    ? new MockVoiceProvider(mockSynthesisDelayMs)
     : new DisabledVoiceProvider();
 }
 
@@ -20,6 +23,7 @@ export function createVoiceProvider(name: VoiceProviderName): VoiceProvider {
       useFactory: (config: ConfigService) =>
         createVoiceProvider(
           config.getOrThrow<VoiceProviderName>('VOICE_PROVIDER'),
+          config.getOrThrow<number>('MOCK_SYNTHESIS_DELAY_MS'),
         ),
     },
   ],

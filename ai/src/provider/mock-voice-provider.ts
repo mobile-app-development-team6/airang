@@ -39,6 +39,13 @@ export class MockVoiceProvider implements VoiceProvider {
   readonly calls: MockCall[] = [];
 
   private readonly deleted = new Set<string>();
+
+  /**
+   * @param synthesisDelayMs how long each sentence takes, to stand in for the
+   *   second or two a real provider needs. Zero answers at once.
+   */
+  constructor(private readonly synthesisDelayMs = 0) {}
+
   private readonly failures = new Map<MockOperation, ProviderError[]>();
 
   /** Makes the next `times` calls of an operation fail with the given error. */
@@ -92,6 +99,11 @@ export class MockVoiceProvider implements VoiceProvider {
       this.deleted.has(input.providerVoiceId)
     ) {
       throw new ProviderError('VOICE_NOT_FOUND');
+    }
+    if (this.synthesisDelayMs > 0) {
+      await new Promise((resolve) =>
+        setTimeout(resolve, this.synthesisDelayMs),
+      );
     }
 
     // Longer text and slower speed give a longer clip, like real speech.

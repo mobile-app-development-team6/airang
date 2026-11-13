@@ -1,4 +1,4 @@
-import { validateEnvironment } from './env.validation.js';
+import { audioAddressWarning, validateEnvironment } from './env.validation.js';
 
 const KEY = 'unit-test-key-0001';
 
@@ -10,7 +10,7 @@ describe('validateEnvironment', () => {
       AI_SERVICE_KEY: KEY,
       VOICE_PROVIDER: 'disabled',
       AI_DATABASE_PATH: '.data/ai.sqlite',
-      VOICE_SAMPLE_MIN_SECONDS: 30,
+      VOICE_SAMPLE_MIN_SECONDS: 5,
       VOICE_SAMPLE_MAX_SECONDS: 120,
       VOICE_REGISTER_WAIT_MS: 3000,
     });
@@ -67,6 +67,7 @@ describe('validateEnvironment', () => {
       TTS_RETRY_BASE_MS: 1000,
       JOB_SUBMIT_WAIT_MS: 1000,
       STORY_WRITER: 'disabled',
+      MOCK_SYNTHESIS_DELAY_MS: 0,
       STORY_WRITER_TIMEOUT_MS: 3000,
     });
   });
@@ -112,6 +113,8 @@ describe('validateEnvironment', () => {
     ['TTS_RETRY_BASE_MS', '10001'],
     ['JOB_SUBMIT_WAIT_MS', '4501'],
     ['JOB_SUBMIT_WAIT_MS', '-1'],
+    ['MOCK_SYNTHESIS_DELAY_MS', '-1'],
+    ['MOCK_SYNTHESIS_DELAY_MS', '10001'],
     ['STORY_WRITER_TIMEOUT_MS', '99'],
     ['STORY_WRITER_TIMEOUT_MS', '4501'],
     ['STORY_WRITER_TIMEOUT_MS', 'soon'],
@@ -249,5 +252,27 @@ describe('validateEnvironment', () => {
     } catch (error) {
       expect((error as Error).message).not.toContain(secret);
     }
+  });
+});
+
+describe('audioAddressWarning', () => {
+  it('warns about an http audio address, which the backend refuses', () => {
+    expect(audioAddressWarning('http://localhost:4000/v1')).toContain(
+      'not https',
+    );
+    expect(audioAddressWarning('http://192.168.0.10:4000/v1')).toContain(
+      'INVALID_RESPONSE',
+    );
+  });
+
+  it('says nothing about an https address', () => {
+    expect(audioAddressWarning('https://ai.example.test/v1')).toBeNull();
+  });
+
+  it('warns about the default address', () => {
+    const env = validateEnvironment({ AI_SERVICE_KEY: 'unit-test-key-0001' });
+    expect(
+      audioAddressWarning(env.AUDIO_PUBLIC_BASE_URL as string),
+    ).not.toBeNull();
   });
 });
