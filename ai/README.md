@@ -2,7 +2,7 @@
 
 AIRANG 백엔드가 호출하는 AI 서비스입니다. NestJS 12 기반 TypeScript 서버이며, 백엔드의 `AI_ADAPTER=http` 모드가 [AI 서비스 HTTP v1 계약](../backend/docs/ai-contract.md)에 따라 이 서비스를 호출합니다. 앱(Android)은 이 서비스를 직접 호출하지 않습니다.
 
-목소리 등록·조회·삭제·등록 취소와, 문장 음성 캐시·오디오 링크까지 구현했습니다. 동화 생성 작업(`story-jobs`) 경로는 아직 구현 전이며, 실제 음성 공급자는 연결하지 않아 Mock으로만 동작합니다.
+계약의 6개 경로(목소리 4개, 동화 생성 작업 2개)와 오디오 링크를 모두 구현했습니다. 다만 실제 음성 공급자는 연결하지 않아 Mock으로만 동작하며, Mock의 오디오는 사람 목소리가 아니라 신호음입니다.
 
 | 경로 | 인증 | 상태 |
 | --- | --- | --- |
@@ -11,7 +11,7 @@ AIRANG 백엔드가 호출하는 AI 서비스입니다. NestJS 12 기반 TypeScr
 | POST `/v1/voices`, GET·DELETE `/v1/voices/:voiceId` | 서비스 키 | 구현 ([상세](docs/voices.md)) |
 | DELETE `/v1/voice-registrations/:requestKey` | 서비스 키 | 구현 ([상세](docs/voices.md)) |
 | GET `/v1/audio/:file` | URL 서명 | 구현 ([상세](docs/sentence-audio.md)) |
-| POST `/v1/story-jobs`, GET `/v1/story-jobs/:jobId` | 서비스 키 | 예정 |
+| POST `/v1/story-jobs`, GET `/v1/story-jobs/:jobId` | 서비스 키 | 구현 ([상세](docs/story-jobs.md)) |
 
 HTTP 경로와 별개로, 동화 원문을 문장·페이지·화자로 나누는 [대사 파서와 정답 데이터](docs/story-parser.md)가 `src/parser/`와 `seed/stories/`에 있습니다. 서버 실행과 무관한 오프라인 도구입니다.
 
@@ -47,6 +47,7 @@ Windows PowerShell에서는 `Copy-Item .env.example .env`를 사용합니다. `.
 | `AUDIO_URL_TTL_SECONDS` | `300` | 오디오 링크 유효 시간(초). 30~3600 |
 | `TTS_CONCURRENCY` | `3` | 공급자 동시 호출 수. 1~10 |
 | `TTS_RETRY_BASE_MS` | `1000` | 첫 재시도 전 대기(ms). 이후 두 배씩 늘려 3번 재시도. 0~10000 |
+| `JOB_SUBMIT_WAIT_MS` | `1000` | 동화 작업 요청이 응답 전에 기다리는 시간(ms). 0~4500 |
 | `VOICE_REGISTER_WAIT_MS` | `3000` | 등록 요청이 공급자를 기다리는 시간(ms). 넘으면 `pending`으로 응답합니다. 0~4500 |
 
 키는 아래 명령으로 만들 수 있습니다.
@@ -100,7 +101,7 @@ AI_API_KEY=<AI_SERVICE_KEY와 같은 값>
 AI_ALLOW_LOCAL_HTTP=true
 ```
 
-목소리 경로는 백엔드의 `HttpAiAdapter` 코드로 직접 호출해 검증합니다(`test/backend-adapter.e2e-spec.ts`). 동화 음성 생성(`story-jobs`) 경로는 아직 없어 404로 실패하므로, 그 기능을 쓸 때는 백엔드를 `AI_ADAPTER=mock`으로 둡니다.
+목소리와 동화 작업 경로는 백엔드의 `HttpAiAdapter` 코드로 직접 호출해 검증합니다(`test/backend-adapter.e2e-spec.ts`). 백엔드 전체(NestJS + PostgreSQL)를 띄워 붙여 본 것은 아닙니다.
 
 백엔드는 오디오 주소가 HTTPS이고 `AI_AUDIO_HOSTS`에 있는 호스트일 때만 받습니다. 로컬 HTTP 주소(기본값)로는 연결되지 않으며, 방법은 [문장 음성 문서](docs/sentence-audio.md)에 정리했습니다.
 
