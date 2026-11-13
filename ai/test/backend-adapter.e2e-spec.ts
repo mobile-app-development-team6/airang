@@ -29,7 +29,26 @@ interface VoiceRequest {
   sampleBase64?: string;
   sampleContentType?: 'audio/wav';
 }
+interface JobResult {
+  jobId: string;
+  status: string;
+  sentences: Array<{
+    sentenceId: string;
+    status: string;
+    audioUrl?: string;
+    expiresAt?: string;
+    errorCode?: string;
+  }>;
+}
+interface SynthesisRequest {
+  familyId: string;
+  storyId: string;
+  idempotencyKey: string;
+  sentences: Array<{ sentenceId: string; text: string; voiceId: string }>;
+}
 interface BackendAdapter {
+  synthesize(input: SynthesisRequest): Promise<JobResult>;
+  getJob(jobId: string): Promise<JobResult>;
   registerVoice(input: VoiceRequest): Promise<VoiceResult>;
   getVoice(voiceId: string): Promise<VoiceResult>;
   deleteVoice(voiceId: string): Promise<VoiceResult>;
@@ -74,6 +93,9 @@ describe.skipIf(!existsSync(ADAPTER_PATH))(
       process.env.AI_DATABASE_PATH = ':memory:';
       process.env.AI_AUDIO_DIR = join(tmpdir(), `airang-ai-e2e-${process.pid}`);
       process.env.VOICE_SAMPLE_MIN_SECONDS = '1';
+      process.env.TTS_RETRY_BASE_MS = '0';
+      // The adapter only accepts https links on a host it was told to trust.
+      process.env.AUDIO_PUBLIC_BASE_URL = 'https://audio.example.invalid/v1';
       const { AppModule } = await import('../src/app.module.js');
       const { configureApp } = await import('../src/configure-app.js');
 
@@ -167,6 +189,119 @@ describe.skipIf(!existsSync(ADAPTER_PATH))(
       const { voiceId } = await adapter.registerVoice(voice('adapter-6'));
       await adapter.cancelVoiceRegistration(voice('adapter-6'));
       expect((await adapter.getVoice(voiceId)).status).toBe('deleted');
+    });
+
+    const synthesis = (
+      key: string,
+      voiceIds: string[],
+      texts = [
+        '호랑이가 나타났어요.',
+        '떡 하나 주면 안 잡아먹지!',
+        '어머니는 떡을 주었어요.',
+      ],
+    ): SynthesisRequest => ({
+      familyId: 'family-1',
+      storyId: 'haedal',
+      idempotencyKey: key,
+      sentences: texts.map((text, index) => ({
+        sentenceId: `s${index + 1}`,
+        text,
+        voiceId: voiceIds[index % voiceIds.length],
+      })),
+    });
+
+    it('generates a story and returns links the backend accepts', async () => {
+      const { voiceId } = await adapter.registerVoice(
+        voice('adapter-job-voice'),
+      );
+      const job = await adapter.synthesize(
+        synthesis('adapter-job-1', [voiceId]),
+      );
+
+      expect(job.status).toBe('completed');
+      expect(job.sentences.map((s) => s.sentenceId)).toEqual([
+        's1',
+        's2',
+        's3',
+      ]);
+      for (const sentence of job.sentences) {
+        const url = new URL(sentence.audioUrl ?? '');
+        expect(url.protocol).toBe('https:');
+        expect(url.hostname).toBe('audio.example.invalid');
+        // BE-17 rejects a completed sentence without a future expiry.
+        expect(Date.parse(sentence.expiresAt ?? '')).toBeGreaterThan(
+          Date.now(),
+        );
+      }
+      const polled = await adapter.getJob(job.jobId);
+      expect(polled.jobId).toBe(job.jobId);
+      expect(polled.status).toBe('completed');
+    });
+
+    it('repeats the same job for a resent attempt and maps a changed one to CONFLICT', async () => {
+      const { voiceId } = await adapter.registerVoice(
+        voice('adapter-job-voice'),
+      );
+      const first = await adapter.synthesize(
+        synthesis('adapter-job-2', [voiceId]),
+      );
+      const resent = await adapter.synthesize(
+        synthesis('adapter-job-2', [voiceId]),
+      );
+      expect(resent.jobId).toBe(first.jobId);
+      expect(
+        await codeOf(() =>
+          adapter.synthesize(
+            synthesis('adapter-job-2', [voiceId], ['다른 문장이에요.']),
+          ),
+        ),
+      ).toBe('CONFLICT');
+    });
+
+    it('returns a failed job in a shape the adapter accepts', async () => {
+      const job = await adapter.synthesize(
+        synthesis('adapter-job-3', ['v_nobody']),
+      );
+      expect(job.status).toBe('failed');
+      expect(job.sentences.every((s) => s.status === 'failed')).toBe(true);
+      expect(job.sentences[0].errorCode).toBe('VOICE_NOT_READY');
+      expect(job.sentences.some((s) => s.audioUrl !== undefined)).toBe(false);
+    });
+
+    it('returns a partial job when only some voices are usable', async () => {
+      const { voiceId } = await adapter.registerVoice(
+        voice('adapter-job-voice'),
+      );
+      const job = await adapter.synthesize(
+        synthesis('adapter-job-4', [voiceId, 'v_nobody']),
+      );
+      expect(job.status).toBe('partial');
+      expect(job.sentences.map((s) => s.status)).toEqual([
+        'completed',
+        'failed',
+        'completed',
+      ]);
+    });
+
+    it('maps an unknown job to NOT_FOUND', async () => {
+      expect(await codeOf(() => adapter.getJob('j_missing'))).toBe('NOT_FOUND');
+    });
+
+    it('is refused by a backend that does not list the audio host', async () => {
+      const strict = new Adapter({
+        baseUrl,
+        apiKey: KEY,
+        audioHosts: ['cdn.example.invalid'],
+        allowLocalHttp: true,
+      });
+      const { voiceId } = await adapter.registerVoice(
+        voice('adapter-job-voice'),
+      );
+      expect(
+        await codeOf(() =>
+          strict.synthesize(synthesis('adapter-job-5', [voiceId])),
+        ),
+      ).toBe('INVALID_RESPONSE');
     });
 
     it('maps a wrong service key to AUTH_FAILED', async () => {
