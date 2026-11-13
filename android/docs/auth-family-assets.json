@@ -1,0 +1,79 @@
+[
+  {
+    "nodeId": "154:214",
+    "file": "auth_smile_128.svg",
+    "width": 128,
+    "height": 128,
+    "sha256": "38f9a6b6a019b7f0a56e27e76594375019df859bd606fc138ca88d58728619f9"
+  },
+  {
+    "nodeId": "154:446",
+    "file": "auth_record_96.svg",
+    "width": 96,
+    "height": 96,
+    "sha256": "2e0b813b5d310a906ca5eab63a6e75af54a43bc8a2a1fbad70ff4075a7a2bd28"
+  },
+  {
+    "nodeId": "154:515",
+    "file": "auth_smile_72.svg",
+    "width": 72,
+    "height": 72,
+    "sha256": "5b447c1fe28c62f3776384209d3614af41a4ee664597e6a1578100c63e23a5f9"
+  },
+  {
+    "nodeId": "154:589",
+    "file": "auth_smile_64.svg",
+    "width": 64,
+    "height": 64,
+    "sha256": "1bb27c834e3e5eb15c15588739e629f2971db2edd48f267e8a228f1998083b50"
+  },
+  {
+    "nodeId": "154:741",
+    "file": "auth_book_88.svg",
+    "width": 88,
+    "height": 88,
+    "sha256": "7fb0a8044b99c22a96cfd90a301a1e85cbc3f8486294886cbe9692d6d1ec7199"
+  },
+  {
+    "nodeId": "155:860",
+    "file": "auth_record_64.svg",
+    "width": 64,
+    "height": 64,
+    "sha256": "5afa96756a50531550b8e092e214483c3e3dcf6c099b1e60680436559b2c8dca"
+  },
+  {
+    "nodeId": "162:2151",
+    "file": "auth_user_64.svg",
+    "width": 64,
+    "height": 64,
+    "sha256": "666eed3d2fa53b3634bdd35b61f62f2a4c56e183e2a0242fdcd5132b1705e7fc"
+  },
+  {
+    "nodeId": "I155:705;153:36",
+    "file": "auth_smile_40.svg",
+    "width": 40,
+    "height": 40,
+    "sha256": "9f5d97518ac53a41a58920482737ad15573508e16caf364dd77bcc60b5e3ea96"
+  },
+  {
+    "nodeId": "I155:735;153:36",
+    "file": "auth_user_40.svg",
+    "width": 40,
+    "height": 40,
+    "sha256": "ca99958cb53dfeef357618f086027c9092078379cca120144d6cd3fa1357da21"
+  },
+  {
+    "nodeId": "I155:755;153:36",
+    "file": "auth_book_40.svg",
+    "width": 40,
+    "height": 40,
+    "sha256": "36b2b157237e913b24337ace3ffe87a0271ee4b7d8cb10307d19ad7e33204fae"
+  },
+  {
+    "nodeId": "I155:780;153:36",
+    "file": "auth_record_40.svg",
+    "width": 40,
+    "height": 40,
+    "sha256": "24be4e8b4138ffbd32b2283b97451b15e43db4c4eb98c93f83753fb01475b6ab"
+  }
+]
