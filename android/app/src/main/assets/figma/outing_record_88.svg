@@ -1,0 +1,27 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="88" height="88" viewBox="0 0 88 88" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Illustrated / record">
+<path id="Vector" opacity="0.65" d="M44 85.25C61.466 85.25 75.625 82.7876 75.625 79.75C75.625 76.7124 61.466 74.25 44 74.25C26.534 74.25 12.375 76.7124 12.375 79.75C12.375 82.7876 26.534 85.25 44 85.25Z" fill="#E7CDD8"/>
+<path id="Vector_2" d="M63.25 9.625H26.125C20.8093 9.625 16.5 13.9343 16.5 19.25V67.375C16.5 72.6907 20.8093 77 26.125 77H63.25C68.5657 77 72.875 72.6907 72.875 67.375V19.25C72.875 13.9343 68.5657 9.625 63.25 9.625Z" fill="url(#paint0_linear_0_20)"/>
+<g id="Vector_3" opacity="0.8">
+<path d="M23.375 13.75V72.875Z" fill="black"/>
+<path d="M23.375 13.75V72.875" stroke="#D67D9B" stroke-width="4" stroke-linecap="round"/>
+</g>
+<path id="Vector_4" d="M56.375 26.125H38.5C34.703 26.125 31.625 29.203 31.625 33V53.625C31.625 57.422 34.703 60.5 38.5 60.5H56.375C60.172 60.5 63.25 57.422 63.25 53.625V33C63.25 29.203 60.172 26.125 56.375 26.125Z" fill="#FFFAFC"/>
+<path id="Vector_5" d="M46.75 37.125C41.25 30.25 33 38.5 38.5 44L48.125 52.25L57.75 44C63.25 38.5 53.625 30.25 49.5 37.125L48.125 38.5L46.75 37.125Z" fill="url(#paint1_linear_0_20)"/>
+<g id="Vector_6">
+<path d="M34.375 13.75V20.625ZM45.375 13.75V20.625ZM56.375 13.75V20.625Z" fill="black"/>
+<path d="M34.375 13.75V20.625M45.375 13.75V20.625M56.375 13.75V20.625" stroke="#FFF3F8" stroke-width="3.5" stroke-linecap="round"/>
+</g>
+<path id="Vector_7" d="M64.625 60.5V82.5L59.125 78.375L53.625 82.5V60.5" fill="#E8BC6E"/>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_20" x1="16.5" y1="9.625" x2="82.8187" y2="65.1161" gradientUnits="userSpaceOnUse">
+<stop stop-color="#F5C8D9"/>
+<stop offset="1" stop-color="#DD8DAE"/>
+</linearGradient>
+<linearGradient id="paint1_linear_0_20" x1="36.6862" y1="34.5122" x2="53.8942" y2="56.5527" gradientUnits="userSpaceOnUse">
+<stop stop-color="#BCA2F1"/>
+<stop offset="1" stop-color="#7C60D9"/>
+</linearGradient>
+</defs>
+</svg>
