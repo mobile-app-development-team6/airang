@@ -1,0 +1,87 @@
+/**
+ * The only place the service talks to a voice vendor.
+ * Swapping the vendor means adding one implementation of VoiceProvider.
+ */
+
+export const VOICE_PROVIDER = Symbol('VOICE_PROVIDER');
+
+export type VoiceProviderName = 'disabled' | 'mock';
+
+export type ProviderErrorCode =
+  | 'UNAVAILABLE'
+  | 'TIMEOUT'
+  | 'RATE_LIMITED'
+  | 'AUTH_FAILED'
+  | 'INVALID_SAMPLE'
+  | 'INVALID_TEXT'
+  | 'VOICE_NOT_FOUND';
+
+const RETRYABLE: ReadonlySet<ProviderErrorCode> = new Set([
+  'UNAVAILABLE',
+  'TIMEOUT',
+  'RATE_LIMITED',
+]);
+
+/** The message is only the code, so a vendor response or key can never leak through it. */
+export class ProviderError extends Error {
+  constructor(
+    public readonly code: ProviderErrorCode,
+    /** Whether sending the same request again can succeed. */
+    public readonly retryable: boolean = RETRYABLE.has(code),
+  ) {
+    super(code);
+    this.name = 'ProviderError';
+  }
+}
+
+export interface CloneVoiceInput {
+  /** Shown in the vendor's console. Must not contain personal data. */
+  label: string;
+  sample: Buffer;
+  sampleContentType: 'audio/wav';
+}
+
+export interface SynthesizeInput {
+  text: string;
+  providerVoiceId: string;
+  /** 1.0 is the voice's normal pace. */
+  speed?: number;
+}
+
+export interface SynthesizedAudio {
+  audio: Buffer;
+  contentType: 'audio/wav' | 'audio/mpeg';
+  durationMs: number;
+}
+
+export interface VoiceProvider {
+  readonly name: VoiceProviderName;
+  /** True when the audio is a placeholder and not a real cloned voice. */
+  readonly simulated: boolean;
+
+  /** Creates a voice from a recording and returns the vendor's id for it. */
+  cloneVoice(input: CloneVoiceInput): Promise<{ providerVoiceId: string }>;
+
+  /** Resolves once the voice no longer exists, including when it never did. */
+  deleteVoice(providerVoiceId: string): Promise<void>;
+
+  /** Reads one piece of text in the given voice. */
+  synthesize(input: SynthesizeInput): Promise<SynthesizedAudio>;
+}
+
+export const SPEED_MIN = 0.7;
+export const SPEED_MAX = 1.2;
+
+/** Shared input checks, so every provider rejects the same requests. */
+export function assertSynthesizeInput(input: SynthesizeInput): void {
+  const speed = input.speed ?? 1;
+  if (
+    typeof input.text !== 'string' ||
+    !input.text.trim() ||
+    !Number.isFinite(speed) ||
+    speed < SPEED_MIN ||
+    speed > SPEED_MAX
+  ) {
+    throw new ProviderError('INVALID_TEXT');
+  }
+}
