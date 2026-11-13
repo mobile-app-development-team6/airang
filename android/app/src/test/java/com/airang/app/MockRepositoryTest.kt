@@ -50,6 +50,22 @@ class MockRepositoryTest {
         assertEquals(1, disk.values.size); assertEquals("수정한 기억", disk.values.single().memo)
         repo.delete(first.id); assertTrue(repo.records().isEmpty())
     }
+    @Test fun familyMemberCannotImpersonateOrEditAnotherAuthor() = runTest {
+        val disk = MemoryStorage()
+        val owner = MockRepository(disk, 0, authorId = "owner")
+        val member = MockRepository(disk, 0, authorId = "member")
+        val original = owner.save(record().copy(authorId = "owner"))
+        assertTrue(runCatching { member.save(original.copy(memo = "tampered"), editing = true) }.isFailure)
+        assertTrue(runCatching { member.save(original.copy(authorId = "member"), editing = true) }.isFailure)
+        assertTrue(runCatching { member.save(original) }.isFailure)
+        assertTrue(runCatching { member.save(original.copy(id = "forged")) }.isFailure)
+        assertTrue(runCatching { member.delete(original.id) }.isFailure)
+        assertEquals(listOf(original), disk.values)
+        val own = member.save(record("member-record").copy(authorId = "member"))
+        member.save(own.copy(memo = "내 기록 수정"), editing = true)
+        member.delete(own.id)
+        assertEquals(listOf(original), disk.values)
+    }
     @Test fun realModeNeverReturnsMockData() = runTest {
         assertTrue(runCatching { UnconfiguredRealRepository().recommend(PlayConditions()) }.isFailure)
     }
