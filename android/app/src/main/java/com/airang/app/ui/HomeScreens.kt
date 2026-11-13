@@ -25,7 +25,7 @@ fun weeklyRecords(records: List<ActivityRecord>): List<ActivityRecord> {
 @Composable fun HomeScreen(s: AppState, vm: AirangViewModel) {
     RevealOnScroll {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            AText("지우와 함께하는 오늘", 12, color = AirangColors.Muted)
+            AText("${s.childName}와 함께하는 오늘", 12, color = AirangColors.Muted)
             AText("오늘도, 한 뼘 더 가까이", 22, true)
         }
     }
@@ -108,8 +108,8 @@ fun weeklyRecords(records: List<ActivityRecord>): List<ActivityRecord> {
     }
 }
 
-@Composable fun TogetherScreen(vm: AirangViewModel) {
-    Intro("오늘은 무엇을 해볼까요?", "놀이도, 동화도, 나들이도 함께해요.", "지우와 함께")
+@Composable fun TogetherScreen(vm: AirangViewModel, childName: String = "지우") {
+    Intro("오늘은 무엇을 해볼까요?", "놀이도, 동화도, 나들이도 함께해요.", "${childName}와 함께")
     TogetherActivityCard("함께 놀이", "시간과 준비물에 맞춰\n가볍게 시작해요.", "지금 맞는 놀이 찾기", "play_40",
         onClick = vm::openConditions)
     TogetherActivityCard("가족 목소리 동화", "익숙한 가족의 목소리로\n이야기를 함께 들어요.", "책장 열기", "hm02_airang_ui_icon_book",

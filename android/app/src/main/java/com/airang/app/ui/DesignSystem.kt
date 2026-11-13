@@ -24,6 +24,7 @@ import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import com.airang.app.R
@@ -152,11 +153,11 @@ fun illustration(name: String, size: Dp = 40.dp): String = when (name) {
     }
 }
 
-@Composable fun Feature(title: String, subtitle: String, icon: String, iconSize: Dp = 80.dp, celebrate: Boolean = false) {
+@Composable fun Feature(title: String, subtitle: String, icon: String, iconSize: Dp = 80.dp, celebrate: Boolean = false, assetFile: String? = null) {
     RevealOnScroll(delayMillis = 60, emphasize = celebrate) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(AirangColors.Feature).padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(AirangSpacing.Md)) {
-            SvgAsset(illustration(icon, iconSize), iconSize)
+            SvgAsset(assetFile ?: illustration(icon, iconSize), iconSize)
             AText(title, 18, true, align = TextAlign.Center)
             AText(subtitle, 12, color = AirangColors.Secondary, align = TextAlign.Center)
         }
@@ -204,13 +205,17 @@ fun illustration(name: String, size: Dp = 40.dp): String = when (name) {
 }
 
 @Composable fun AirangField(label: String, value: String, onChange: (String) -> Unit, helper: String,
-    numeric: Boolean = false, enabled: Boolean = true, error: Boolean = false, tag: String = label) {
+    numeric: Boolean = false, enabled: Boolean = true, error: Boolean = false, tag: String = label,
+    singleLine: Boolean = numeric, keyboardType: KeyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text,
+    placeholder: String = "", transformation: VisualTransformation = VisualTransformation.None, trailing: (@Composable () -> Unit)? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(AirangSpacing.Sm)) {
         AText(label, 14, true)
         OutlinedTextField(value, onChange, Modifier.fillMaxWidth().testTag(tag), enabled = enabled,
             textStyle = TextStyle(fontFamily = Noto, fontSize = 14.sp, color = AirangColors.Secondary),
-            shape = RoundedCornerShape(12.dp), singleLine = numeric, minLines = 1, maxLines = if (numeric) 1 else 6,
-            keyboardOptions = KeyboardOptions(keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text),
+            shape = RoundedCornerShape(12.dp), singleLine = singleLine, minLines = 1, maxLines = if (singleLine) 1 else 6,
+            visualTransformation = transformation, trailingIcon = trailing,
+            placeholder = if (placeholder.isEmpty()) null else ({ AText(placeholder, 14, color = AirangColors.Muted) }),
+            keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
             isError = error, suffix = if (numeric) ({ AText("분", 14, color = AirangColors.Muted) }) else null,
             colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Color.White, unfocusedContainerColor = Color.White,
                 unfocusedBorderColor = AirangColors.Line, focusedBorderColor = AirangColors.Primary))

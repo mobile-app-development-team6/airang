@@ -8,7 +8,7 @@ enum class Screen(val specId: String, val title: String, val nodeId: String) {
     PLAY_DETAIL("PL-03", "놀이 상세", "156:852"), TIMER("PL-04", "놀이 진행", "156:932"),
     REFLECTION("PL-05", "놀이 기록", "156:995"), COMPLETE("PL-06", "놀이 기록 완료", "156:1089"),
     RECORDS("RC-01", "성장 기록", "162:1740"), RECORD_DETAIL("RC-02", "기록 상세", "162:1881"),
-    MY("LOCAL", "마이", "")
+    MY("MY-01", "마이", "162:2139")
 }
 
 data class PlayConditions(

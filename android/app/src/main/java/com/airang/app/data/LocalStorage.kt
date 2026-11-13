@@ -40,6 +40,7 @@ data class RestoredSession(
 
 class SessionStorage(context: Context, preferenceName: String = "airang_session_v1") {
     private val prefs = context.getSharedPreferences(preferenceName, Context.MODE_PRIVATE)
+    fun exists(): Boolean = prefs.contains("session")
     fun load(boot: Int): RestoredSession {
         val raw = prefs.getString("session", null) ?: return RestoredSession()
         return runCatching {

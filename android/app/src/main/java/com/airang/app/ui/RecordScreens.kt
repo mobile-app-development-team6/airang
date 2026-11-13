@@ -39,7 +39,7 @@ private fun dateOf(epoch: Long): LocalDate = Instant.ofEpochMilli(epoch).atZone(
         PrimaryButton("기억 직접 남기기", { vm.comingSoon("직접 기억 작성") }, secondary = true)
         return
     }
-    Intro("함께한 순간이\n차곡차곡", "작은 하루도 소중한 기억이 돼요.", "지우와 우리 가족")
+    Intro("함께한 순간이\n차곡차곡", "작은 하루도 소중한 기억이 돼요.", "${s.childName}와 우리 가족")
     Choices(listOf("전체", "놀이", "동화", "나들이"), s.recordFilter, vm::filter)
     val weekly = weeklyRecords(s.records)
     Notice("이번 주 우리 가족", "놀이 ${weekly.count { it.kind == "놀이" }}번 · 동화 0편 · 소중한 추억 ${weekly.size}개")
@@ -76,7 +76,7 @@ private fun dateOf(epoch: Long): LocalDate = Instant.ofEpochMilli(epoch).atZone(
     if (r.photoUri.isNotEmpty()) LocalPhoto(r.photoUri)
     Notice("우리의 작은 이야기", TemplateStoryProvider().summarize(r))
     AText("기본 이야기 · 이 기기에 저장된 가족 기록이에요.", 12, color = AirangColors.Secondary)
-    if (r.authorId == "mock-parent") {
+    if (r.authorId == s.authorId) {
         if (r.kind == "놀이" && PlayCatalog.find(r.playId) != null)
             PrimaryButton("기록 수정", vm::editRecord, secondary = true)
         WhiteCard(onClick = { vm.dialog("delete") }) {

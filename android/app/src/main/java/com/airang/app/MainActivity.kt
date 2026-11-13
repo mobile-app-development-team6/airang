@@ -5,24 +5,36 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
-import com.airang.app.ui.AirangLaunch
-import com.airang.app.ui.AirangApp
-import com.airang.app.ui.AirangTheme
+import com.airang.app.data.*
+import com.airang.app.ui.*
 
 class MainActivity : ComponentActivity() {
-    private lateinit var model: AirangViewModel
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
         )
-        model = ViewModelProvider(this)[AirangViewModel::class.java]
-        setContent { AirangTheme { AirangLaunch { AirangApp(model) } } }
-    }
-    override fun onStop() {
-        if (::model.isInitialized && BuildConfig.MOCK_MODE) model.checkpoint()
-        super.onStop()
+        val identity = ViewModelProvider(this, object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                val legacy = getSharedPreferences("airang_records_v1", MODE_PRIVATE).contains("records") ||
+                    getSharedPreferences("airang_session_v1", MODE_PRIVATE).contains("session")
+                val repository = if (BuildConfig.MOCK_MODE) MockIdentityRepository(LocalIdentityStorage(application), legacyInstallation = legacy) else UnconfiguredIdentityRepository()
+                return IdentityViewModel(repository, LocalIdentityDraftStorage(application)) as T
+            }
+        })[IdentityViewModel::class.java]
+        setContent {
+            AirangTheme {
+                AirangLaunch {
+                    AirangRoot(identity) { family ->
+                        AirangViewModel(application, MockRepository(LocalRecordStorage(application, family.recordsName), authorId = family.userId),
+                            SessionStorage(application, family.sessionName), familyContext = family)
+                    }
+                }
+            }
+        }
     }
 }
