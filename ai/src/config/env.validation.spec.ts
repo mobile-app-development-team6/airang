@@ -8,8 +8,43 @@ describe('validateEnvironment', () => {
       NODE_ENV: 'development',
       PORT: 4000,
       AI_SERVICE_KEY: KEY,
+      VOICE_PROVIDER: 'disabled',
     });
   });
+
+  it('accepts the mock voice provider outside production', () => {
+    expect(
+      validateEnvironment({ AI_SERVICE_KEY: KEY, VOICE_PROVIDER: 'mock' })
+        .VOICE_PROVIDER,
+    ).toBe('mock');
+    expect(
+      validateEnvironment({
+        AI_SERVICE_KEY: KEY,
+        NODE_ENV: 'test',
+        VOICE_PROVIDER: 'mock',
+      }).VOICE_PROVIDER,
+    ).toBe('mock');
+  });
+
+  it('refuses the mock voice provider in production', () => {
+    const production = {
+      AI_SERVICE_KEY: 'p'.repeat(32),
+      NODE_ENV: 'production',
+    };
+    expect(() =>
+      validateEnvironment({ ...production, VOICE_PROVIDER: 'mock' }),
+    ).toThrow('not allowed in production');
+    expect(validateEnvironment(production).VOICE_PROVIDER).toBe('disabled');
+  });
+
+  it.each(['elevenlabs', 'Mock', '', 1])(
+    'rejects an unknown voice provider %j',
+    (provider) => {
+      expect(() =>
+        validateEnvironment({ AI_SERVICE_KEY: KEY, VOICE_PROVIDER: provider }),
+      ).toThrow('VOICE_PROVIDER must be disabled or mock');
+    },
+  );
 
   it('converts PORT to a number', () => {
     expect(

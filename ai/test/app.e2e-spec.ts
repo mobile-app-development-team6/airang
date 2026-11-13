@@ -11,6 +11,7 @@ describe('AI service (e2e)', () => {
     // AppModule reads the environment when it is imported.
     process.env.NODE_ENV = 'test';
     process.env.AI_SERVICE_KEY = KEY;
+    process.env.VOICE_PROVIDER = 'mock';
     const { AppModule } = await import('../src/app.module.js');
     const { configureApp } = await import('../src/configure-app.js');
 
@@ -61,7 +62,12 @@ describe('AI service (e2e)', () => {
       .get('/v1/status')
       .set('Authorization', `Bearer ${KEY}`)
       .expect(200)
-      .expect({ service: 'airang-ai', contractVersion: 'v1' });
+      .expect({
+        service: 'airang-ai',
+        contractVersion: 'v1',
+        voiceProvider: 'mock',
+        simulated: true,
+      });
   });
 
   it('answers an unknown route in the common error shape', async () => {
