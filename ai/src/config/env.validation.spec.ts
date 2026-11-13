@@ -65,6 +65,7 @@ describe('validateEnvironment', () => {
       AUDIO_URL_TTL_SECONDS: 300,
       TTS_CONCURRENCY: 3,
       TTS_RETRY_BASE_MS: 1000,
+      JOB_SUBMIT_WAIT_MS: 1000,
     });
   });
 
@@ -107,6 +108,8 @@ describe('validateEnvironment', () => {
     ['TTS_CONCURRENCY', '11'],
     ['TTS_RETRY_BASE_MS', '-1'],
     ['TTS_RETRY_BASE_MS', '10001'],
+    ['JOB_SUBMIT_WAIT_MS', '4501'],
+    ['JOB_SUBMIT_WAIT_MS', '-1'],
   ])('rejects %s=%s', (name, value) => {
     expect(() =>
       validateEnvironment({ AI_SERVICE_KEY: KEY, [name]: value }),

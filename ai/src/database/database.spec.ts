@@ -24,7 +24,7 @@ describe('openDatabase', () => {
     expect(db.prepare('SELECT count(*) AS n FROM voices').get()).toEqual({
       n: 0,
     });
-    expect(version(db)).toBe(2);
+    expect(version(db)).toBe(3);
     db.close();
   });
 
@@ -48,7 +48,7 @@ describe('openDatabase', () => {
     expect(second.prepare('SELECT voice_id FROM voices').all()).toEqual([
       { voice_id: 'v_1' },
     ]);
-    expect(version(second)).toBe(2);
+    expect(version(second)).toBe(3);
     second.close();
   });
 
@@ -68,13 +68,16 @@ describe('openDatabase', () => {
     old.close();
 
     const db = openDatabase(path);
-    expect(version(db)).toBe(2);
+    expect(version(db)).toBe(3);
     expect(db.prepare('SELECT voice_id FROM voices').all()).toEqual([
       { voice_id: 'v_old' },
     ]);
     expect(db.prepare('SELECT count(*) AS n FROM audio_cache').get()).toEqual({
       n: 0,
     });
+    expect(
+      db.prepare('SELECT count(*) AS n FROM story_job_sentences').get(),
+    ).toEqual({ n: 0 });
     db.close();
   });
 
