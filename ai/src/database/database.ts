@@ -25,6 +25,16 @@ const MIGRATIONS: string[] = [
      updated_at        TEXT NOT NULL,
      UNIQUE (family_id, request_key)
    )`,
+  `CREATE TABLE audio_cache (
+     cache_key    TEXT PRIMARY KEY,
+     voice_id     TEXT NOT NULL,
+     file_name    TEXT NOT NULL,
+     content_type TEXT NOT NULL,
+     duration_ms  INTEGER NOT NULL,
+     bytes        INTEGER NOT NULL,
+     created_at   TEXT NOT NULL
+   );
+   CREATE INDEX audio_cache_voice ON audio_cache (voice_id)`,
 ];
 
 function migrate(db: DatabaseSync): void {
