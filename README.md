@@ -15,7 +15,7 @@ AIRANG은 **2–6세 아이와 보호자가 함께하는 시간으로 유대를 
 | 주말 나들이 | 아이와 갈 만한 장소와 부모들의 후기를 찾아요. | 진입 카드·준비 안내, 상세 기능 예정 |
 | 성장 기록 | 가족의 순간을 모아 보고 한 주를 돌아봐요. | 로컬 기록 조회·수정·삭제·주간 집계 구현, 리포트 예정 |
 
-현재 Android는 **프론트엔드와 개발용 Mock·로컬 저장 흐름**을 구현했습니다. Backend는 **NestJS 초기 설정·Health API**가 준비되어 있습니다. 실제 인증·가족 관리·서버 동기화·AI·음성 서비스는 연결 전이며, 기록의 이야기는 로컬 템플릿으로 표시합니다.
+현재 Android는 **인증·가족 설정·마이와 놀이·기록의 프론트엔드 및 개발용 Mock·로컬 저장 흐름**을 구현했습니다. Backend는 NestJS API를 개발 중이며, Android와의 실제 연동 전 계약 확인이 필요합니다. 실제 인증·가족 관리·서버 동기화·AI·음성 서비스는 연결 전이며, 기록의 이야기는 로컬 템플릿으로 표시합니다.
 
 ## 화면 미리보기
 
@@ -30,7 +30,7 @@ AIRANG은 **2–6세 아이와 보호자가 함께하는 시간으로 유대를 
 | 영역 | 구성 | 적용 상태 |
 | --- | --- | --- |
 | Android | Kotlin · Jetpack Compose | 구현 중 |
-| Backend | Node.js · NestJS | 초기 설정·Health API 구현, 앱 연동 예정 |
+| Backend | Node.js · NestJS | 인증·가족 등 API 개발 중, 앱 연동 예정 |
 | 인증·데이터·파일 | Firebase Auth · Firestore · Storage | 연동 예정 |
 | AI·음성 | 교체 가능한 공급자 인터페이스 | 실제 공급자 연동 예정 |
 
@@ -42,7 +42,7 @@ airang/
 │   ├── app/src/main/
 │   │   ├── java/com/airang/app/
 │   │   │   ├── ui/           # Compose 화면·공통 UI·애니메이션
-│   │   │   ├── domain/       # 놀이·기록 모델과 타이머
+│   │   │   ├── domain/       # 인증·가족·놀이·기록 모델과 타이머
 │   │   │   └── data/         # Repository·Mock·로컬 저장
 │   │   ├── assets/figma/     # Figma 원본 SVG
 │   │   └── res/             # 폰트·테마·앱 리소스
@@ -52,6 +52,9 @@ airang/
 ├── backend/                  # NestJS API 서버
 │   ├── src/config/           # 환경 변수 검증
 │   ├── src/health/           # 프로세스 생존 확인 API
+│   ├── src/auth/             # 서버 인증
+│   ├── src/family/           # 가족·초대
+│   ├── src/children/         # 아이·준비물
 │   └── test/                 # API 테스트
 ├── ai/                       # AI 작업 공간 (준비 중)
 ├── docs/                     # 팀 공통 문서
@@ -66,7 +69,7 @@ airang/
 
 첫 빌드에는 의존성 다운로드를 위한 인터넷이 필요합니다. Mock 실행에는 Firebase 설정·API 키·백엔드 서버가 필요하지 않습니다.
 
-**확인할 흐름:** 홈 → 놀이 조건 → 추천 → 상세 → 타이머 → 반응 기록 → 완료 → 기록 조회·수정·삭제
+**확인할 흐름:** Mock 가입·로그인 → 가족·아이·준비물 설정 → 홈 → 놀이 조건 → 추천 → 상세 → 타이머 → 반응 기록 → 완료 → 기록 조회·수정·삭제
 
 | 모드 | 앱 이름 | 동작 |
 | --- | --- | --- |
@@ -77,9 +80,10 @@ airang/
 
 - [Android 개발 환경·빌드·테스트](android/README.md)
 - [Backend 실행·Health API·Docker](backend/README.md)
+- [인증·가족 화면과 Mock 체험·연동 계약](android/docs/auth-family.md)
 - [홈·함께하기 화면과 디자인 기준](android/docs/home-together.md)
 - [놀이·기록 화면과 저장 정책](android/docs/play-record.md)
 - [애니메이션·접근성·성능 검증](android/docs/motion.md)
 - [브랜치·커밋·PR 협업 규칙](docs/CONTRIBUTING.md)
 
-이후 **인증·가족 → 동화·목소리 → 나들이 → 나머지 기록·설정** 순서로 확장합니다.
+이후 **동화·목소리 → 나들이 → 나머지 기록·설정** 순서로 프론트엔드를 확장합니다. 실제 인증·가족 연동은 공급자와 API 계약을 맞춘 뒤 연결합니다.
