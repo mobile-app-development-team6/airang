@@ -12,6 +12,7 @@ describe('AI service (e2e)', () => {
     process.env.NODE_ENV = 'test';
     process.env.AI_SERVICE_KEY = KEY;
     process.env.VOICE_PROVIDER = 'mock';
+    process.env.AI_DATABASE_PATH = ':memory:';
     const { AppModule } = await import('../src/app.module.js');
     const { configureApp } = await import('../src/configure-app.js');
 

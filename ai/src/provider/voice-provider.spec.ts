@@ -174,7 +174,7 @@ describe('MockVoiceProvider', () => {
     ).toBe('INVALID_TEXT');
   });
 
-  it('does not speak in a voice it never created', async () => {
+  it('does not speak in a voice that is not one of its own', async () => {
     const provider = new MockVoiceProvider();
     expect(
       await codeOf(() =>
@@ -204,13 +204,20 @@ describe('MockVoiceProvider', () => {
     ).resolves.toBeUndefined();
   });
 
-  it('keeps voices apart between instances', async () => {
+  it('still speaks in a voice made before a restart', async () => {
     const providerVoiceId = await clone(new MockVoiceProvider());
-    expect(
-      await codeOf(() =>
-        new MockVoiceProvider().synthesize({ text: '안녕!', providerVoiceId }),
-      ),
-    ).toBe('VOICE_NOT_FOUND');
+    await expect(
+      new MockVoiceProvider().synthesize({ text: '안녕!', providerVoiceId }),
+    ).resolves.toMatchObject({ contentType: 'audio/wav' });
+  });
+
+  it('passes the label it was given', async () => {
+    const provider = new MockVoiceProvider();
+    await clone(provider);
+    expect(provider.calls[0]).toEqual({
+      operation: 'cloneVoice',
+      label: 'family-1-mom',
+    });
   });
 
   describe('for tests of callers', () => {
