@@ -55,7 +55,8 @@ data class ActivityRecord(
     val id: String, val playId: String, val title: String, val createdAt: Long,
     val durationSeconds: Long, val reaction: String, val memo: String,
     val photoUri: String = "", val authorId: String = "mock-parent", val childName: String = "지우",
-    val authorName: String = "아빠", val kind: String = "놀이"
+    val authorName: String = "아빠", val kind: String = "놀이",
+    val placeId: String = "", val visitedOn: String = "", val strollerExperience: String = ""
 ) {
     val minutes: Long get() = (durationSeconds + 59) / 60
 }
