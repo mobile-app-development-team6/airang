@@ -4,6 +4,8 @@ AIRANG 백엔드가 호출하는 AI 서비스입니다. NestJS 12 기반 TypeScr
 
 계약의 6개 경로(목소리 4개, 동화 생성 작업 2개)와 오디오 링크를 모두 구현했습니다. 다만 실제 음성 공급자는 연결하지 않아 Mock으로만 동작하며, Mock의 오디오는 사람 목소리가 아니라 신호음입니다.
 
+계약에 없는 추가 경로로 놀이 기록을 세 문장 이야기로 바꾸는 `short-stories`가 있습니다. 실제 LLM은 연결하지 않아 지금은 템플릿으로 답하고, 백엔드에는 이 경로를 부르는 코드가 아직 없습니다.
+
 | 경로 | 인증 | 상태 |
 | --- | --- | --- |
 | GET `/v1/health` | 없음 | 구현 |
@@ -12,6 +14,7 @@ AIRANG 백엔드가 호출하는 AI 서비스입니다. NestJS 12 기반 TypeScr
 | DELETE `/v1/voice-registrations/:requestKey` | 서비스 키 | 구현 ([상세](docs/voices.md)) |
 | GET `/v1/audio/:file` | URL 서명 | 구현 ([상세](docs/sentence-audio.md)) |
 | POST `/v1/story-jobs`, GET `/v1/story-jobs/:jobId` | 서비스 키 | 구현 ([상세](docs/story-jobs.md)) |
+| POST `/v1/short-stories`, DELETE `/v1/short-stories/:requestKey` | 서비스 키 | 구현, 계약 외 추가 경로 ([상세](docs/short-stories.md)) |
 
 HTTP 경로와 별개로, 동화 원문을 문장·페이지·화자로 나누는 [대사 파서와 정답 데이터](docs/story-parser.md)가 `src/parser/`와 `seed/stories/`에 있습니다. 서버 실행과 무관한 오프라인 도구입니다.
 
@@ -39,7 +42,7 @@ Windows PowerShell에서는 `Copy-Item .env.example .env`를 사용합니다. `.
 | `PORT` | `4000` | 1~65535 사이의 포트 번호. 백엔드 기본 포트(3000)와 겹치지 않게 둡니다. |
 | `AI_SERVICE_KEY` | 필수 | 백엔드만 호출할 수 있게 하는 공유 키. 공백 없는 ASCII 16~256자, 운영에서는 32자 이상 |
 | `VOICE_PROVIDER` | 코드 기본 `disabled`, 예제 `mock` | 음성 공급자. `mock`은 개발/테스트 전용이며 운영에서는 서버가 뜨지 않습니다. |
-| `AI_DATABASE_PATH` | `.data/ai.sqlite` | 목소리 기록과 멱등 키를 저장하는 SQLite 파일. 없으면 만들고, `.data/`는 Git에 포함되지 않습니다. `:memory:`는 테스트용입니다. |
+| `AI_DATABASE_PATH` | `.data/ai.sqlite` | 목소리 · 작업 · 이야기 기록과 멱등 키를 저장하는 SQLite 파일. 없으면 만들고, `.data/`는 Git에 포함되지 않습니다. `:memory:`는 테스트용입니다. |
 | `VOICE_SAMPLE_MIN_SECONDS` | `30` | 목소리 샘플의 최소 길이(초). 1~300 |
 | `VOICE_SAMPLE_MAX_SECONDS` | `120` | 목소리 샘플의 최대 길이(초). 1~300 |
 | `AI_AUDIO_DIR` | `.data/audio` | 생성한 문장 오디오를 저장하는 폴더 |
@@ -49,6 +52,8 @@ Windows PowerShell에서는 `Copy-Item .env.example .env`를 사용합니다. `.
 | `TTS_RETRY_BASE_MS` | `1000` | 첫 재시도 전 대기(ms). 이후 두 배씩 늘려 3번 재시도. 0~10000 |
 | `JOB_SUBMIT_WAIT_MS` | `1000` | 동화 작업 요청이 응답 전에 기다리는 시간(ms). 0~4500 |
 | `VOICE_REGISTER_WAIT_MS` | `3000` | 등록 요청이 공급자를 기다리는 시간(ms). 넘으면 `pending`으로 응답합니다. 0~4500 |
+| `STORY_WRITER` | `disabled` | 세 문장 이야기 작성기. `disabled`는 템플릿으로 답합니다. `mock`은 개발/테스트 전용이며 운영에서는 서버가 뜨지 않습니다. |
+| `STORY_WRITER_TIMEOUT_MS` | `3000` | 작성기를 기다리는 시간(ms). 넘으면 템플릿으로 답합니다. 100~4500 |
 
 키는 아래 명령으로 만들 수 있습니다.
 
@@ -70,6 +75,17 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 공급자 오류는 `ProviderError`의 코드로 통일합니다. `UNAVAILABLE`, `TIMEOUT`, `RATE_LIMITED`는 다시 시도할 수 있는 오류이고, `AUTH_FAILED`, `INVALID_SAMPLE`, `INVALID_TEXT`, `VOICE_NOT_FOUND`는 아닙니다. 오류 메시지에는 코드만 담아 공급자 응답이나 키가 새지 않게 합니다.
 
 테스트에서는 `MockVoiceProvider`의 `callCount()`로 호출 횟수를 세고 `failNext()`로 실패를 주입합니다.
+
+## 이야기 작성기
+
+LLM 호출은 `src/short-stories/`의 `StoryWriter` 인터페이스 뒤에만 둡니다. 규칙과 기록을 받아 글을 돌려주는 `write()` 하나이며, 실제 모델을 붙이려면 이 인터페이스의 구현을 하나 추가합니다. 아직 실제 구현은 없습니다.
+
+| `STORY_WRITER` | 동작 |
+| --- | --- |
+| `disabled` | 작성기를 부르지 않고 팀이 쓴 템플릿 12종으로 답합니다. |
+| `mock` | 키 없이 동작합니다. **글을 쓰지 않고** 아이 이름만 넣은 같은 세 문장을 돌려줍니다. |
+
+음성 공급자와 달리, 작성기가 꺼져 있거나 늦거나 답이 규칙에 맞지 않아도 요청은 실패하지 않고 템플릿으로 답합니다. 응답의 `source`가 `llm`인지 `template`인지로 구분합니다. 템플릿, 답 검사 규칙, 저장 방식은 [세 문장 이야기 문서](docs/short-stories.md)에 있습니다.
 
 ## 인증과 오류 응답
 
@@ -121,6 +137,6 @@ npm run -s story:report
 서버 실행 후:
 
 - Health: `GET http://localhost:4000/v1/health` → `{"status":"ok","service":"airang-ai"}`
-- 키 확인: `GET http://localhost:4000/v1/status` + `Authorization` 헤더 → `{"service":"airang-ai","contractVersion":"v1","voiceProvider":"mock","simulated":true}`
+- 키 확인: `GET http://localhost:4000/v1/status` + `Authorization` 헤더 → `{"service":"airang-ai","contractVersion":"v1","voiceProvider":"mock","simulated":true,"storyWriter":"disabled"}`
 
 `npm run lint`는 백엔드와 같은 `oxlint --type-aware`입니다. 타입 인식 검사는 서명되지 않은 `tsgolint.exe`를 실행하므로, Windows 앱 제어 정책이 켜진 PC에서는 차단될 수 있습니다. 그 경우 `npx oxlint src/ test/`로 일반 규칙만 확인할 수 있습니다.
