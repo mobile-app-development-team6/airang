@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { AudioCache } from '../audio/audio-cache.js';
 import { readWavInfo, WavFormatError } from '../audio/wav.js';
 import { DATABASE } from '../database/database.js';
 import type { Database } from '../database/database.js';
@@ -56,6 +57,7 @@ export class VoicesService implements OnModuleInit {
     @Inject(DATABASE) db: Database,
     @Inject(VOICE_PROVIDER) private readonly provider: VoiceProvider,
     @Inject(ConfigService) config: ConfigService,
+    @Inject(AudioCache) private readonly audio: AudioCache,
   ) {
     this.voices = new VoiceRepository(db);
     this.minSampleMs =
@@ -237,6 +239,8 @@ export class VoicesService implements OnModuleInit {
     if (record.status === 'deleted') return;
     // From here on the voice must not be used, even if the provider call below fails.
     this.voices.update(voiceId, { status: 'deleting' });
+    // Audio made with the voice goes first, so its links stop working at once.
+    this.audio.purgeVoice(voiceId);
     // Let a running creation finish first, so the voice it makes is known and removed.
     await this.running.get(voiceId);
 
