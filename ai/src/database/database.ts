@@ -1,0 +1,62 @@
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+
+export const DATABASE = Symbol('DATABASE');
+export type Database = DatabaseSync;
+
+export const IN_MEMORY = ':memory:';
+
+/**
+ * One entry per schema version, applied in order and never edited afterwards.
+ * To change the schema, append a new entry.
+ */
+const MIGRATIONS: string[] = [
+  `CREATE TABLE voices (
+     voice_id          TEXT PRIMARY KEY,
+     family_id         TEXT NOT NULL,
+     request_key       TEXT NOT NULL,
+     fingerprint       TEXT NOT NULL,
+     status            TEXT NOT NULL CHECK (status IN ('pending','ready','failed','deleting','deleted')),
+     provider          TEXT NOT NULL,
+     provider_voice_id TEXT,
+     error_code        TEXT,
+     created_at        TEXT NOT NULL,
+     updated_at        TEXT NOT NULL,
+     UNIQUE (family_id, request_key)
+   )`,
+];
+
+function migrate(db: DatabaseSync): void {
+  const { user_version: current } = db.prepare('PRAGMA user_version').get() as {
+    user_version: number;
+  };
+  if (current > MIGRATIONS.length) {
+    throw new Error('database was created by a newer version of the service');
+  }
+  for (let version = current; version < MIGRATIONS.length; version += 1) {
+    db.exec('BEGIN');
+    try {
+      db.exec(MIGRATIONS[version]);
+      db.exec(`PRAGMA user_version = ${version + 1}`);
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+}
+
+/** Opens the database, creating the file and its tables when they are missing. */
+export function openDatabase(path: string): DatabaseSync {
+  if (path !== IN_MEMORY) mkdirSync(dirname(path), { recursive: true });
+  const db = new DatabaseSync(path);
+  try {
+    if (path !== IN_MEMORY) db.exec('PRAGMA journal_mode = WAL');
+    migrate(db);
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+  return db;
+}
