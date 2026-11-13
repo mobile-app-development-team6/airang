@@ -1,0 +1,37 @@
+[
+  {
+    "nodeId": "159:1544",
+    "file": "outing_pin_88.svg",
+    "width": 88,
+    "height": 88,
+    "sha256": "10bdf46ff490c3a1777f5cebeec3dc294d4c99896d83ee5c83823de13477048f"
+  },
+  {
+    "nodeId": "159:1681",
+    "file": "outing_pin_96.svg",
+    "width": 96,
+    "height": 96,
+    "sha256": "d2cdcf1602be007161a23726f0b6b66068abf8bada04bf0c9443faa443c467c1"
+  },
+  {
+    "nodeId": "160:1779",
+    "file": "outing_pin_72.svg",
+    "width": 72,
+    "height": 72,
+    "sha256": "821fccbc0fae8ab281cef143284c0e6b89a3fce2b052649d8cc481dc72bac52d"
+  },
+  {
+    "nodeId": "160:1596",
+    "file": "outing_record_88.svg",
+    "width": 88,
+    "height": 88,
+    "sha256": "eb06dd648eacf635d6d0e9409cf08ca0fc3e0ea061cff4750ab2d390259ad67e"
+  },
+  {
+    "nodeId": "I159:1559;153:36",
+    "file": "outing_pin_40.svg",
+    "width": 40,
+    "height": 40,
+    "sha256": "980637371f2ac3eac12d5da8944cc28010010d7dd486be53a1da8ba6c77d0baf"
+  }
+]
