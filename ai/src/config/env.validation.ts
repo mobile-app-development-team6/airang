@@ -108,6 +108,8 @@ export function validateEnvironment(env: Environment): Environment {
   const audioUrlTtlSeconds = integer('AUDIO_URL_TTL_SECONDS', 300, 30, 3600);
   const ttsConcurrency = integer('TTS_CONCURRENCY', 3, 1, 10);
   const ttsRetryBaseMs = integer('TTS_RETRY_BASE_MS', 1000, 0, 10000);
+  // Like VOICE_REGISTER_WAIT_MS: the answer must reach the backend within its 5 seconds.
+  const jobSubmitWaitMs = integer('JOB_SUBMIT_WAIT_MS', 1000, 0, 4500);
 
   return {
     ...env,
@@ -119,6 +121,7 @@ export function validateEnvironment(env: Environment): Environment {
     AUDIO_URL_TTL_SECONDS: audioUrlTtlSeconds,
     TTS_CONCURRENCY: ttsConcurrency,
     TTS_RETRY_BASE_MS: ttsRetryBaseMs,
+    JOB_SUBMIT_WAIT_MS: jobSubmitWaitMs,
     AI_DATABASE_PATH: databasePath,
     VOICE_SAMPLE_MIN_SECONDS: sampleMinSeconds,
     VOICE_SAMPLE_MAX_SECONDS: sampleMaxSeconds,
