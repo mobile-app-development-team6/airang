@@ -1,0 +1,211 @@
+{
+  "storyId": "antgrass",
+  "title": "개미와 베짱이",
+  "description": "여름 내내 일한 개미가 겨울에 베짱이와 먹을 것을 나누는 이야기예요.",
+  "source": "이솝 우화 「개미와 베짱이」",
+  "adaptedBy": "AIRANG 팀",
+  "ageMinMonths": 36,
+  "ageMaxMonths": 72,
+  "roles": [
+    {
+      "roleId": "narrator",
+      "name": "이야기꾼"
+    },
+    {
+      "roleId": "ant",
+      "name": "개미"
+    },
+    {
+      "roleId": "grasshopper",
+      "name": "베짱이"
+    }
+  ],
+  "sentences": [
+    {
+      "sentenceId": "s1",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "뜨거운 여름날, 개미는 땀을 뻘뻘 흘리며 먹이를 날랐어요."
+    },
+    {
+      "sentenceId": "s2",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "나무 그늘에서는 베짱이가 바이올린을 켜며 노래했어요."
+    },
+    {
+      "sentenceId": "s3",
+      "page": 0,
+      "roleId": "grasshopper",
+      "text": "랄랄라, 여름은 즐거워. 랄랄라, 노래가 좋아."
+    },
+    {
+      "sentenceId": "s4",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "베짱이가 개미를 보고 물었어요."
+    },
+    {
+      "sentenceId": "s5",
+      "page": 0,
+      "roleId": "grasshopper",
+      "text": "개미야, 이렇게 더운 날 왜 일만 하니?"
+    },
+    {
+      "sentenceId": "s6",
+      "page": 0,
+      "roleId": "ant",
+      "text": "겨울에 먹을 것을 모으고 있어."
+    },
+    {
+      "sentenceId": "s7",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "개미가 대답했어요."
+    },
+    {
+      "sentenceId": "s8",
+      "page": 0,
+      "roleId": "grasshopper",
+      "text": "겨울은 아직 멀었잖아. 나랑 같이 노래하자."
+    },
+    {
+      "sentenceId": "s9",
+      "page": 0,
+      "roleId": "ant",
+      "text": "고마워. 하지만 나는 조금 더 모아 둘게."
+    },
+    {
+      "sentenceId": "s10",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "개미는 여름 내내 부지런히 먹이를 모았어요."
+    },
+    {
+      "sentenceId": "s11",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "베짱이는 여름 내내 즐겁게 노래를 불렀어요."
+    },
+    {
+      "sentenceId": "s12",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "어느새 나뭇잎이 빨갛게 물들고 찬 바람이 불기 시작했어요."
+    },
+    {
+      "sentenceId": "s13",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "하얀 눈이 펑펑 내리는 겨울이 왔어요."
+    },
+    {
+      "sentenceId": "s14",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "들판에는 먹을 것이 하나도 남지 않았어요."
+    },
+    {
+      "sentenceId": "s15",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "베짱이가 덜덜 떨며 중얼거렸어요."
+    },
+    {
+      "sentenceId": "s16",
+      "page": 2,
+      "roleId": "grasshopper",
+      "text": "아이, 추워. 배도 너무 고파."
+    },
+    {
+      "sentenceId": "s17",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "베짱이는 눈길을 걸어 개미의 집을 찾아갔어요."
+    },
+    {
+      "sentenceId": "s18",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "똑똑똑, 베짱이가 문을 두드렸어요."
+    },
+    {
+      "sentenceId": "s19",
+      "page": 3,
+      "roleId": "ant",
+      "text": "누구세요?"
+    },
+    {
+      "sentenceId": "s20",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "개미가 물었어요."
+    },
+    {
+      "sentenceId": "s21",
+      "page": 3,
+      "roleId": "grasshopper",
+      "text": "나야, 베짱이. 먹을 것을 조금만 나누어 줄 수 있니?"
+    },
+    {
+      "sentenceId": "s22",
+      "page": 3,
+      "roleId": "ant",
+      "text": "어서 들어와. 밖이 많이 춥지?"
+    },
+    {
+      "sentenceId": "s23",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "개미는 베짱이에게 따뜻한 수프를 내주었어요."
+    },
+    {
+      "sentenceId": "s24",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "베짱이가 수프를 먹고 말했어요."
+    },
+    {
+      "sentenceId": "s25",
+      "page": 4,
+      "roleId": "grasshopper",
+      "text": "개미야, 정말 고마워. 여름에 놀기만 해서 미안해."
+    },
+    {
+      "sentenceId": "s26",
+      "page": 4,
+      "roleId": "ant",
+      "text": "괜찮아. 대신 네 노래를 들려줄래?"
+    },
+    {
+      "sentenceId": "s27",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "개미가 웃으며 대답했어요."
+    },
+    {
+      "sentenceId": "s28",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "베짱이는 바이올린을 켜며 고운 노래를 불렀어요."
+    },
+    {
+      "sentenceId": "s29",
+      "page": 4,
+      "roleId": "grasshopper",
+      "text": "봄이 오면 나도 너와 함께 일할게."
+    },
+    {
+      "sentenceId": "s30",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "베짱이가 말했어요."
+    },
+    {
+      "sentenceId": "s31",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "그해 겨울, 개미의 집에는 따뜻한 노랫소리가 가득했답니다."
+    }
+  ]
+}

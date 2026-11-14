@@ -1,0 +1,15 @@
+{
+  "storyId": "jara",
+  "title": "토끼와 자라",
+  "description": "용궁에 간 토끼가 꾀를 내어 뭍으로 돌아오는 이야기예요.",
+  "source": "한국 전래동화 「토끼와 자라」",
+  "adaptedBy": "AIRANG 팀",
+  "ageMinMonths": 48,
+  "ageMaxMonths": 72,
+  "roles": [
+    { "id": "narrator", "name": "이야기꾼" },
+    { "id": "rabbit", "name": "토끼" },
+    { "id": "turtle", "name": "자라" },
+    { "id": "king", "name": "용왕", "aliases": ["용왕님"] }
+  ]
+}

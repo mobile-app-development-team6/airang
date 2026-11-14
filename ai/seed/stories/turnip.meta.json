@@ -1,0 +1,15 @@
+{
+  "storyId": "turnip",
+  "title": "커다란 순무",
+  "description": "할아버지와 가족과 동물들이 힘을 모아 커다란 순무를 뽑는 이야기예요.",
+  "source": "러시아 민담 「커다란 순무」",
+  "adaptedBy": "AIRANG 팀",
+  "ageMinMonths": 24,
+  "ageMaxMonths": 72,
+  "roles": [
+    { "id": "narrator", "name": "이야기꾼" },
+    { "id": "grandpa", "name": "할아버지" },
+    { "id": "grandma", "name": "할머니" },
+    { "id": "girl", "name": "손녀" }
+  ]
+}

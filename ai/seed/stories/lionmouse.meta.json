@@ -1,0 +1,14 @@
+{
+  "storyId": "lionmouse",
+  "title": "사자와 생쥐",
+  "description": "작은 생쥐가 그물에 걸린 사자를 도와 친구가 되는 이야기예요.",
+  "source": "이솝 우화 「사자와 생쥐」",
+  "adaptedBy": "AIRANG 팀",
+  "ageMinMonths": 24,
+  "ageMaxMonths": 72,
+  "roles": [
+    { "id": "narrator", "name": "이야기꾼" },
+    { "id": "lion", "name": "사자" },
+    { "id": "mouse", "name": "생쥐" }
+  ]
+}

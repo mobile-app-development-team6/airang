@@ -1,0 +1,193 @@
+{
+  "storyId": "lionmouse",
+  "title": "사자와 생쥐",
+  "description": "작은 생쥐가 그물에 걸린 사자를 도와 친구가 되는 이야기예요.",
+  "source": "이솝 우화 「사자와 생쥐」",
+  "adaptedBy": "AIRANG 팀",
+  "ageMinMonths": 24,
+  "ageMaxMonths": 72,
+  "roles": [
+    {
+      "roleId": "narrator",
+      "name": "이야기꾼"
+    },
+    {
+      "roleId": "lion",
+      "name": "사자"
+    },
+    {
+      "roleId": "mouse",
+      "name": "생쥐"
+    }
+  ],
+  "sentences": [
+    {
+      "sentenceId": "s1",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "넓은 들판에서 커다란 사자가 낮잠을 자고 있었어요."
+    },
+    {
+      "sentenceId": "s2",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "작은 생쥐 한 마리가 뛰어놀다가 그만 사자의 등 위로 올라갔어요."
+    },
+    {
+      "sentenceId": "s3",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "사자가 눈을 번쩍 뜨고 외쳤어요."
+    },
+    {
+      "sentenceId": "s4",
+      "page": 0,
+      "roleId": "lion",
+      "text": "누가 내 낮잠을 깨웠느냐!"
+    },
+    {
+      "sentenceId": "s5",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "사자는 커다란 앞발로 생쥐를 꼭 붙잡았어요."
+    },
+    {
+      "sentenceId": "s6",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "생쥐가 떨리는 목소리로 빌었어요."
+    },
+    {
+      "sentenceId": "s7",
+      "page": 1,
+      "roleId": "mouse",
+      "text": "사자님, 한 번만 놓아주세요. 언젠가 꼭 은혜를 갚을게요."
+    },
+    {
+      "sentenceId": "s8",
+      "page": 1,
+      "roleId": "lion",
+      "text": "하하하, 너처럼 작은 생쥐가 나를 돕는다고?"
+    },
+    {
+      "sentenceId": "s9",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "사자가 웃으며 말했어요."
+    },
+    {
+      "sentenceId": "s10",
+      "page": 1,
+      "roleId": "mouse",
+      "text": "네, 작아도 도울 수 있어요."
+    },
+    {
+      "sentenceId": "s11",
+      "page": 1,
+      "roleId": "lion",
+      "text": "좋아, 재미있는 녀석이구나. 이번에는 놓아주마."
+    },
+    {
+      "sentenceId": "s12",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "생쥐는 고맙다고 인사하고 풀숲으로 달려갔어요."
+    },
+    {
+      "sentenceId": "s13",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "며칠 뒤 사자는 숲길을 걷다가 그물에 걸리고 말았어요."
+    },
+    {
+      "sentenceId": "s14",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "사자가 아무리 힘을 써도 그물은 풀리지 않았어요."
+    },
+    {
+      "sentenceId": "s15",
+      "page": 2,
+      "roleId": "lion",
+      "text": "어흥! 누가 나 좀 도와줘!"
+    },
+    {
+      "sentenceId": "s16",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "사자가 큰 소리로 외쳤어요."
+    },
+    {
+      "sentenceId": "s17",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "멀리서 그 소리를 들은 생쥐가 쪼르르 달려왔어요."
+    },
+    {
+      "sentenceId": "s18",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "생쥐가 말했어요."
+    },
+    {
+      "sentenceId": "s19",
+      "page": 3,
+      "roleId": "mouse",
+      "text": "사자님, 제가 도와드릴게요. 조금만 기다리세요."
+    },
+    {
+      "sentenceId": "s20",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "생쥐는 작은 이로 그물을 사각사각 갉았어요."
+    },
+    {
+      "sentenceId": "s21",
+      "page": 3,
+      "roleId": "mouse",
+      "text": "영차, 영차. 거의 다 됐어요."
+    },
+    {
+      "sentenceId": "s22",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "생쥐가 속삭였어요."
+    },
+    {
+      "sentenceId": "s23",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "마침내 그물이 툭 끊어지고 사자가 밖으로 나왔어요."
+    },
+    {
+      "sentenceId": "s24",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "사자가 고개를 숙이고 말했어요."
+    },
+    {
+      "sentenceId": "s25",
+      "page": 4,
+      "roleId": "lion",
+      "text": "생쥐야, 정말 고맙다. 작다고 웃어서 미안하구나."
+    },
+    {
+      "sentenceId": "s26",
+      "page": 4,
+      "roleId": "mouse",
+      "text": "괜찮아요. 우리는 이제 친구잖아요."
+    },
+    {
+      "sentenceId": "s27",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "생쥐가 웃으며 대답했어요."
+    },
+    {
+      "sentenceId": "s28",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "그날부터 사자와 생쥐는 서로 돕는 좋은 친구가 되었답니다."
+    }
+  ]
+}

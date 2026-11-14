@@ -1,0 +1,227 @@
+{
+  "storyId": "sunwind",
+  "title": "해님과 바람",
+  "description": "해님과 바람이 나그네의 외투를 벗기는 내기를 하는 이야기예요.",
+  "source": "이솝 우화 「북풍과 해」",
+  "adaptedBy": "AIRANG 팀",
+  "ageMinMonths": 36,
+  "ageMaxMonths": 72,
+  "roles": [
+    {
+      "roleId": "narrator",
+      "name": "이야기꾼"
+    },
+    {
+      "roleId": "sun",
+      "name": "해님"
+    },
+    {
+      "roleId": "wind",
+      "name": "바람"
+    },
+    {
+      "roleId": "traveler",
+      "name": "나그네"
+    }
+  ],
+  "sentences": [
+    {
+      "sentenceId": "s1",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "높은 하늘에 해님과 바람이 살았어요."
+    },
+    {
+      "sentenceId": "s2",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "어느 날 바람이 뽐내며 말했어요."
+    },
+    {
+      "sentenceId": "s3",
+      "page": 0,
+      "roleId": "wind",
+      "text": "해님, 세상에서 내가 가장 힘이 세지?"
+    },
+    {
+      "sentenceId": "s4",
+      "page": 0,
+      "roleId": "sun",
+      "text": "글쎄, 힘이 센 것만이 전부는 아니란다."
+    },
+    {
+      "sentenceId": "s5",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "해님이 웃으며 대답했어요."
+    },
+    {
+      "sentenceId": "s6",
+      "page": 0,
+      "roleId": "wind",
+      "text": "그럼 누가 더 센지 내기를 하자!"
+    },
+    {
+      "sentenceId": "s7",
+      "page": 0,
+      "roleId": "sun",
+      "text": "좋아. 무슨 내기를 할까?"
+    },
+    {
+      "sentenceId": "s8",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "그때 길 아래로 두꺼운 외투를 입은 나그네가 걸어갔어요."
+    },
+    {
+      "sentenceId": "s9",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "바람이 나그네를 가리키며 말했어요."
+    },
+    {
+      "sentenceId": "s10",
+      "page": 1,
+      "roleId": "wind",
+      "text": "저 나그네의 외투를 먼저 벗기는 쪽이 이기는 거야."
+    },
+    {
+      "sentenceId": "s11",
+      "page": 1,
+      "roleId": "sun",
+      "text": "그래, 네가 먼저 해 보렴."
+    },
+    {
+      "sentenceId": "s12",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "해님이 대답했어요."
+    },
+    {
+      "sentenceId": "s13",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "바람은 볼을 크게 부풀리고 후우 하고 세게 불었어요."
+    },
+    {
+      "sentenceId": "s14",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "나뭇잎이 날리고 나그네의 모자가 들썩였어요."
+    },
+    {
+      "sentenceId": "s15",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "나그네가 몸을 움츠리며 중얼거렸어요."
+    },
+    {
+      "sentenceId": "s16",
+      "page": 2,
+      "roleId": "traveler",
+      "text": "아이, 추워. 외투를 꼭 여며야겠다."
+    },
+    {
+      "sentenceId": "s17",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "바람이 더 세게 불수록 나그네는 외투를 더 꼭 붙잡았어요."
+    },
+    {
+      "sentenceId": "s18",
+      "page": 2,
+      "roleId": "wind",
+      "text": "후유, 힘들어. 나는 더 못 하겠어."
+    },
+    {
+      "sentenceId": "s19",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "바람이 투덜거렸어요."
+    },
+    {
+      "sentenceId": "s20",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "이번에는 해님 차례였어요."
+    },
+    {
+      "sentenceId": "s21",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "해님은 구름 사이로 얼굴을 내밀고 따뜻한 빛을 살며시 비추었어요."
+    },
+    {
+      "sentenceId": "s22",
+      "page": 3,
+      "roleId": "traveler",
+      "text": "아, 따뜻하다. 날씨가 참 좋아졌네."
+    },
+    {
+      "sentenceId": "s23",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "나그네가 말했어요."
+    },
+    {
+      "sentenceId": "s24",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "해님은 방긋 웃으며 조금 더 따뜻하게 비추었어요."
+    },
+    {
+      "sentenceId": "s25",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "나그네가 이마의 땀을 닦으며 말했어요."
+    },
+    {
+      "sentenceId": "s26",
+      "page": 3,
+      "roleId": "traveler",
+      "text": "이제는 덥구나. 외투를 벗어야겠다."
+    },
+    {
+      "sentenceId": "s27",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "나그네는 외투를 벗어 팔에 걸고 즐겁게 걸어갔어요."
+    },
+    {
+      "sentenceId": "s28",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "바람이 고개를 끄덕이며 말했어요."
+    },
+    {
+      "sentenceId": "s29",
+      "page": 4,
+      "roleId": "wind",
+      "text": "해님, 네가 이겼어. 세게 부는 것보다 따뜻한 것이 더 힘이 세구나."
+    },
+    {
+      "sentenceId": "s30",
+      "page": 4,
+      "roleId": "sun",
+      "text": "바람아, 너도 시원한 바람으로 나그네를 도울 수 있단다."
+    },
+    {
+      "sentenceId": "s31",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "해님이 대답했어요."
+    },
+    {
+      "sentenceId": "s32",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "바람은 나그네에게 솔솔 시원한 바람을 보내 주었어요."
+    },
+    {
+      "sentenceId": "s33",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "그 뒤로 해님과 바람은 사이좋게 하늘을 지켰답니다."
+    }
+  ]
+}

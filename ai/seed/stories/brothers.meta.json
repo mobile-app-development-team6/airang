@@ -1,0 +1,14 @@
+{
+  "storyId": "brothers",
+  "title": "의좋은 형제",
+  "description": "서로를 생각한 형과 아우가 밤마다 몰래 볏단을 나르는 이야기예요.",
+  "source": "한국 전래동화 「의좋은 형제」",
+  "adaptedBy": "AIRANG 팀",
+  "ageMinMonths": 48,
+  "ageMaxMonths": 72,
+  "roles": [
+    { "id": "narrator", "name": "이야기꾼" },
+    { "id": "elder", "name": "형", "aliases": ["형님"] },
+    { "id": "younger", "name": "아우", "aliases": ["동생"] }
+  ]
+}

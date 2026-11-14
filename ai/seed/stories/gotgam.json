@@ -1,0 +1,245 @@
+{
+  "storyId": "gotgam",
+  "title": "호랑이와 곶감",
+  "description": "곶감이 자기보다 무서운 줄 안 호랑이가 겁을 먹고 달아나는 이야기예요.",
+  "source": "한국 전래동화 「호랑이와 곶감」",
+  "adaptedBy": "AIRANG 팀",
+  "ageMinMonths": 36,
+  "ageMaxMonths": 72,
+  "roles": [
+    {
+      "roleId": "narrator",
+      "name": "이야기꾼"
+    },
+    {
+      "roleId": "tiger",
+      "name": "호랑이"
+    },
+    {
+      "roleId": "mother",
+      "name": "어머니"
+    },
+    {
+      "roleId": "thief",
+      "name": "도둑"
+    }
+  ],
+  "sentences": [
+    {
+      "sentenceId": "s1",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "눈이 펑펑 내리는 겨울밤이었어요."
+    },
+    {
+      "sentenceId": "s2",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "배고픈 호랑이가 먹을 것을 찾아 마을로 내려왔어요."
+    },
+    {
+      "sentenceId": "s3",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "호랑이는 불빛이 새어 나오는 집 앞으로 살금살금 다가갔어요."
+    },
+    {
+      "sentenceId": "s4",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "방 안에서는 아기가 앙앙 울고 있었어요."
+    },
+    {
+      "sentenceId": "s5",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "어머니가 아기를 달래며 말했어요."
+    },
+    {
+      "sentenceId": "s6",
+      "page": 1,
+      "roleId": "mother",
+      "text": "아가, 뚝 그치렴. 밖에 여우가 왔단다."
+    },
+    {
+      "sentenceId": "s7",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "그래도 아기는 계속 울었어요."
+    },
+    {
+      "sentenceId": "s8",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "어머니가 다시 말했어요."
+    },
+    {
+      "sentenceId": "s9",
+      "page": 1,
+      "roleId": "mother",
+      "text": "아가, 자꾸 울면 호랑이가 온단다."
+    },
+    {
+      "sentenceId": "s10",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "아기는 더 큰 소리로 앙앙 울었어요."
+    },
+    {
+      "sentenceId": "s11",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "문밖의 호랑이가 고개를 갸웃하며 중얼거렸어요."
+    },
+    {
+      "sentenceId": "s12",
+      "page": 1,
+      "roleId": "tiger",
+      "text": "어라, 저 아기는 내가 무섭지도 않나?"
+    },
+    {
+      "sentenceId": "s13",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "그때 어머니가 말했어요."
+    },
+    {
+      "sentenceId": "s14",
+      "page": 2,
+      "roleId": "mother",
+      "text": "아가, 여기 곶감이다. 곶감!"
+    },
+    {
+      "sentenceId": "s15",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "그러자 아기가 울음을 뚝 그쳤어요."
+    },
+    {
+      "sentenceId": "s16",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "호랑이가 깜짝 놀라 중얼거렸어요."
+    },
+    {
+      "sentenceId": "s17",
+      "page": 2,
+      "roleId": "tiger",
+      "text": "곶감이 누구지? 나보다 더 무서운 녀석인가 봐."
+    },
+    {
+      "sentenceId": "s18",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "호랑이는 덜컥 겁이 나서 외양간으로 숨었어요."
+    },
+    {
+      "sentenceId": "s19",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "바로 그때 소를 훔치러 온 도둑이 외양간에 들어왔어요."
+    },
+    {
+      "sentenceId": "s20",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "캄캄해서 아무것도 보이지 않았어요."
+    },
+    {
+      "sentenceId": "s21",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "도둑이 호랑이의 등을 더듬으며 속삭였어요."
+    },
+    {
+      "sentenceId": "s22",
+      "page": 3,
+      "roleId": "thief",
+      "text": "옳지, 아주 크고 튼튼한 소로구나."
+    },
+    {
+      "sentenceId": "s23",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "도둑은 호랑이 등에 훌쩍 올라탔어요."
+    },
+    {
+      "sentenceId": "s24",
+      "page": 3,
+      "roleId": "tiger",
+      "text": "으악, 곶감이 내 등에 탔다!"
+    },
+    {
+      "sentenceId": "s25",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "호랑이가 소리쳤어요."
+    },
+    {
+      "sentenceId": "s26",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "호랑이는 곶감을 떼어 내려고 있는 힘껏 달렸어요."
+    },
+    {
+      "sentenceId": "s27",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "도둑은 떨어지지 않으려고 호랑이를 꼭 붙잡았어요."
+    },
+    {
+      "sentenceId": "s28",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "날이 밝아 오자 도둑은 자기가 탄 것이 호랑이인 줄 알았어요."
+    },
+    {
+      "sentenceId": "s29",
+      "page": 4,
+      "roleId": "thief",
+      "text": "아이고, 소가 아니라 호랑이잖아!"
+    },
+    {
+      "sentenceId": "s30",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "도둑이 외쳤어요."
+    },
+    {
+      "sentenceId": "s31",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "도둑은 나뭇가지를 붙잡고 얼른 뛰어내렸어요."
+    },
+    {
+      "sentenceId": "s32",
+      "page": 5,
+      "roleId": "tiger",
+      "text": "휴, 곶감이 드디어 떨어졌네."
+    },
+    {
+      "sentenceId": "s33",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "호랑이가 말했어요."
+    },
+    {
+      "sentenceId": "s34",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "호랑이는 뒤도 돌아보지 않고 깊은 산속으로 달아났어요."
+    },
+    {
+      "sentenceId": "s35",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "도둑도 다시는 남의 것을 훔치지 않겠다고 다짐했어요."
+    },
+    {
+      "sentenceId": "s36",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "그 뒤로 호랑이는 곶감이라는 말만 들어도 벌벌 떨었답니다."
+    }
+  ]
+}
