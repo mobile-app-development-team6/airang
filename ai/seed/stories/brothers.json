@@ -1,0 +1,229 @@
+{
+  "storyId": "brothers",
+  "title": "의좋은 형제",
+  "description": "서로를 생각한 형과 아우가 밤마다 몰래 볏단을 나르는 이야기예요.",
+  "source": "한국 전래동화 「의좋은 형제」",
+  "adaptedBy": "AIRANG 팀",
+  "ageMinMonths": 48,
+  "ageMaxMonths": 72,
+  "roles": [
+    {
+      "roleId": "narrator",
+      "name": "이야기꾼"
+    },
+    {
+      "roleId": "elder",
+      "name": "형"
+    },
+    {
+      "roleId": "younger",
+      "name": "아우"
+    }
+  ],
+  "sentences": [
+    {
+      "sentenceId": "s1",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "옛날 어느 마을에 사이좋은 형과 아우가 살았어요."
+    },
+    {
+      "sentenceId": "s2",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "형제는 봄부터 가을까지 함께 땀 흘려 농사를 지었어요."
+    },
+    {
+      "sentenceId": "s3",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "가을이 되자 논에는 누런 벼가 가득 익었어요."
+    },
+    {
+      "sentenceId": "s4",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "형제는 벼를 베어 볏단을 똑같이 나누어 쌓았어요."
+    },
+    {
+      "sentenceId": "s5",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "그날 밤 형은 잠이 오지 않았어요."
+    },
+    {
+      "sentenceId": "s6",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "형이 중얼거렸어요."
+    },
+    {
+      "sentenceId": "s7",
+      "page": 1,
+      "roleId": "elder",
+      "text": "아우는 살림을 새로 시작했으니 쌀이 더 필요할 거야."
+    },
+    {
+      "sentenceId": "s8",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "형은 볏단을 지고 아우의 논으로 가서 몰래 쌓아 두었어요."
+    },
+    {
+      "sentenceId": "s9",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "같은 밤 아우도 잠이 오지 않았어요."
+    },
+    {
+      "sentenceId": "s10",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "아우가 중얼거렸어요."
+    },
+    {
+      "sentenceId": "s11",
+      "page": 2,
+      "roleId": "younger",
+      "text": "형님은 식구가 많으니 쌀이 더 필요할 거야."
+    },
+    {
+      "sentenceId": "s12",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "아우도 볏단을 지고 형의 논으로 가서 몰래 쌓아 두었어요."
+    },
+    {
+      "sentenceId": "s13",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "다음 날 아침, 형은 볏단을 세어 보고 깜짝 놀랐어요."
+    },
+    {
+      "sentenceId": "s14",
+      "page": 3,
+      "roleId": "elder",
+      "text": "이상하다. 분명히 옮겼는데 볏단이 그대로네."
+    },
+    {
+      "sentenceId": "s15",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "형이 말했어요."
+    },
+    {
+      "sentenceId": "s16",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "아우도 고개를 갸웃하며 말했어요."
+    },
+    {
+      "sentenceId": "s17",
+      "page": 3,
+      "roleId": "younger",
+      "text": "참 이상하다. 내 볏단도 줄지 않았어."
+    },
+    {
+      "sentenceId": "s18",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "그날 밤에도 형제는 서로 몰래 볏단을 날랐어요."
+    },
+    {
+      "sentenceId": "s19",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "하지만 아침이 되면 볏단은 또 그대로였어요."
+    },
+    {
+      "sentenceId": "s20",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "사흘째 밤, 하늘에 둥근 달이 환하게 떴어요."
+    },
+    {
+      "sentenceId": "s21",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "형은 볏단을 지고 아우의 논으로 걸어갔어요."
+    },
+    {
+      "sentenceId": "s22",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "아우도 볏단을 지고 형의 논으로 걸어갔어요."
+    },
+    {
+      "sentenceId": "s23",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "둘은 논두렁 한가운데에서 딱 마주쳤어요."
+    },
+    {
+      "sentenceId": "s24",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "형이 깜짝 놀라 물었어요."
+    },
+    {
+      "sentenceId": "s25",
+      "page": 4,
+      "roleId": "elder",
+      "text": "아우야, 이 밤중에 볏단을 지고 어디 가니?"
+    },
+    {
+      "sentenceId": "s26",
+      "page": 4,
+      "roleId": "younger",
+      "text": "형님이야말로 어디 가세요?"
+    },
+    {
+      "sentenceId": "s27",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "아우가 되물었어요."
+    },
+    {
+      "sentenceId": "s28",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "형제는 서로의 볏단을 보고 그제야 까닭을 알았어요."
+    },
+    {
+      "sentenceId": "s29",
+      "page": 5,
+      "roleId": "elder",
+      "text": "아우야, 네가 내 논에 볏단을 가져다 놓았구나."
+    },
+    {
+      "sentenceId": "s30",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "형이 웃으며 말했어요."
+    },
+    {
+      "sentenceId": "s31",
+      "page": 5,
+      "roleId": "younger",
+      "text": "형님도 제 논에 가져다 놓으셨군요."
+    },
+    {
+      "sentenceId": "s32",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "아우가 대답했어요."
+    },
+    {
+      "sentenceId": "s33",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "형제는 볏단을 내려놓고 서로 꼭 안아 주었어요."
+    },
+    {
+      "sentenceId": "s34",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "그 뒤로도 형과 아우는 오래오래 사이좋게 살았답니다."
+    }
+  ]
+}

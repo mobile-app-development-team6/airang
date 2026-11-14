@@ -1,0 +1,15 @@
+{
+  "storyId": "sunwind",
+  "title": "해님과 바람",
+  "description": "해님과 바람이 나그네의 외투를 벗기는 내기를 하는 이야기예요.",
+  "source": "이솝 우화 「북풍과 해」",
+  "adaptedBy": "AIRANG 팀",
+  "ageMinMonths": 36,
+  "ageMaxMonths": 72,
+  "roles": [
+    { "id": "narrator", "name": "이야기꾼" },
+    { "id": "sun", "name": "해님" },
+    { "id": "wind", "name": "바람" },
+    { "id": "traveler", "name": "나그네" }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "storyId": "citymouse",
+  "title": "시골 쥐와 서울 쥐",
+  "description": "서울 구경을 간 시골 쥐가 마음 편한 우리 집이 좋다는 것을 알게 되는 이야기예요.",
+  "source": "이솝 우화 「시골 쥐와 서울 쥐」",
+  "adaptedBy": "AIRANG 팀",
+  "ageMinMonths": 36,
+  "ageMaxMonths": 72,
+  "roles": [
+    { "id": "narrator", "name": "이야기꾼" },
+    { "id": "country", "name": "시골 쥐" },
+    { "id": "city", "name": "서울 쥐" }
+  ]
+}

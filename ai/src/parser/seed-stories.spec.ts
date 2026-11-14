@@ -1,12 +1,30 @@
 import { compareWithAnswer, validateAnswer } from './answer.js';
 import { parseStory } from './parser.js';
+import { readingProblems, shelfProblems } from './reading-rules.js';
 import { listStoryIds, loadAnswer, loadMeta, loadText } from './seed.js';
 
 const storyIds = listStoryIds();
 
 describe('seed stories', () => {
   it('has the stories reviewed so far', () => {
-    expect(storyIds).toEqual(['goldaxe', 'haedal', 'tortoise']);
+    expect(storyIds).toEqual([
+      'antgrass',
+      'brothers',
+      'citymouse',
+      'goldaxe',
+      'gotgam',
+      'haedal',
+      'hokburi',
+      'jara',
+      'lionmouse',
+      'sunwind',
+      'tortoise',
+      'turnip',
+    ]);
+  });
+
+  it('has no two books a reader could not tell apart', () => {
+    expect(shelfProblems(storyIds.map(loadAnswer))).toEqual([]);
   });
 
   describe.each(storyIds)('%s', (storyId) => {
@@ -16,6 +34,10 @@ describe('seed stories', () => {
 
     it('has an answer the backend contract accepts', () => {
       expect(validateAnswer(answer)).toEqual([]);
+    });
+
+    it('is ready to be read aloud to a child', () => {
+      expect(readingProblems(answer)).toEqual([]);
     });
 
     it('is reproduced by the parser sentence for sentence', () => {
@@ -29,11 +51,10 @@ describe('seed stories', () => {
     });
 
     it('keeps the answer in step with the meta file', () => {
-      expect(answer.storyId).toBe(storyId);
-      expect(meta.storyId).toBe(storyId);
-      expect(answer.title).toBe(meta.title);
+      const { roles, ...fields } = meta;
+      expect(answer).toMatchObject(fields);
       expect(answer.roles).toEqual(
-        meta.roles.map((role) => ({ roleId: role.id, name: role.name })),
+        roles.map((role) => ({ roleId: role.id, name: role.name })),
       );
     });
   });
