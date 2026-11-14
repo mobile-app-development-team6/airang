@@ -204,7 +204,9 @@ export function parseStory(raw: string, roles: RoleEntry[]): ParseResult {
     const narrationAt = (at: number) =>
       items[at]?.kind === 'narration' ? at : -1;
     const prev = narrationAt(index - 1);
-    const next = narrationAt(index + 1);
+    // The next page is a new scene, so its first sentence cannot name this speaker.
+    const next =
+      items[index + 1]?.page === item.page ? narrationAt(index + 1) : -1;
     let trailing = false;
     const claim = (at: number, text = items[at].text) => {
       const speaker = speakerOf(text, aliases);

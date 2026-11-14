@@ -239,6 +239,28 @@ describe('speaker of a quote', () => {
     expect(result.unresolved).toEqual(['s1']);
   });
 
+  it('does not take the speaker from the first sentence of the next page', () => {
+    expect(
+      spoken(
+        '곰이 물었어요. "어디 가니?" "숲에 가." 토끼가 대답했어요. "나도 갈래."\n---\n토끼가 말했어요. "좋아!"',
+      ),
+    ).toEqual([
+      'bear:어디 가니?',
+      'rabbit:숲에 가.',
+      'bear:나도 갈래.',
+      'rabbit:좋아!',
+    ]);
+  });
+
+  it('leaves a quote that ends a page unknown when only the next page names someone', () => {
+    const result = parse('"누구세요?"\n---\n곰이 물었어요.');
+    expect(result.sentences[0].roleId).toBe(UNKNOWN_ROLE);
+  });
+
+  it('still reads a leading clause that ends the page before', () => {
+    expect(spoken('곰이 말했어요.\n---\n"가자."')).toEqual(['bear:가자.']);
+  });
+
   it('does not alternate when only one speaker is known', () => {
     expect(spoken('곰이 말했어요. "가자." "어디로?"')).toEqual([
       'bear:가자.',
