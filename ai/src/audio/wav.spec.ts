@@ -1,4 +1,10 @@
-import { encodeWav, readWavInfo, toneWav, WavFormatError } from './wav.js';
+import {
+  encodeWav,
+  pcmToWav,
+  readWavInfo,
+  toneWav,
+  WavFormatError,
+} from './wav.js';
 
 /** Inserts an extra chunk between the format and data chunks, as recorders do. */
 function withExtraChunk(wav: Buffer, id: string, body: Buffer): Buffer {
@@ -142,5 +148,36 @@ describe('toneWav', () => {
 
   it('never returns an empty clip', () => {
     expect(readWavInfo(toneWav(0, 220)).dataBytes).toBe(2);
+  });
+});
+
+describe('pcmToWav', () => {
+  it('puts a header in front of raw samples without changing them', () => {
+    const pcm = Buffer.alloc(48000);
+    for (let index = 0; index < pcm.length; index += 2) {
+      pcm.writeInt16LE((index * 13) % 30000, index);
+    }
+    const wav = pcmToWav(pcm, 24000);
+    expect(readWavInfo(wav)).toEqual({
+      sampleRate: 24000,
+      channels: 1,
+      bitsPerSample: 16,
+      dataBytes: 48000,
+      durationMs: 1000,
+    });
+    expect(wav.subarray(44).equals(pcm)).toBe(true);
+  });
+
+  it('gives the same file as encodeWav', () => {
+    const samples = Int16Array.from([0, 1, -1, 32767, -32768]);
+    const pcm = Buffer.alloc(10);
+    samples.forEach((value, index) => pcm.writeInt16LE(value, index * 2));
+    expect(pcmToWav(pcm, 8000).equals(encodeWav(samples, 8000))).toBe(true);
+  });
+
+  it('drops half a sample at the end', () => {
+    const wav = pcmToWav(Buffer.alloc(101), 16000);
+    expect(wav.length).toBe(44 + 100);
+    expect(readWavInfo(wav).dataBytes).toBe(100);
   });
 });

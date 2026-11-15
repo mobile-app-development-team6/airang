@@ -1,0 +1,502 @@
+import { readWavInfo, toneWav } from '../audio/wav.js';
+import {
+  ElevenLabsVoiceProvider,
+  toProviderError,
+} from './elevenlabs-voice-provider.js';
+import type { ElevenLabsOptions } from './elevenlabs-voice-provider.js';
+import { createVoiceProvider } from './voice-provider.module.js';
+import { ProviderError } from './voice-provider.js';
+import type { ProviderErrorCode } from './voice-provider.js';
+
+const KEY = 'unit-test-only-elevenlabs-key';
+const VOICE = 'c38kUX8pkfYO2kHyqfFy';
+
+interface Call {
+  url: string;
+  method: string;
+  headers: Record<string, string>;
+  body: BodyInit | null | undefined;
+  signal: AbortSignal | null | undefined;
+}
+
+type Answer = Response | Error | ((call: Call) => Promise<Response>);
+
+/** A stand-in for fetch that answers in order and remembers what it was sent. */
+function setup(answers: Answer[], options: Partial<ElevenLabsOptions> = {}) {
+  const calls: Call[] = [];
+  const logs: string[] = [];
+  const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const call: Call = {
+      url: String(input),
+      method: init?.method ?? 'GET',
+      headers: (init?.headers ?? {}) as Record<string, string>,
+      body: init?.body,
+      signal: init?.signal,
+    };
+    calls.push(call);
+    const answer = answers.shift();
+    if (!answer) throw new Error('no answer left');
+    if (answer instanceof Error) throw answer;
+    return answer instanceof Response ? answer : answer(call);
+  }) as typeof fetch;
+  const provider = new ElevenLabsVoiceProvider({
+    apiKey: KEY,
+    fetchFn,
+    log: (message) => logs.push(message),
+    ...options,
+  });
+  return { provider, calls, logs };
+}
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+const failure = (status: number, vendorCode?: string) =>
+  json(
+    status,
+    vendorCode
+      ? { detail: { status: vendorCode, message: 'vendor text' } }
+      : { detail: 'vendor text' },
+  );
+const audio = (bytes: Buffer) =>
+  new Response(new Uint8Array(bytes), { status: 200 });
+/** One second of raw 16-bit samples at the rate the provider asks for. */
+const pcm = (samples = 24000) => {
+  const buffer = Buffer.alloc(samples * 2);
+  for (let index = 0; index < samples; index += 1) {
+    buffer.writeInt16LE((index * 37) % 2000, index * 2);
+  }
+  return buffer;
+};
+
+const sample = () => toneWav(1000, 200);
+const clone = (provider: ElevenLabsVoiceProvider) =>
+  provider.cloneVoice({
+    label: 'airang-v_0001',
+    sample: sample(),
+    sampleContentType: 'audio/wav',
+  });
+const read = (provider: ElevenLabsVoiceProvider, speed?: number) =>
+  provider.synthesize({
+    text: '옛날 옛날에 호랑이가 살았어요.',
+    providerVoiceId: VOICE,
+    speed,
+  });
+
+async function codeOf(task: Promise<unknown>): Promise<{
+  code: ProviderErrorCode;
+  retryable: boolean;
+  message: string;
+}> {
+  try {
+    await task;
+  } catch (error) {
+    if (error instanceof ProviderError) {
+      return {
+        code: error.code,
+        retryable: error.retryable,
+        message: error.message,
+      };
+    }
+    throw error;
+  }
+  throw new Error('expected the call to fail');
+}
+
+describe('ElevenLabsVoiceProvider', () => {
+  it('is a real provider and names its model and format', () => {
+    const { provider } = setup([]);
+    expect(provider.name).toBe('elevenlabs');
+    expect(provider.simulated).toBe(false);
+    expect(provider.model).toBe('eleven_multilingual_v2/pcm_24000');
+    expect(setup([], { modelId: 'eleven_flash_v2_5' }).provider.model).toBe(
+      'eleven_flash_v2_5/pcm_24000',
+    );
+  });
+
+  it('is built by createVoiceProvider from the settings', () => {
+    expect(
+      createVoiceProvider('elevenlabs', 0, { apiKey: KEY }),
+    ).toBeInstanceOf(ElevenLabsVoiceProvider);
+    expect(() => createVoiceProvider('elevenlabs')).toThrow(
+      'ElevenLabs settings are missing',
+    );
+  });
+
+  describe('cloneVoice', () => {
+    it('uploads the sample and returns the id of the new voice', async () => {
+      const { provider, calls } = setup([
+        json(200, { voice_id: VOICE, requires_verification: false }),
+      ]);
+      await expect(clone(provider)).resolves.toEqual({
+        providerVoiceId: VOICE,
+      });
+
+      expect(calls).toHaveLength(1);
+      expect(calls[0].url).toBe('https://api.elevenlabs.io/v1/voices/add');
+      expect(calls[0].method).toBe('POST');
+      expect(calls[0].headers['xi-api-key']).toBe(KEY);
+      // fetch must set the multipart boundary itself.
+      expect(calls[0].headers['Content-Type']).toBeUndefined();
+
+      const form = calls[0].body as FormData;
+      expect(form.get('name')).toBe('airang-v_0001');
+      const file = form.get('files') as File;
+      expect(file.name).toBe('sample.wav');
+      expect(file.type).toBe('audio/wav');
+      expect(Buffer.from(await file.arrayBuffer()).equals(sample())).toBe(true);
+      expect([...form.keys()].sort()).toEqual(['files', 'name']);
+    });
+
+    it.each([
+      ['an answer without an id', json(200, { requires_verification: false })],
+      ['an id that is not a plain id', json(200, { voice_id: '../voices' })],
+      ['an answer that is not JSON', audio(Buffer.from('ok'))],
+    ])('fails for good on %s', async (_, answer) => {
+      const { provider, calls } = setup([answer]);
+      expect(await codeOf(clone(provider))).toMatchObject({
+        code: 'UNAVAILABLE',
+        retryable: false,
+      });
+      expect(calls).toHaveLength(1);
+    });
+
+    it('removes a voice that needs verification and fails for good', async () => {
+      const { provider, calls } = setup([
+        json(200, { voice_id: VOICE, requires_verification: true }),
+        json(200, { status: 'ok' }),
+      ]);
+      expect(await codeOf(clone(provider))).toMatchObject({
+        code: 'UNAVAILABLE',
+        retryable: false,
+      });
+      expect(calls.map((call) => [call.method, call.url])).toEqual([
+        ['POST', 'https://api.elevenlabs.io/v1/voices/add'],
+        ['DELETE', `https://api.elevenlabs.io/v1/voices/${VOICE}`],
+      ]);
+    });
+
+    it.each([
+      [400, undefined, 'INVALID_SAMPLE', false],
+      [413, undefined, 'INVALID_SAMPLE', false],
+      [422, undefined, 'INVALID_SAMPLE', false],
+      [400, 'voice_limit_reached', 'QUOTA_EXCEEDED', false],
+      [401, 'quota_exceeded', 'QUOTA_EXCEEDED', false],
+      [401, 'invalid_api_key', 'AUTH_FAILED', false],
+      [403, undefined, 'AUTH_FAILED', false],
+      [429, 'too_many_concurrent_requests', 'RATE_LIMITED', true],
+      [500, undefined, 'UNAVAILABLE', true],
+      [503, undefined, 'UNAVAILABLE', true],
+    ] as const)(
+      'turns http %i %s into %s',
+      async (status, vendorCode, code, retryable) => {
+        const { provider } = setup([failure(status, vendorCode)]);
+        expect(await codeOf(clone(provider))).toMatchObject({
+          code,
+          retryable,
+        });
+      },
+    );
+  });
+
+  describe('deleteVoice', () => {
+    it('asks the vendor to delete the voice', async () => {
+      const { provider, calls } = setup([json(200, { status: 'ok' })]);
+      await expect(provider.deleteVoice(VOICE)).resolves.toBeUndefined();
+      expect(calls).toHaveLength(1);
+      expect(calls[0].url).toBe(`https://api.elevenlabs.io/v1/voices/${VOICE}`);
+      expect(calls[0].method).toBe('DELETE');
+      expect(calls[0].headers['xi-api-key']).toBe(KEY);
+    });
+
+    it.each([
+      [404, undefined],
+      [400, 'voice_not_found'],
+      [400, 'voice_does_not_exist'],
+    ] as const)(
+      'treats a voice that is already gone as deleted (http %i %s)',
+      async (status, vendorCode) => {
+        const { provider } = setup([failure(status, vendorCode)]);
+        await expect(provider.deleteVoice(VOICE)).resolves.toBeUndefined();
+      },
+    );
+
+    it.each(['mock_0123456789abcdef0123456789abcdef', '../user', 'a b', ''])(
+      'does not send %j, which the vendor never issued',
+      async (id) => {
+        const { provider, calls } = setup([]);
+        await expect(provider.deleteVoice(id)).resolves.toBeUndefined();
+        expect(calls).toHaveLength(0);
+      },
+    );
+
+    it.each([
+      [401, 'invalid_api_key', 'AUTH_FAILED', false],
+      [429, undefined, 'RATE_LIMITED', true],
+      [500, undefined, 'UNAVAILABLE', true],
+      [400, 'something_else', 'UNAVAILABLE', false],
+      [422, undefined, 'UNAVAILABLE', false],
+    ] as const)(
+      'does not claim deletion on http %i %s',
+      async (status, vendorCode, code, retryable) => {
+        const { provider } = setup([failure(status, vendorCode)]);
+        expect(await codeOf(provider.deleteVoice(VOICE))).toMatchObject({
+          code,
+          retryable,
+        });
+      },
+    );
+  });
+
+  describe('synthesize', () => {
+    it('sends the text and model and wraps the samples in a WAV', async () => {
+      const samples = pcm();
+      const { provider, calls } = setup([audio(samples)]);
+      const result = await read(provider);
+
+      expect(calls).toHaveLength(1);
+      expect(calls[0].url).toBe(
+        `https://api.elevenlabs.io/v1/text-to-speech/${VOICE}?output_format=pcm_24000`,
+      );
+      expect(calls[0].method).toBe('POST');
+      expect(calls[0].headers).toEqual({
+        'Content-Type': 'application/json',
+        'xi-api-key': KEY,
+      });
+      expect(JSON.parse(calls[0].body as string)).toEqual({
+        text: '옛날 옛날에 호랑이가 살았어요.',
+        model_id: 'eleven_multilingual_v2',
+      });
+
+      expect(result.contentType).toBe('audio/wav');
+      expect(result.durationMs).toBe(1000);
+      expect(readWavInfo(result.audio)).toMatchObject({
+        sampleRate: 24000,
+        channels: 1,
+        bitsPerSample: 16,
+        dataBytes: samples.length,
+      });
+      expect(result.audio.subarray(44).equals(samples)).toBe(true);
+    });
+
+    it('sends the speed only when it is not the normal pace', async () => {
+      const { provider, calls } = setup([audio(pcm()), audio(pcm())], {
+        modelId: 'eleven_flash_v2_5',
+      });
+      await read(provider, 0.8);
+      await read(provider, 1);
+      expect(JSON.parse(calls[0].body as string)).toEqual({
+        text: '옛날 옛날에 호랑이가 살았어요.',
+        model_id: 'eleven_flash_v2_5',
+        voice_settings: { speed: 0.8 },
+      });
+      expect(JSON.parse(calls[1].body as string)).not.toHaveProperty(
+        'voice_settings',
+      );
+    });
+
+    it('keeps a WAV answer as it is', async () => {
+      const wav = toneWav(700, 300, 22050);
+      const { provider } = setup([audio(wav)]);
+      const result = await read(provider);
+      expect(result.audio.equals(wav)).toBe(true);
+      expect(result.durationMs).toBe(700);
+    });
+
+    it.each([
+      ['nothing', Buffer.alloc(0)],
+      ['half a sample', Buffer.alloc(4801)],
+      ['a broken WAV', Buffer.from('RIFF0000WAVEnope')],
+      ['an empty WAV', toneWav(1, 200).subarray(0, 44)],
+    ])('retries later when the answer is %s', async (_, bytes) => {
+      const { provider, logs } = setup([audio(bytes)]);
+      expect(await codeOf(read(provider))).toMatchObject({
+        code: 'UNAVAILABLE',
+        retryable: true,
+      });
+      expect(logs).toEqual([
+        'elevenlabs synthesize failed: answer is not usable audio',
+      ]);
+    });
+
+    it.each([
+      ['empty text', { text: '   ', providerVoiceId: VOICE }, 'INVALID_TEXT'],
+      [
+        'a speed out of range',
+        { text: '안녕', providerVoiceId: VOICE, speed: 2 },
+        'INVALID_TEXT',
+      ],
+      [
+        'a voice id from another provider',
+        { text: '안녕', providerVoiceId: 'mock_0123' },
+        'VOICE_NOT_FOUND',
+      ],
+      [
+        'a voice id that would change the path',
+        { text: '안녕', providerVoiceId: '../../v1/user' },
+        'VOICE_NOT_FOUND',
+      ],
+    ] as const)(
+      'refuses %s without calling the vendor',
+      async (_, input, code) => {
+        const { provider, calls } = setup([]);
+        expect(await codeOf(provider.synthesize(input))).toMatchObject({
+          code,
+          retryable: false,
+        });
+        expect(calls).toHaveLength(0);
+      },
+    );
+
+    it.each([
+      [404, undefined, 'VOICE_NOT_FOUND', false],
+      [400, 'voice_not_found', 'VOICE_NOT_FOUND', false],
+      [400, 'max_character_limit_exceeded', 'INVALID_TEXT', false],
+      [422, undefined, 'INVALID_TEXT', false],
+      [401, 'quota_exceeded', 'QUOTA_EXCEEDED', false],
+      [401, 'invalid_api_key', 'AUTH_FAILED', false],
+      [408, undefined, 'TIMEOUT', true],
+      [429, 'system_busy', 'RATE_LIMITED', true],
+      [502, undefined, 'UNAVAILABLE', true],
+    ] as const)(
+      'turns http %i %s into %s',
+      async (status, vendorCode, code, retryable) => {
+        const { provider } = setup([failure(status, vendorCode)]);
+        expect(await codeOf(read(provider))).toMatchObject({ code, retryable });
+      },
+    );
+
+    it('gives up when the vendor does not answer in time', async () => {
+      const { provider, calls, logs } = setup(
+        [
+          (call) =>
+            new Promise<Response>((_, reject) => {
+              call.signal?.addEventListener('abort', () =>
+                reject(call.signal?.reason as Error),
+              );
+            }),
+        ],
+        { timeoutMs: 30 },
+      );
+      const startedAt = Date.now();
+      expect(await codeOf(read(provider))).toMatchObject({
+        code: 'TIMEOUT',
+        retryable: true,
+      });
+      expect(Date.now() - startedAt).toBeLessThan(2000);
+      expect(calls[0].signal).toBeInstanceOf(AbortSignal);
+      expect(logs).toEqual([
+        'elevenlabs synthesize failed: no answer -> TIMEOUT',
+      ]);
+    });
+
+    it('reports a failed connection as unavailable', async () => {
+      const { provider } = setup([new TypeError('fetch failed')]);
+      expect(await codeOf(read(provider))).toMatchObject({
+        code: 'UNAVAILABLE',
+        retryable: true,
+      });
+    });
+
+    it('reports an answer that breaks off as unavailable', async () => {
+      const broken = new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new Uint8Array(100));
+            controller.error(new TypeError('terminated'));
+          },
+        }),
+        { status: 200 },
+      );
+      const { provider } = setup([broken]);
+      expect(await codeOf(read(provider))).toMatchObject({
+        code: 'UNAVAILABLE',
+        retryable: true,
+      });
+    });
+  });
+
+  describe('what leaves the provider', () => {
+    it('uses another address when one is given, without a doubled slash', async () => {
+      const { provider, calls } = setup([json(200, { status: 'ok' })], {
+        baseUrl: 'https://api.eu.residency.elevenlabs.io/',
+      });
+      await provider.deleteVoice(VOICE);
+      expect(calls[0].url).toBe(
+        `https://api.eu.residency.elevenlabs.io/v1/voices/${VOICE}`,
+      );
+    });
+
+    it('never puts the key or the vendor text in an error or a log line', async () => {
+      const { provider, logs } = setup([
+        json(401, {
+          detail: {
+            status: 'invalid_api_key',
+            message: `The key ${KEY} is not valid for user someone@example.com`,
+          },
+        }),
+      ]);
+      const error = await codeOf(read(provider));
+      expect(error.message).toBe('AUTH_FAILED');
+      expect(logs).toEqual([
+        'elevenlabs synthesize failed: http 401 invalid_api_key -> AUTH_FAILED',
+      ]);
+      expect(JSON.stringify([error, logs])).not.toContain(KEY);
+      expect(JSON.stringify([error, logs])).not.toContain('someone@');
+    });
+
+    it.each([
+      ['a sentence', { detail: { status: `bad key ${KEY}` } }],
+      ['a number', { detail: { status: 42 } }],
+      ['missing, with a text detail', { detail: 'plain text' }],
+      ['in another shape', { error: 'invalid_output_format' }],
+      ['missing, with a null body', null],
+    ])('ignores a vendor code that is %s', async (_, body) => {
+      const { provider, logs } = setup([json(400, body)]);
+      expect((await codeOf(read(provider))).code).toBe('INVALID_TEXT');
+      expect(logs).toEqual([
+        'elevenlabs synthesize failed: http 400 -> INVALID_TEXT',
+      ]);
+    });
+
+    it('reads the vendor code from detail.code as well', async () => {
+      const { provider } = setup([
+        json(400, { detail: { code: 'voice_not_found' } }),
+      ]);
+      expect((await codeOf(read(provider))).code).toBe('VOICE_NOT_FOUND');
+    });
+
+    it('says nothing when a request succeeds', async () => {
+      const { provider, logs } = setup([audio(pcm())]);
+      await read(provider);
+      expect(logs).toEqual([]);
+    });
+  });
+});
+
+describe('toProviderError', () => {
+  it('lets a used-up plan win over the http status', () => {
+    for (const status of [400, 401, 403, 429]) {
+      expect(toProviderError('synthesize', status, 'quota_exceeded').code).toBe(
+        'QUOTA_EXCEEDED',
+      );
+    }
+  });
+
+  it('does not retry a used-up plan', () => {
+    expect(
+      toProviderError('cloneVoice', 400, 'voice_limit_reached'),
+    ).toMatchObject({ code: 'QUOTA_EXCEEDED', retryable: false });
+  });
+
+  it('names what was wrong with the request by operation', () => {
+    expect(toProviderError('cloneVoice', 400, '').code).toBe('INVALID_SAMPLE');
+    expect(toProviderError('synthesize', 400, '').code).toBe('INVALID_TEXT');
+    expect(toProviderError('deleteVoice', 400, '')).toMatchObject({
+      code: 'UNAVAILABLE',
+      retryable: false,
+    });
+  });
+});
