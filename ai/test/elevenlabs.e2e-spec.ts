@@ -1,0 +1,346 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { IncomingMessage, Server, ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { readWavInfo, toneWav } from '../src/audio/wav.js';
+
+const KEY = 'e2e-only-service-key-0001';
+const VENDOR_KEY = 'e2e-only-elevenlabs-key-0001';
+const SAMPLE_RATE = 24000;
+const MS_PER_CHARACTER = 100;
+
+interface VendorCall {
+  method: string;
+  path: string;
+  query: string;
+  apiKey: string | undefined;
+  contentType: string;
+  body: Buffer;
+}
+
+interface JobBody {
+  jobId: string;
+  status: string;
+  sentences: Array<{
+    sentenceId: string;
+    status: string;
+    audioUrl?: string;
+    durationMs?: number;
+    errorCode?: string;
+  }>;
+}
+
+/**
+ * Stands in for api.elevenlabs.io on this machine. It answers the three routes
+ * the provider uses, in the shapes the ElevenLabs reference documents, and
+ * keeps what it was sent. It makes no sound: a clip is silence whose length
+ * follows the text.
+ */
+class FakeElevenLabs {
+  readonly calls: VendorCall[] = [];
+  readonly voices = new Set<string>();
+  /** Answers to give before the normal one, first in first out. */
+  readonly failures: Array<{ status: number; vendorCode: string }> = [];
+  private readonly server: Server;
+
+  constructor() {
+    this.server = createServer((req, res) => {
+      void this.handle(req, res);
+    });
+  }
+
+  async start(): Promise<string> {
+    await new Promise<void>((resolve) =>
+      this.server.listen(0, '127.0.0.1', resolve),
+    );
+    const { port } = this.server.address() as AddressInfo;
+    return `http://127.0.0.1:${port}`;
+  }
+
+  stop(): Promise<void> {
+    return new Promise((resolve) => this.server.close(() => resolve()));
+  }
+
+  of(method: string, start: string): VendorCall[] {
+    return this.calls.filter(
+      (call) => call.method === method && call.path.startsWith(start),
+    );
+  }
+
+  private async handle(req: IncomingMessage, res: ServerResponse) {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(chunk as Buffer);
+    const url = new URL(req.url ?? '/', 'http://fake');
+    this.calls.push({
+      method: req.method ?? '',
+      path: url.pathname,
+      query: url.search,
+      apiKey: req.headers['xi-api-key'] as string | undefined,
+      contentType: req.headers['content-type'] ?? '',
+      body: Buffer.concat(chunks),
+    });
+    const send = (status: number, body: unknown) => {
+      res.writeHead(status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(body));
+    };
+    const refuse = (status: number, vendorCode: string) =>
+      send(status, { detail: { status: vendorCode, message: 'vendor text' } });
+
+    if (req.headers['xi-api-key'] !== VENDOR_KEY) {
+      return refuse(401, 'invalid_api_key');
+    }
+    const failure = this.failures.shift();
+    if (failure) return refuse(failure.status, failure.vendorCode);
+
+    if (req.method === 'POST' && url.pathname === '/v1/voices/add') {
+      const voiceId = `FakeVoice${String(this.voices.size + 1).padStart(11, '0')}`;
+      this.voices.add(voiceId);
+      return send(200, { voice_id: voiceId, requires_verification: false });
+    }
+    const voiceId = url.pathname.split('/').pop() ?? '';
+    if (req.method === 'DELETE' && url.pathname.startsWith('/v1/voices/')) {
+      if (!this.voices.delete(voiceId)) return refuse(400, 'voice_not_found');
+      return send(200, { status: 'ok' });
+    }
+    if (
+      req.method === 'POST' &&
+      url.pathname.startsWith('/v1/text-to-speech/')
+    ) {
+      if (!this.voices.has(voiceId)) return refuse(400, 'voice_not_found');
+      const { text } = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
+        text: string;
+      };
+      const samples = Math.round(
+        (text.length * MS_PER_CHARACTER * SAMPLE_RATE) / 1000,
+      );
+      res.writeHead(200, { 'Content-Type': 'audio/mpeg' });
+      return res.end(Buffer.alloc(samples * 2));
+    }
+    return refuse(404, 'not_found');
+  }
+}
+
+describe('ElevenLabs provider behind the routes (e2e)', () => {
+  let app: NestExpressApplication;
+  let vendor: FakeElevenLabs;
+  let directory: string;
+  let mom: string;
+
+  const api = (method: 'get' | 'post' | 'delete', path: string) =>
+    request(app.getHttpServer())
+      [method](`/v1/${path}`)
+      .set('Authorization', `Bearer ${KEY}`);
+
+  const sample = toneWav(1500, 220);
+
+  const register = async (key: string) => {
+    const created = await api('post', 'voices')
+      .send({
+        familyId: 'family-kim',
+        sampleMediaId: `media-${key}`,
+        idempotencyKey: key,
+        sampleBase64: sample.toString('base64'),
+        sampleContentType: 'audio/wav',
+      })
+      .expect(200);
+    return created.body as { voiceId: string; status: string };
+  };
+
+  const voice = async (voiceId: string) => {
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      const read = await api('get', `voices/${voiceId}`).expect(200);
+      const body = read.body as { status: string; errorCode?: string };
+      if (body.status !== 'pending') return body;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    throw new Error('voice stayed pending');
+  };
+
+  const job = async (key: string, texts: string[]) => {
+    const created = await api('post', 'story-jobs')
+      .send({
+        familyId: 'family-kim',
+        storyId: 'lionmouse',
+        idempotencyKey: key,
+        sentences: texts.map((text, index) => ({
+          sentenceId: `s${index + 1}`,
+          text,
+          voiceId: mom,
+        })),
+      })
+      .expect(200);
+    let body = created.body as JobBody;
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      if (!body.sentences.some((s) => s.status === 'pending')) return body;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      body = (await api('get', `story-jobs/${body.jobId}`).expect(200))
+        .body as JobBody;
+    }
+    throw new Error('job stayed pending');
+  };
+
+  beforeAll(async () => {
+    vendor = new FakeElevenLabs();
+    directory = mkdtempSync(join(tmpdir(), 'airang-ai-e2e-elevenlabs-'));
+    process.env.NODE_ENV = 'test';
+    process.env.AI_SERVICE_KEY = KEY;
+    process.env.VOICE_PROVIDER = 'elevenlabs';
+    process.env.ELEVENLABS_API_KEY = VENDOR_KEY;
+    process.env.ELEVENLABS_BASE_URL = await vendor.start();
+    process.env.ELEVENLABS_MODEL = 'eleven_flash_v2_5';
+    process.env.ELEVENLABS_TIMEOUT_MS = '5000';
+    process.env.AI_DATABASE_PATH = ':memory:';
+    process.env.AI_AUDIO_DIR = join(directory, 'audio');
+    process.env.AUDIO_PUBLIC_BASE_URL = 'https://audio.example.test/v1';
+    process.env.VOICE_SAMPLE_MIN_SECONDS = '1';
+    process.env.TTS_RETRY_BASE_MS = '0';
+    const { AppModule } = await import('../src/app.module.js');
+    const { configureApp } = await import('../src/configure-app.js');
+
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+    moduleRef.useLogger(false);
+    app = moduleRef.createNestApplication<NestExpressApplication>();
+    configureApp(app);
+    await app.init();
+  });
+
+  afterAll(async () => {
+    await app?.close();
+    await vendor.stop();
+    rmSync(directory, { recursive: true, force: true });
+  });
+
+  it('reports a real provider', async () => {
+    const status = await api('get', 'status').expect(200);
+    expect(status.body).toMatchObject({
+      voiceProvider: 'elevenlabs',
+      simulated: false,
+    });
+    expect(JSON.stringify(status.body)).not.toContain(VENDOR_KEY);
+  });
+
+  it('uploads the sample under our own id and nothing about the family', async () => {
+    const created = await register('voice-mom');
+    mom = created.voiceId;
+    expect(await voice(mom)).toMatchObject({ status: 'ready' });
+
+    const [upload] = vendor.of('POST', '/v1/voices/add');
+    expect(upload.apiKey).toBe(VENDOR_KEY);
+    expect(upload.contentType).toMatch(/^multipart\/form-data; boundary=/);
+    expect(upload.body.includes(sample)).toBe(true);
+    const text = upload.body.toString('latin1');
+    expect(text).toContain(`name="name"\r\n\r\nairang-${mom}\r\n`);
+    expect(text).toContain('name="files"; filename="sample.wav"');
+    expect(text).toContain('Content-Type: audio/wav');
+    expect(text).not.toContain('family-kim');
+    expect(text).not.toContain('media-voice-mom');
+  });
+
+  it('reads a story in the cloned voice and serves it as WAV', async () => {
+    const texts = ['사자가 낮잠을 자고 있었어요.', '누가 내 낮잠을 깨웠느냐!'];
+    const body = await job('job-1', texts);
+    expect(body.status).toBe('completed');
+
+    const [voiceId] = [...vendor.voices];
+    const sent = vendor.of('POST', '/v1/text-to-speech/');
+    expect(sent).toHaveLength(2);
+    for (const call of sent) {
+      expect(call.path).toBe(`/v1/text-to-speech/${voiceId}`);
+      expect(call.query).toBe('?output_format=pcm_24000');
+      expect(call.apiKey).toBe(VENDOR_KEY);
+      expect(call.contentType).toBe('application/json');
+    }
+    expect(
+      sent.map((call) => JSON.parse(call.body.toString('utf8')) as unknown),
+    ).toEqual(
+      expect.arrayContaining(
+        texts.map((text) => ({ text, model_id: 'eleven_flash_v2_5' })),
+      ),
+    );
+
+    const first = body.sentences[0];
+    expect(first.durationMs).toBe(texts[0].length * MS_PER_CHARACTER);
+    const url = new URL(first.audioUrl ?? '');
+    const audio = await request(app.getHttpServer())
+      .get(url.pathname + url.search)
+      .buffer(true)
+      .parse((res, done) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () => done(null, Buffer.concat(chunks)));
+      })
+      .expect(200)
+      .expect('Content-Type', /audio\/wav/);
+    expect(readWavInfo(audio.body as Buffer)).toMatchObject({
+      sampleRate: SAMPLE_RATE,
+      channels: 1,
+      bitsPerSample: 16,
+      durationMs: first.durationMs,
+    });
+  });
+
+  it('does not pay twice for a sentence it already has', async () => {
+    const before = vendor.of('POST', '/v1/text-to-speech/').length;
+    const body = await job('job-2', ['사자가 낮잠을 자고 있었어요.']);
+    expect(body.status).toBe('completed');
+    expect(vendor.of('POST', '/v1/text-to-speech/')).toHaveLength(before);
+  });
+
+  it('tries again when the vendor is busy', async () => {
+    const before = vendor.of('POST', '/v1/text-to-speech/').length;
+    vendor.failures.push({ status: 429, vendorCode: 'system_busy' });
+    const body = await job('job-3', ['생쥐가 쪼르르 달려왔어요.']);
+    expect(body.sentences[0].status).toBe('completed');
+    expect(vendor.of('POST', '/v1/text-to-speech/')).toHaveLength(before + 2);
+  });
+
+  it('stops at once when the plan has no credits left', async () => {
+    const before = vendor.of('POST', '/v1/text-to-speech/').length;
+    vendor.failures.push({ status: 401, vendorCode: 'quota_exceeded' });
+    const body = await job('job-4', ['그물이 툭 끊어졌어요.']);
+    expect(body.sentences[0]).toMatchObject({
+      status: 'failed',
+      errorCode: 'QUOTA_EXCEEDED',
+    });
+    expect(vendor.of('POST', '/v1/text-to-speech/')).toHaveLength(before + 1);
+    expect(JSON.stringify(body)).not.toContain('vendor text');
+  });
+
+  it('marks a voice failed when the vendor refuses the key', async () => {
+    vendor.failures.push({ status: 401, vendorCode: 'invalid_api_key' });
+    const created = await register('voice-refused');
+    const view = await voice(created.voiceId);
+    expect(view).toMatchObject({ status: 'failed', errorCode: 'AUTH_FAILED' });
+    expect(JSON.stringify(view)).not.toContain('vendor text');
+    expect(vendor.voices.size).toBe(1);
+  });
+
+  it('deletes the voice at the vendor, and again without an error', async () => {
+    const [voiceId] = [...vendor.voices];
+    await api('delete', `voices/${mom}`).expect(200);
+    expect(vendor.of('DELETE', '/v1/voices/').map((c) => c.path)).toEqual([
+      `/v1/voices/${voiceId}`,
+    ]);
+    expect(vendor.voices.size).toBe(0);
+    await api('delete', `voices/${mom}`).expect(200);
+    expect(vendor.of('DELETE', '/v1/voices/')).toHaveLength(1);
+  });
+
+  it('does not confirm a deletion the vendor did not make', async () => {
+    const created = await register('voice-stuck');
+    expect(await voice(created.voiceId)).toMatchObject({ status: 'ready' });
+    vendor.failures.push({ status: 500, vendorCode: 'internal_error' });
+    await api('delete', `voices/${created.voiceId}`).expect(503);
+    expect(vendor.voices.size).toBe(1);
+
+    await api('delete', `voices/${created.voiceId}`).expect(200);
+    expect(vendor.voices.size).toBe(0);
+  });
+});
