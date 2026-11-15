@@ -5,13 +5,15 @@
 
 export const VOICE_PROVIDER = Symbol('VOICE_PROVIDER');
 
-export type VoiceProviderName = 'disabled' | 'mock';
+export type VoiceProviderName = 'disabled' | 'mock' | 'elevenlabs';
 
 export type ProviderErrorCode =
   | 'UNAVAILABLE'
   | 'TIMEOUT'
   | 'RATE_LIMITED'
   | 'AUTH_FAILED'
+  /** The account has no credits or voice slots left. */
+  | 'QUOTA_EXCEEDED'
   | 'INVALID_SAMPLE'
   | 'INVALID_TEXT'
   | 'VOICE_NOT_FOUND';
