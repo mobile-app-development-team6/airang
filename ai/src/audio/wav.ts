@@ -81,7 +81,16 @@ export function readWavInfo(buffer: Buffer): WavInfo {
 
 /** Wraps 16-bit mono samples in a WAV container. */
 export function encodeWav(samples: Int16Array, sampleRate: number): Buffer {
-  const dataBytes = samples.length * 2;
+  const pcm = Buffer.alloc(samples.length * 2);
+  for (let index = 0; index < samples.length; index += 1) {
+    pcm.writeInt16LE(samples[index], index * 2);
+  }
+  return pcmToWav(pcm, sampleRate);
+}
+
+/** Puts a WAV header in front of raw 16-bit little-endian mono samples. */
+export function pcmToWav(pcm: Buffer, sampleRate: number): Buffer {
+  const dataBytes = pcm.length - (pcm.length % 2);
   const buffer = Buffer.alloc(HEADER_BYTES + dataBytes);
   buffer.write('RIFF', 0, 'latin1');
   buffer.writeUInt32LE(36 + dataBytes, 4);
@@ -96,9 +105,7 @@ export function encodeWav(samples: Int16Array, sampleRate: number): Buffer {
   buffer.writeUInt16LE(16, 34);
   buffer.write('data', 36, 'latin1');
   buffer.writeUInt32LE(dataBytes, 40);
-  for (let index = 0; index < samples.length; index += 1) {
-    buffer.writeInt16LE(samples[index], HEADER_BYTES + index * 2);
-  }
+  pcm.copy(buffer, HEADER_BYTES, 0, dataBytes);
   return buffer;
 }
 

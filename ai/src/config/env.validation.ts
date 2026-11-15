@@ -51,12 +51,79 @@ export function validateEnvironment(env: Environment): Environment {
   }
 
   const voiceProvider = env.VOICE_PROVIDER ?? 'disabled';
-  if (voiceProvider !== 'disabled' && voiceProvider !== 'mock') {
-    throw new Error('VOICE_PROVIDER must be disabled or mock');
+  if (
+    voiceProvider !== 'disabled' &&
+    voiceProvider !== 'mock' &&
+    voiceProvider !== 'elevenlabs'
+  ) {
+    throw new Error('VOICE_PROVIDER must be disabled, mock, or elevenlabs');
   }
   // Mock audio is a placeholder tone and must never be served as a real voice.
   if (voiceProvider === 'mock' && nodeEnv === 'production') {
     throw new Error('VOICE_PROVIDER=mock is not allowed in production');
+  }
+
+  // Read only when ElevenLabs is chosen, so a leftover value cannot break another setup.
+  const elevenLabs = {
+    ELEVENLABS_MODEL: 'eleven_multilingual_v2',
+    ELEVENLABS_BASE_URL: 'https://api.elevenlabs.io',
+    ELEVENLABS_TIMEOUT_MS: 30000,
+  };
+  if (voiceProvider === 'elevenlabs') {
+    // The key value itself must never appear in an error message.
+    const apiKey = env.ELEVENLABS_API_KEY;
+    if (typeof apiKey !== 'string' || !/^[\x21-\x7e]{16,256}$/.test(apiKey)) {
+      throw new Error(
+        'ELEVENLABS_API_KEY is required for VOICE_PROVIDER=elevenlabs: 16-256 printable ASCII characters without spaces',
+      );
+    }
+    const model = env.ELEVENLABS_MODEL ?? elevenLabs.ELEVENLABS_MODEL;
+    if (typeof model !== 'string' || !/^[a-z0-9_]{3,64}$/.test(model)) {
+      throw new Error(
+        'ELEVENLABS_MODEL must be a model id such as eleven_multilingual_v2',
+      );
+    }
+    const baseUrl = env.ELEVENLABS_BASE_URL ?? elevenLabs.ELEVENLABS_BASE_URL;
+    let parsed: URL | null = null;
+    try {
+      parsed = new URL(String(baseUrl));
+    } catch {
+      // reported below
+    }
+    // Plain http is for a stand-in server on this machine only: the key travels in a header.
+    const local =
+      parsed?.protocol === 'http:' &&
+      ['localhost', '127.0.0.1'].includes(parsed.hostname) &&
+      nodeEnv !== 'production';
+    if (
+      typeof baseUrl !== 'string' ||
+      !parsed ||
+      (parsed.protocol !== 'https:' && !local) ||
+      parsed.username ||
+      parsed.password ||
+      parsed.search ||
+      parsed.hash ||
+      parsed.pathname !== '/'
+    ) {
+      throw new Error(
+        'ELEVENLABS_BASE_URL must be an https origin without a path, such as https://api.elevenlabs.io',
+      );
+    }
+    const timeoutMs = Number(
+      env.ELEVENLABS_TIMEOUT_MS ?? elevenLabs.ELEVENLABS_TIMEOUT_MS,
+    );
+    if (
+      !Number.isInteger(timeoutMs) ||
+      timeoutMs < 1000 ||
+      timeoutMs > 120000
+    ) {
+      throw new Error(
+        'ELEVENLABS_TIMEOUT_MS must be an integer between 1000 and 120000',
+      );
+    }
+    elevenLabs.ELEVENLABS_MODEL = model;
+    elevenLabs.ELEVENLABS_BASE_URL = baseUrl;
+    elevenLabs.ELEVENLABS_TIMEOUT_MS = timeoutMs;
   }
 
   const storyWriter = env.STORY_WRITER ?? 'disabled';
@@ -147,6 +214,7 @@ export function validateEnvironment(env: Environment): Environment {
     NODE_ENV: nodeEnv,
     PORT: port,
     VOICE_PROVIDER: voiceProvider,
+    ...elevenLabs,
     MOCK_SYNTHESIS_DELAY_MS: mockSynthesisDelayMs,
     STORY_WRITER: storyWriter,
     STORY_WRITER_TIMEOUT_MS: storyWriterTimeoutMs,

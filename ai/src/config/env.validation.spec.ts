@@ -182,14 +182,154 @@ describe('validateEnvironment', () => {
     expect(validateEnvironment(production).VOICE_PROVIDER).toBe('disabled');
   });
 
-  it.each(['elevenlabs', 'Mock', '', 1])(
+  it.each(['ElevenLabs', 'openai', 'Mock', '', 1])(
     'rejects an unknown voice provider %j',
     (provider) => {
       expect(() =>
         validateEnvironment({ AI_SERVICE_KEY: KEY, VOICE_PROVIDER: provider }),
-      ).toThrow('VOICE_PROVIDER must be disabled or mock');
+      ).toThrow('VOICE_PROVIDER must be disabled, mock, or elevenlabs');
     },
   );
+
+  describe('with VOICE_PROVIDER=elevenlabs', () => {
+    const VENDOR_KEY = 'unit-test-only-elevenlabs-key';
+    const chosen = {
+      AI_SERVICE_KEY: KEY,
+      VOICE_PROVIDER: 'elevenlabs',
+      ELEVENLABS_API_KEY: VENDOR_KEY,
+    };
+
+    it('applies the defaults when only the key is set', () => {
+      expect(validateEnvironment(chosen)).toMatchObject({
+        VOICE_PROVIDER: 'elevenlabs',
+        ELEVENLABS_API_KEY: VENDOR_KEY,
+        ELEVENLABS_MODEL: 'eleven_multilingual_v2',
+        ELEVENLABS_BASE_URL: 'https://api.elevenlabs.io',
+        ELEVENLABS_TIMEOUT_MS: 30000,
+      });
+    });
+
+    it('is allowed in production', () => {
+      expect(
+        validateEnvironment({
+          ...chosen,
+          NODE_ENV: 'production',
+          AI_SERVICE_KEY: 'p'.repeat(32),
+          AUDIO_PUBLIC_BASE_URL: 'https://ai.example.test/v1',
+        }).VOICE_PROVIDER,
+      ).toBe('elevenlabs');
+    });
+
+    it('reads the model, address, and time limit', () => {
+      expect(
+        validateEnvironment({
+          ...chosen,
+          ELEVENLABS_MODEL: 'eleven_flash_v2_5',
+          ELEVENLABS_BASE_URL: 'https://api.eu.residency.elevenlabs.io',
+          ELEVENLABS_TIMEOUT_MS: '60000',
+        }),
+      ).toMatchObject({
+        ELEVENLABS_MODEL: 'eleven_flash_v2_5',
+        ELEVENLABS_BASE_URL: 'https://api.eu.residency.elevenlabs.io',
+        ELEVENLABS_TIMEOUT_MS: 60000,
+      });
+    });
+
+    it.each([
+      ['missing', undefined],
+      ['empty', ''],
+      ['too short', 'short-key'],
+      ['written with a space', 'has a space in the key value'],
+      ['too long', 'k'.repeat(257)],
+      ['a number', 1234567890123456],
+    ])('rejects a key that is %s', (_, apiKey) => {
+      expect(() =>
+        validateEnvironment({ ...chosen, ELEVENLABS_API_KEY: apiKey }),
+      ).toThrow('ELEVENLABS_API_KEY is required for VOICE_PROVIDER=elevenlabs');
+    });
+
+    it('does not put a rejected key in the message', () => {
+      const secret = 'secret with spaces that must stay out';
+      try {
+        validateEnvironment({ ...chosen, ELEVENLABS_API_KEY: secret });
+        throw new Error('expected validation to fail');
+      } catch (error) {
+        expect((error as Error).message).not.toContain(secret);
+      }
+    });
+
+    it.each(['Eleven Multilingual', 'v2', '../models', ''])(
+      'rejects the model %j',
+      (model) => {
+        expect(() =>
+          validateEnvironment({ ...chosen, ELEVENLABS_MODEL: model }),
+        ).toThrow('ELEVENLABS_MODEL must be a model id');
+      },
+    );
+
+    it.each([
+      'http://api.elevenlabs.io',
+      'http://192.168.0.10:8080',
+      'https://api.elevenlabs.io/v1',
+      'https://user:pass@api.elevenlabs.io',
+      'https://api.elevenlabs.io?x=1',
+      'ftp://api.elevenlabs.io',
+      'api.elevenlabs.io',
+    ])('rejects the address %j', (baseUrl) => {
+      expect(() =>
+        validateEnvironment({ ...chosen, ELEVENLABS_BASE_URL: baseUrl }),
+      ).toThrow('ELEVENLABS_BASE_URL must be an https origin');
+    });
+
+    it('takes plain http only for this machine, and never in production', () => {
+      const local = 'http://127.0.0.1:4010';
+      expect(
+        validateEnvironment({ ...chosen, ELEVENLABS_BASE_URL: local })
+          .ELEVENLABS_BASE_URL,
+      ).toBe(local);
+      expect(
+        validateEnvironment({
+          ...chosen,
+          ELEVENLABS_BASE_URL: 'http://localhost:4010',
+        }).ELEVENLABS_BASE_URL,
+      ).toBe('http://localhost:4010');
+      expect(() =>
+        validateEnvironment({
+          ...chosen,
+          NODE_ENV: 'production',
+          AI_SERVICE_KEY: 'p'.repeat(32),
+          AUDIO_PUBLIC_BASE_URL: 'https://ai.example.test/v1',
+          ELEVENLABS_BASE_URL: local,
+        }),
+      ).toThrow('ELEVENLABS_BASE_URL must be an https origin');
+    });
+
+    it.each(['999', '120001', '1500.5', 'soon'])(
+      'rejects the time limit %j',
+      (timeoutMs) => {
+        expect(() =>
+          validateEnvironment({ ...chosen, ELEVENLABS_TIMEOUT_MS: timeoutMs }),
+        ).toThrow('ELEVENLABS_TIMEOUT_MS must be an integer');
+      },
+    );
+  });
+
+  it('ignores ElevenLabs settings while another provider is chosen', () => {
+    expect(
+      validateEnvironment({
+        AI_SERVICE_KEY: KEY,
+        VOICE_PROVIDER: 'mock',
+        ELEVENLABS_API_KEY: 'x',
+        ELEVENLABS_BASE_URL: 'not a url',
+        ELEVENLABS_TIMEOUT_MS: 'soon',
+      }),
+    ).toMatchObject({
+      VOICE_PROVIDER: 'mock',
+      ELEVENLABS_MODEL: 'eleven_multilingual_v2',
+      ELEVENLABS_BASE_URL: 'https://api.elevenlabs.io',
+      ELEVENLABS_TIMEOUT_MS: 30000,
+    });
+  });
 
   it('converts PORT to a number', () => {
     expect(
