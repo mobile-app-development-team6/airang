@@ -2,7 +2,7 @@
 
 AIRANG 백엔드가 호출하는 AI 서비스입니다. NestJS 12 기반 TypeScript 서버이며, 백엔드의 `AI_ADAPTER=http` 모드가 [AI 서비스 HTTP v1 계약](../backend/docs/ai-contract.md)에 따라 이 서비스를 호출합니다. 앱(Android)은 이 서비스를 직접 호출하지 않습니다.
 
-계약의 6개 경로(목소리 4개, 동화 생성 작업 2개)와 오디오 링크를 모두 구현했습니다. 다만 실제 음성 공급자는 연결하지 않아 Mock으로만 동작하며, Mock의 오디오는 사람 목소리가 아니라 신호음입니다.
+계약의 6개 경로(목소리 4개, 동화 생성 작업 2개)와 오디오 링크를 모두 구현했습니다. 음성 공급자는 Mock과 ElevenLabs 두 가지입니다. Mock의 오디오는 사람 목소리가 아니라 신호음입니다. ElevenLabs 어댑터는 구현했지만 **실제 서비스로는 아직 호출해 보지 않았습니다**([docs/elevenlabs.md](docs/elevenlabs.md)).
 
 계약에 없는 추가 경로로 놀이 기록을 세 문장 이야기로 바꾸는 `short-stories`가 있습니다. 실제 LLM은 연결하지 않아 지금은 템플릿으로 답하고, 백엔드에는 이 경로를 부르는 코드가 아직 없습니다.
 
@@ -41,7 +41,11 @@ Windows PowerShell에서는 `Copy-Item .env.example .env`를 사용합니다. `.
 | `NODE_ENV` | `development` | `development`, `test`, `production` 중 하나 |
 | `PORT` | `4000` | 1~65535 사이의 포트 번호. 백엔드 기본 포트(3000)와 겹치지 않게 둡니다. |
 | `AI_SERVICE_KEY` | 필수 | 백엔드만 호출할 수 있게 하는 공유 키. 공백 없는 ASCII 16~256자, 운영에서는 32자 이상 |
-| `VOICE_PROVIDER` | 코드 기본 `disabled`, 예제 `mock` | 음성 공급자. `mock`은 개발/테스트 전용이며 운영에서는 서버가 뜨지 않습니다. |
+| `VOICE_PROVIDER` | 코드 기본 `disabled`, 예제 `mock` | 음성 공급자. `disabled`, `mock`, `elevenlabs` 중 하나. `mock`은 개발/테스트 전용이며 운영에서는 서버가 뜨지 않습니다. |
+| `ELEVENLABS_API_KEY` | 없음 | `VOICE_PROVIDER=elevenlabs`일 때 필수. `ai/.env`에만 두고 커밋하지 않습니다. |
+| `ELEVENLABS_MODEL` | `eleven_multilingual_v2` | ElevenLabs에서 문장을 읽는 모델 |
+| `ELEVENLABS_BASE_URL` | `https://api.elevenlabs.io` | ElevenLabs API 주소. https만 받습니다. |
+| `ELEVENLABS_TIMEOUT_MS` | `30000` | ElevenLabs 요청 하나의 제한 시간(ms). 1000~120000 |
 | `AI_DATABASE_PATH` | `.data/ai.sqlite` | 목소리 · 작업 · 이야기 기록과 멱등 키를 저장하는 SQLite 파일. 없으면 만들고, `.data/`는 Git에 포함되지 않습니다. `:memory:`는 테스트용입니다. |
 | `MOCK_SYNTHESIS_DELAY_MS` | `0` | `mock` 전용. 문장 하나를 만드는 데 걸리는 시간(ms)을 흉내 냅니다. 0~10000 |
 | `VOICE_SAMPLE_MIN_SECONDS` | `5` | 목소리 샘플의 최소 길이(초). Android 앱의 최소 녹음 길이와 같습니다. 1~300 |
@@ -70,10 +74,11 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 | --- | --- |
 | `disabled` | 모든 호출을 `UNAVAILABLE`로 거부합니다. 공급자 없이도 서버는 뜹니다. |
 | `mock` | 키 없이 동작합니다. **사람 목소리를 복제하지 않고**, 목소리마다 높이가 다른 신호음 WAV를 돌려줍니다. 글자 수와 속도에 따라 길이가 달라집니다. 상태는 메모리에만 있어 재시작하면 사라집니다. |
+| `elevenlabs` | 샘플을 ElevenLabs에 보내 목소리를 만들고 그 목소리로 문장을 읽습니다. 키가 필요하고 호출마다 크레딧이나 목소리 자리를 씁니다. [docs/elevenlabs.md](docs/elevenlabs.md) |
 
-실제 공급자(ElevenLabs) 구현은 아직 없습니다. Mock은 실제 공급자가 실패했을 때의 대체로 쓰지 않으며, `GET /v1/status`의 `simulated: true`로 구분할 수 있습니다.
+Mock은 실제 공급자가 실패했을 때의 대체로 쓰지 않으며, `GET /v1/status`의 `simulated: true`로 구분할 수 있습니다.
 
-공급자 오류는 `ProviderError`의 코드로 통일합니다. `UNAVAILABLE`, `TIMEOUT`, `RATE_LIMITED`는 다시 시도할 수 있는 오류이고, `AUTH_FAILED`, `INVALID_SAMPLE`, `INVALID_TEXT`, `VOICE_NOT_FOUND`는 아닙니다. 오류 메시지에는 코드만 담아 공급자 응답이나 키가 새지 않게 합니다.
+공급자 오류는 `ProviderError`의 코드로 통일합니다. `UNAVAILABLE`, `TIMEOUT`, `RATE_LIMITED`는 다시 시도할 수 있는 오류이고, `AUTH_FAILED`, `QUOTA_EXCEEDED`, `INVALID_SAMPLE`, `INVALID_TEXT`, `VOICE_NOT_FOUND`는 아닙니다. 오류 메시지에는 코드만 담아 공급자 응답이나 키가 새지 않게 합니다.
 
 테스트에서는 `MockVoiceProvider`의 `callCount()`로 호출 횟수를 세고 `failNext()`로 실패를 주입합니다.
 
