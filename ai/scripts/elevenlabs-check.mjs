@@ -48,6 +48,8 @@ const samplePath = option('--sample');
 const maxCharacters = Number(option('--max-characters') ?? 400);
 
 const results = [];
+/** Clips the service made in this run. Each one is charged. */
+let clipsMade = 0;
 function report(ok, name, detail = '') {
   results.push({ ok, name });
   console.log(
@@ -230,14 +232,10 @@ console.log('\n== 2. a voice that does not exist (free)');
     removed.error ?? '',
   );
 
-  const after = await subscription();
-  if (before.plan && after.plan) {
-    report(
-      after.plan.used === before.plan.used,
-      'these requests cost nothing',
-      `${after.plan.used - before.plan.used} characters`,
-    );
-  }
+  note(
+    'refused requests are not charged. The account count moves about a minute late, ' +
+      'so the count at the top of the next run is what shows it.',
+  );
 }
 
 // When the plan could not be read, cloning is tried and the answer tells.
@@ -323,10 +321,10 @@ async function spendRun(directory) {
     }
   }
 
-  const after = await subscription();
+  const after = await settledSubscription();
   if (before.plan && after.plan) {
     note(
-      `characters spent in this run: ${after.plan.used - before.plan.used}, ${after.plan.left} left`,
+      `characters the account counted for this run: ${after.plan.used - before.plan.used}, ${after.plan.left} left`,
     );
     report(
       after.plan.voicesUsed === before.plan.voicesUsed,
@@ -335,6 +333,26 @@ async function spendRun(directory) {
     );
   }
   console.log(`\n  Listen to the clips in ${directory}`);
+}
+
+/**
+ * The account count moves about a minute after the requests, so reading it
+ * once says nothing was spent. Waits until it has moved and stopped.
+ */
+async function settledSubscription() {
+  let last = await subscription();
+  if (!before.plan || clipsMade === 0) return last;
+  note('waiting for the account count to settle (up to 2 minutes)');
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 10000));
+    const next = await subscription();
+    const settled =
+      next.plan?.used === last.plan?.used &&
+      next.plan?.used !== before.plan.used;
+    last = next;
+    if (settled) break;
+  }
+  return last;
 }
 
 async function stockVoice() {
@@ -359,6 +377,7 @@ async function readSentences(directory, providerVoiceId) {
       report(false, `reads "${item.text}"`, read.error);
       continue;
     }
+    clipsMade += 1;
     const file = `${index + 1}-${item.name}.wav`;
     writeFileSync(join(directory, file), read.value.audio);
     const info = readWavInfo(read.value.audio);
@@ -397,6 +416,7 @@ async function cloneRun(directory) {
       report(false, 'a stock voice reads the sample', made.error);
       return;
     }
+    clipsMade += 1;
     sample = made.value.audio;
     writeFileSync(join(directory, '0-sample-stock-voice.wav'), sample);
     note(
