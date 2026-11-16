@@ -476,25 +476,144 @@ describe('ElevenLabsVoiceProvider', () => {
   });
 });
 
+// What api.elevenlabs.io answered on 2026-11-16, with the message left out.
+describe('answers recorded from the real service', () => {
+  const recorded = (
+    status: number,
+    type: string,
+    code: string,
+    vendorStatus: string,
+  ) =>
+    json(status, {
+      detail: {
+        type,
+        code,
+        message: 'vendor text',
+        status: vendorStatus,
+        request_id: 'r_0001',
+      },
+    });
+
+  it('reports a plan without voice cloning as a plan limit, not a bad sample', async () => {
+    const { provider, logs } = setup([
+      recorded(
+        400,
+        'payment_required',
+        'paid_plan_required',
+        'can_not_use_instant_voice_cloning',
+      ),
+    ]);
+    expect(await codeOf(clone(provider))).toMatchObject({
+      code: 'QUOTA_EXCEEDED',
+      retryable: false,
+    });
+    expect(logs).toEqual([
+      'elevenlabs cloneVoice failed: http 400 can_not_use_instant_voice_cloning -> QUOTA_EXCEEDED',
+    ]);
+  });
+
+  it('reports a key of the wrong length as a key problem, not a bad sentence', async () => {
+    const { provider } = setup([
+      recorded(
+        400,
+        'authentication_error',
+        'invalid_api_key',
+        'invalid_api_key_length',
+      ),
+    ]);
+    expect(await codeOf(read(provider))).toMatchObject({
+      code: 'AUTH_FAILED',
+      retryable: false,
+    });
+  });
+
+  it('reports a key without the permission as a key problem', async () => {
+    const { provider, logs } = setup([
+      recorded(
+        401,
+        'authentication_error',
+        'unauthorized',
+        'missing_permissions',
+      ),
+    ]);
+    expect((await codeOf(read(provider))).code).toBe('AUTH_FAILED');
+    expect(logs).toEqual([
+      'elevenlabs synthesize failed: http 401 missing_permissions -> AUTH_FAILED',
+    ]);
+  });
+
+  it('reports a voice that is gone when reading', async () => {
+    const { provider } = setup([
+      recorded(404, 'not_found', 'voice_not_found', 'voice_not_found'),
+    ]);
+    expect((await codeOf(read(provider))).code).toBe('VOICE_NOT_FOUND');
+  });
+
+  it('counts a voice that is gone as deleted', async () => {
+    const { provider } = setup([
+      recorded(400, 'not_found', 'voice_not_found', 'voice_does_not_exist'),
+    ]);
+    await expect(provider.deleteVoice(VOICE)).resolves.toBeUndefined();
+  });
+});
+
 describe('toProviderError', () => {
   it('lets a used-up plan win over the http status', () => {
     for (const status of [400, 401, 403, 429]) {
-      expect(toProviderError('synthesize', status, 'quota_exceeded').code).toBe(
-        'QUOTA_EXCEEDED',
-      );
+      expect(
+        toProviderError('synthesize', status, { status: 'quota_exceeded' })
+          .code,
+      ).toBe('QUOTA_EXCEEDED');
     }
   });
 
   it('does not retry a used-up plan', () => {
     expect(
-      toProviderError('cloneVoice', 400, 'voice_limit_reached'),
+      toProviderError('cloneVoice', 400, { status: 'voice_limit_reached' }),
     ).toMatchObject({ code: 'QUOTA_EXCEEDED', retryable: false });
   });
 
+  it.each([
+    ['its exact case', { status: 'can_not_use_instant_voice_cloning' }],
+    ['its wider code', { code: 'paid_plan_required' }],
+    ['its family', { type: 'payment_required' }],
+  ])('sees a plan limit by %s alone', (_, vendor) => {
+    expect(toProviderError('cloneVoice', 400, vendor).code).toBe(
+      'QUOTA_EXCEEDED',
+    );
+  });
+
+  it('sees a plan limit by the http status alone', () => {
+    expect(toProviderError('synthesize', 402).code).toBe('QUOTA_EXCEEDED');
+  });
+
+  it('lets a plan limit win over a key problem', () => {
+    expect(
+      toProviderError('synthesize', 401, {
+        type: 'authentication_error',
+        status: 'quota_exceeded',
+      }).code,
+    ).toBe('QUOTA_EXCEEDED');
+  });
+
+  it('sees a key problem by its family whatever the http status', () => {
+    for (const operation of ['cloneVoice', 'synthesize'] as const) {
+      expect(
+        toProviderError(operation, 400, { type: 'authentication_error' }),
+      ).toMatchObject({ code: 'AUTH_FAILED', retryable: false });
+    }
+  });
+
+  it('does not take any missing thing for a missing voice', () => {
+    expect(toProviderError('synthesize', 400, { type: 'not_found' }).code).toBe(
+      'INVALID_TEXT',
+    );
+  });
+
   it('names what was wrong with the request by operation', () => {
-    expect(toProviderError('cloneVoice', 400, '').code).toBe('INVALID_SAMPLE');
-    expect(toProviderError('synthesize', 400, '').code).toBe('INVALID_TEXT');
-    expect(toProviderError('deleteVoice', 400, '')).toMatchObject({
+    expect(toProviderError('cloneVoice', 400).code).toBe('INVALID_SAMPLE');
+    expect(toProviderError('synthesize', 400).code).toBe('INVALID_TEXT');
+    expect(toProviderError('deleteVoice', 400)).toMatchObject({
       code: 'UNAVAILABLE',
       retryable: false,
     });
