@@ -1,6 +1,7 @@
 import { readWavInfo, toneWav } from '../audio/wav.js';
 import {
   ElevenLabsVoiceProvider,
+  maxClipMs,
   toProviderError,
 } from './elevenlabs-voice-provider.js';
 import type { ElevenLabsOptions } from './elevenlabs-voice-provider.js';
@@ -319,6 +320,60 @@ describe('ElevenLabsVoiceProvider', () => {
       expect(logs).toEqual([
         'elevenlabs synthesize failed: answer is not usable audio',
       ]);
+    });
+
+    describe('a clip too long for its sentence', () => {
+      const SHOUT = '어흥! 누가 나 좀 도와줘!';
+      const seconds = (value: number) => pcm(Math.round(value * 24000));
+      const shout = (provider: ElevenLabsVoiceProvider) =>
+        provider.synthesize({ text: SHOUT, providerVoiceId: VOICE });
+
+      it('is refused, and may be asked for again', async () => {
+        // What the real service once sent for these 15 characters.
+        const { provider, logs } = setup([audio(seconds(28.4))]);
+        expect(await codeOf(shout(provider))).toMatchObject({
+          code: 'UNAVAILABLE',
+          retryable: true,
+        });
+        expect(logs).toEqual([
+          'elevenlabs synthesize failed: clip is 28.4 s for 15 characters -> UNAVAILABLE',
+        ]);
+        expect(logs.join()).not.toContain('어흥');
+      });
+
+      it('is not what the other models sent for the same sentence', async () => {
+        for (const length of [1.9, 2.08, 2.48, 2.56]) {
+          const { provider, logs } = setup([audio(seconds(length))]);
+          expect((await shout(provider)).durationMs).toBe(
+            Math.round(length * 1000),
+          );
+          expect(logs).toEqual([]);
+        }
+      });
+
+      it('starts at two seconds and six tenths of a second a character', async () => {
+        expect(maxClipMs(15)).toBe(11000);
+        const limit = maxClipMs('옛날 옛날에 호랑이가 살았어요.'.length);
+        expect(limit).toBe(12200);
+
+        const at = setup([audio(seconds(limit / 1000))]);
+        expect((await read(at.provider)).durationMs).toBe(limit);
+        const over = setup([audio(seconds((limit + 1) / 1000))]);
+        expect((await codeOf(read(over.provider))).code).toBe('UNAVAILABLE');
+      });
+
+      it('allows more time when the sentence is read slowly', async () => {
+        expect(maxClipMs(17, 0.8)).toBe(15250);
+        const slow = setup([audio(seconds(13))]);
+        expect((await read(slow.provider, 0.8)).durationMs).toBe(13000);
+        const normal = setup([audio(seconds(13))]);
+        expect((await codeOf(read(normal.provider))).code).toBe('UNAVAILABLE');
+      });
+
+      it('is refused when it comes as a WAV file too', async () => {
+        const { provider } = setup([audio(toneWav(13000, 300, 22050))]);
+        expect((await codeOf(read(provider))).code).toBe('UNAVAILABLE');
+      });
     });
 
     it.each([
