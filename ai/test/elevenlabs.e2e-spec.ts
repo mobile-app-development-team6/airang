@@ -37,15 +37,20 @@ interface JobBody {
 
 /**
  * Stands in for api.elevenlabs.io on this machine. It answers the three routes
- * the provider uses, in the shapes the ElevenLabs reference documents, and
- * keeps what it was sent. It makes no sound: a clip is silence whose length
+ * the provider uses, in the shapes the ElevenLabs reference documents and the
+ * refusals the real service gave on 2026-11-16, and keeps what it was sent. It makes no sound: a clip is silence whose length
  * follows the text.
  */
 class FakeElevenLabs {
   readonly calls: VendorCall[] = [];
   readonly voices = new Set<string>();
   /** Answers to give before the normal one, first in first out. */
-  readonly failures: Array<{ status: number; vendorCode: string }> = [];
+  readonly failures: Array<{
+    status: number;
+    vendorCode: string;
+    code?: string;
+    type?: string;
+  }> = [];
   private readonly server: Server;
 
   constructor() {
@@ -88,14 +93,41 @@ class FakeElevenLabs {
       res.writeHead(status, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(body));
     };
-    const refuse = (status: number, vendorCode: string) =>
-      send(status, { detail: { status: vendorCode, message: 'vendor text' } });
+    const refuse = (
+      status: number,
+      vendorCode: string,
+      code = vendorCode,
+      type = 'invalid_request',
+    ) =>
+      send(status, {
+        detail: {
+          type,
+          code,
+          message: 'vendor text',
+          status: vendorCode,
+          request_id: 'fake-request',
+        },
+      });
+    const noSuchVoice = (status: number, vendorCode: string) =>
+      refuse(status, vendorCode, 'voice_not_found', 'not_found');
 
     if (req.headers['xi-api-key'] !== VENDOR_KEY) {
-      return refuse(401, 'invalid_api_key');
+      return refuse(
+        401,
+        'invalid_api_key',
+        'invalid_api_key',
+        'authentication_error',
+      );
     }
     const failure = this.failures.shift();
-    if (failure) return refuse(failure.status, failure.vendorCode);
+    if (failure) {
+      return refuse(
+        failure.status,
+        failure.vendorCode,
+        failure.code,
+        failure.type,
+      );
+    }
 
     if (req.method === 'POST' && url.pathname === '/v1/voices/add') {
       const voiceId = `FakeVoice${String(this.voices.size + 1).padStart(11, '0')}`;
@@ -104,14 +136,18 @@ class FakeElevenLabs {
     }
     const voiceId = url.pathname.split('/').pop() ?? '';
     if (req.method === 'DELETE' && url.pathname.startsWith('/v1/voices/')) {
-      if (!this.voices.delete(voiceId)) return refuse(400, 'voice_not_found');
+      if (!this.voices.delete(voiceId)) {
+        return noSuchVoice(400, 'voice_does_not_exist');
+      }
       return send(200, { status: 'ok' });
     }
     if (
       req.method === 'POST' &&
       url.pathname.startsWith('/v1/text-to-speech/')
     ) {
-      if (!this.voices.has(voiceId)) return refuse(400, 'voice_not_found');
+      if (!this.voices.has(voiceId)) {
+        return noSuchVoice(404, 'voice_not_found');
+      }
       const { text } = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
         text: string;
       };
@@ -314,10 +350,31 @@ describe('ElevenLabs provider behind the routes (e2e)', () => {
   });
 
   it('marks a voice failed when the vendor refuses the key', async () => {
-    vendor.failures.push({ status: 401, vendorCode: 'invalid_api_key' });
+    vendor.failures.push({
+      status: 401,
+      vendorCode: 'invalid_api_key',
+      type: 'authentication_error',
+    });
     const created = await register('voice-refused');
     const view = await voice(created.voiceId);
     expect(view).toMatchObject({ status: 'failed', errorCode: 'AUTH_FAILED' });
+    expect(JSON.stringify(view)).not.toContain('vendor text');
+    expect(vendor.voices.size).toBe(1);
+  });
+
+  it('marks a voice failed with a plan limit when the plan cannot clone', async () => {
+    vendor.failures.push({
+      status: 400,
+      vendorCode: 'can_not_use_instant_voice_cloning',
+      code: 'paid_plan_required',
+      type: 'payment_required',
+    });
+    const created = await register('voice-free-plan');
+    const view = await voice(created.voiceId);
+    expect(view).toMatchObject({
+      status: 'failed',
+      errorCode: 'QUOTA_EXCEEDED',
+    });
     expect(JSON.stringify(view)).not.toContain('vendor text');
     expect(vendor.voices.size).toBe(1);
   });

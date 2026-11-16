@@ -34,26 +34,54 @@ export interface ElevenLabsOptions {
 }
 
 /**
- * Says which of our error codes a failed request becomes. `vendorCode` is the
- * short identifier ElevenLabs puts in `detail.status`, or '' when there is none.
+ * The identifiers ElevenLabs puts in the `detail` of a refusal, each '' when
+ * missing. `status` names the exact case, `code` a wider one, `type` the family:
+ * `{ type: 'not_found', code: 'voice_not_found', status: 'voice_does_not_exist' }`.
+ */
+export interface VendorFailure {
+  status: string;
+  code: string;
+  type: string;
+}
+
+// The plan does not cover the request: no credits, no free voice slot, or a
+// feature the plan lacks. Asking again cannot help until the plan changes.
+const PLAN_LIMIT = new Set([
+  'quota_exceeded',
+  'voice_limit_reached',
+  'can_not_use_instant_voice_cloning',
+  'paid_plan_required',
+  'payment_required',
+]);
+const NO_SUCH_VOICE = new Set(['voice_not_found', 'voice_does_not_exist']);
+
+/**
+ * Says which of our error codes a failed request becomes. The identifiers are
+ * trusted over the http status, which ElevenLabs sets to 400 for a missing
+ * plan, a missing voice, and a malformed key alike.
  */
 export function toProviderError(
   operation: Operation,
   status: number,
-  vendorCode: string,
+  vendor: Partial<VendorFailure> = {},
 ): ProviderError {
-  // Credits or voice slots ran out. Asking again cannot help until the plan changes.
-  if (vendorCode === 'quota_exceeded' || vendorCode === 'voice_limit_reached') {
+  const named = (names: Set<string>) =>
+    [vendor.status, vendor.code, vendor.type].some(
+      (id) => id !== undefined && names.has(id),
+    );
+  if (status === 402 || named(PLAN_LIMIT)) {
     return new ProviderError('QUOTA_EXCEEDED');
   }
-  if (
-    status === 404 ||
-    vendorCode === 'voice_not_found' ||
-    vendorCode === 'voice_does_not_exist'
-  ) {
+  if (status === 404 || named(NO_SUCH_VOICE)) {
     return new ProviderError('VOICE_NOT_FOUND');
   }
-  if (status === 401 || status === 403) return new ProviderError('AUTH_FAILED');
+  if (
+    status === 401 ||
+    status === 403 ||
+    vendor.type === 'authentication_error'
+  ) {
+    return new ProviderError('AUTH_FAILED');
+  }
   if (status === 408) return new ProviderError('TIMEOUT');
   if (status === 429) return new ProviderError('RATE_LIMITED');
   if (status >= 500) return new ProviderError('UNAVAILABLE');
@@ -63,18 +91,24 @@ export function toProviderError(
   return new ProviderError('UNAVAILABLE', false);
 }
 
-/** Reads `detail.status` without trusting the shape of the answer. */
-async function vendorCodeOf(response: Response): Promise<string> {
+/** Reads the identifiers in `detail` without trusting the shape of the answer. */
+async function vendorFailureOf(response: Response): Promise<VendorFailure> {
+  let detail: Record<string, unknown> = {};
   try {
-    const body = (await response.json()) as {
-      detail?: { status?: unknown; code?: unknown } | unknown;
-    };
-    const detail = body?.detail as { status?: unknown; code?: unknown };
-    const code = detail?.status ?? detail?.code;
-    return typeof code === 'string' && VENDOR_CODE.test(code) ? code : '';
+    const body = (await response.json()) as { detail?: unknown } | null;
+    if (typeof body?.detail === 'object' && body.detail !== null) {
+      detail = body.detail as Record<string, unknown>;
+    }
   } catch {
-    return '';
+    // not JSON
   }
+  const id = (value: unknown) =>
+    typeof value === 'string' && VENDOR_CODE.test(value) ? value : '';
+  return {
+    status: id(detail.status),
+    code: id(detail.code),
+    type: id(detail.type),
+  };
 }
 
 /**
@@ -235,8 +269,9 @@ export class ElevenLabsVoiceProvider implements VoiceProvider {
     }
     if (response.ok) return response;
 
-    const vendorCode = await vendorCodeOf(response);
-    const failure = toProviderError(operation, response.status, vendorCode);
+    const vendor = await vendorFailureOf(response);
+    const failure = toProviderError(operation, response.status, vendor);
+    const vendorCode = vendor.status || vendor.code || vendor.type;
     this.log(
       `elevenlabs ${operation} failed: http ${response.status}` +
         `${vendorCode ? ` ${vendorCode}` : ''} -> ${failure.code}`,
