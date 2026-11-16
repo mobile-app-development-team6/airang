@@ -1,0 +1,15 @@
+{
+  "storyId": "threebears",
+  "title": "곰 세 마리",
+  "description": "곰 세 마리의 집에 몰래 들어간 소녀가 깜짝 놀라 달아나는 이야기예요.",
+  "source": "영국 옛이야기 「곰 세 마리」",
+  "adaptedBy": "AIRANG 팀",
+  "ageMinMonths": 24,
+  "ageMaxMonths": 72,
+  "roles": [
+    { "id": "narrator", "name": "이야기꾼" },
+    { "id": "papa", "name": "아빠 곰" },
+    { "id": "mama", "name": "엄마 곰" },
+    { "id": "baby", "name": "아기 곰" }
+  ]
+}

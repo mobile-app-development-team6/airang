@@ -1,0 +1,14 @@
+{
+  "storyId": "foxcrow",
+  "title": "여우와 까마귀",
+  "description": "여우의 달콤한 칭찬에 속아 치즈를 떨어뜨린 까마귀의 이야기예요.",
+  "source": "이솝 우화 「여우와 까마귀」",
+  "adaptedBy": "AIRANG 팀",
+  "ageMinMonths": 36,
+  "ageMaxMonths": 72,
+  "roles": [
+    { "id": "narrator", "name": "이야기꾼" },
+    { "id": "fox", "name": "여우" },
+    { "id": "crow", "name": "까마귀" }
+  ]
+}

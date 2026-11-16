@@ -1,0 +1,15 @@
+{
+  "storyId": "patjuk",
+  "title": "팥죽 할멈과 호랑이",
+  "description": "팥죽을 얻어먹은 친구들이 힘을 모아 할머니를 호랑이에게서 지키는 이야기예요.",
+  "source": "한국 전래동화 「팥죽 할멈과 호랑이」",
+  "adaptedBy": "AIRANG 팀",
+  "ageMinMonths": 36,
+  "ageMaxMonths": 72,
+  "roles": [
+    { "id": "narrator", "name": "이야기꾼" },
+    { "id": "grandma", "name": "할머니", "aliases": ["할멈"] },
+    { "id": "tiger", "name": "호랑이" },
+    { "id": "chestnut", "name": "알밤" }
+  ]
+}
