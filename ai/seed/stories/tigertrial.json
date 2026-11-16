@@ -1,0 +1,281 @@
+{
+  "storyId": "tigertrial",
+  "title": "토끼의 재판",
+  "description": "은혜를 모르는 호랑이를 꾀 많은 토끼가 다시 구덩이에 넣는 이야기예요.",
+  "source": "한국 전래동화 「토끼의 재판」",
+  "adaptedBy": "AIRANG 팀",
+  "ageMinMonths": 48,
+  "ageMaxMonths": 72,
+  "roles": [
+    {
+      "roleId": "narrator",
+      "name": "이야기꾼"
+    },
+    {
+      "roleId": "tiger",
+      "name": "호랑이"
+    },
+    {
+      "roleId": "traveler",
+      "name": "나그네"
+    },
+    {
+      "roleId": "rabbit",
+      "name": "토끼"
+    }
+  ],
+  "sentences": [
+    {
+      "sentenceId": "s1",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "옛날 옛날, 깊은 산속에 커다란 구덩이가 있었어요."
+    },
+    {
+      "sentenceId": "s2",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "어느 날 호랑이 한 마리가 그 구덩이에 쿵 빠지고 말았어요."
+    },
+    {
+      "sentenceId": "s3",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "호랑이는 아무리 뛰어도 밖으로 나올 수가 없었어요."
+    },
+    {
+      "sentenceId": "s4",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "호랑이가 크게 소리쳤어요."
+    },
+    {
+      "sentenceId": "s5",
+      "page": 0,
+      "roleId": "tiger",
+      "text": "거기 누구 없어요? 나 좀 살려 주세요!"
+    },
+    {
+      "sentenceId": "s6",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "마침 지나가던 나그네가 구덩이 안을 들여다보았어요."
+    },
+    {
+      "sentenceId": "s7",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "호랑이가 두 발을 모으고 빌었어요."
+    },
+    {
+      "sentenceId": "s8",
+      "page": 1,
+      "roleId": "tiger",
+      "text": "나그네님, 저를 꺼내 주세요. 은혜는 꼭 갚을게요."
+    },
+    {
+      "sentenceId": "s9",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "나그네가 물었어요."
+    },
+    {
+      "sentenceId": "s10",
+      "page": 1,
+      "roleId": "traveler",
+      "text": "꺼내 주면 나를 잡아먹지 않겠니?"
+    },
+    {
+      "sentenceId": "s11",
+      "page": 1,
+      "roleId": "tiger",
+      "text": "그럼요, 절대로 안 잡아먹어요."
+    },
+    {
+      "sentenceId": "s12",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "호랑이가 대답했어요."
+    },
+    {
+      "sentenceId": "s13",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "나그네는 긴 통나무를 구덩이에 내려 주었어요."
+    },
+    {
+      "sentenceId": "s14",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "호랑이는 통나무를 타고 구덩이 밖으로 나왔어요."
+    },
+    {
+      "sentenceId": "s15",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "그런데 호랑이가 갑자기 입을 쩍 벌렸어요."
+    },
+    {
+      "sentenceId": "s16",
+      "page": 2,
+      "roleId": "tiger",
+      "text": "어흥, 배가 고프니 너를 잡아먹어야겠다!"
+    },
+    {
+      "sentenceId": "s17",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "호랑이가 말했어요."
+    },
+    {
+      "sentenceId": "s18",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "나그네가 깜짝 놀라 외쳤어요."
+    },
+    {
+      "sentenceId": "s19",
+      "page": 2,
+      "roleId": "traveler",
+      "text": "살려 준 은혜를 이렇게 갚는 법이 어디 있니?"
+    },
+    {
+      "sentenceId": "s20",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "나그네가 다시 말했어요."
+    },
+    {
+      "sentenceId": "s21",
+      "page": 2,
+      "roleId": "traveler",
+      "text": "누가 옳은지 지나가는 이에게 물어보자."
+    },
+    {
+      "sentenceId": "s22",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "그때 토끼 한 마리가 깡충깡충 지나갔어요."
+    },
+    {
+      "sentenceId": "s23",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "나그네가 토끼에게 지금까지 있었던 일을 이야기했어요."
+    },
+    {
+      "sentenceId": "s24",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "토끼가 고개를 갸웃하며 말했어요."
+    },
+    {
+      "sentenceId": "s25",
+      "page": 3,
+      "roleId": "rabbit",
+      "text": "무슨 말인지 잘 모르겠어요. 호랑이님이 어디에 있었다고요?"
+    },
+    {
+      "sentenceId": "s26",
+      "page": 3,
+      "roleId": "tiger",
+      "text": "저 구덩이 속에 있었지."
+    },
+    {
+      "sentenceId": "s27",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "호랑이가 대답했어요."
+    },
+    {
+      "sentenceId": "s28",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "토끼가 다시 물었어요."
+    },
+    {
+      "sentenceId": "s29",
+      "page": 3,
+      "roleId": "rabbit",
+      "text": "구덩이 속에 어떻게 있었는데요? 보여 주셔야 알겠어요."
+    },
+    {
+      "sentenceId": "s30",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "호랑이가 답답해서 투덜거렸어요."
+    },
+    {
+      "sentenceId": "s31",
+      "page": 4,
+      "roleId": "tiger",
+      "text": "이런 답답한 녀석, 내가 직접 보여 주마!"
+    },
+    {
+      "sentenceId": "s32",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "호랑이는 구덩이 속으로 풀쩍 뛰어내렸어요."
+    },
+    {
+      "sentenceId": "s33",
+      "page": 4,
+      "roleId": "tiger",
+      "text": "자, 이렇게 있었단 말이다. 이제 알겠느냐?"
+    },
+    {
+      "sentenceId": "s34",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "호랑이가 소리쳤어요."
+    },
+    {
+      "sentenceId": "s35",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "토끼는 얼른 통나무를 구덩이 밖으로 끌어 올렸어요."
+    },
+    {
+      "sentenceId": "s36",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "토끼가 빙그레 웃으며 말했어요."
+    },
+    {
+      "sentenceId": "s37",
+      "page": 5,
+      "roleId": "rabbit",
+      "text": "아하, 이제 알겠어요. 처음부터 이렇게 있었군요."
+    },
+    {
+      "sentenceId": "s38",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "토끼가 나그네에게 말했어요."
+    },
+    {
+      "sentenceId": "s39",
+      "page": 5,
+      "roleId": "rabbit",
+      "text": "나그네님, 어서 가던 길을 가세요."
+    },
+    {
+      "sentenceId": "s40",
+      "page": 5,
+      "roleId": "traveler",
+      "text": "고맙다, 토끼야. 네 덕분에 살았구나."
+    },
+    {
+      "sentenceId": "s41",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "나그네가 말했어요."
+    },
+    {
+      "sentenceId": "s42",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "은혜를 모르는 호랑이는 구덩이 속에서 혼자 후회했답니다."
+    }
+  ]
+}

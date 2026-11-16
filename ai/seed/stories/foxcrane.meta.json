@@ -1,0 +1,14 @@
+{
+  "storyId": "foxcrane",
+  "title": "여우와 두루미",
+  "description": "서로 골탕을 먹이던 여우와 두루미가 친구의 마음을 알게 되는 이야기예요.",
+  "source": "이솝 우화 「여우와 두루미」",
+  "adaptedBy": "AIRANG 팀",
+  "ageMinMonths": 36,
+  "ageMaxMonths": 72,
+  "roles": [
+    { "id": "narrator", "name": "이야기꾼" },
+    { "id": "fox", "name": "여우" },
+    { "id": "crane", "name": "두루미" }
+  ]
+}

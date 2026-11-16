@@ -1,0 +1,15 @@
+{
+  "storyId": "tigertrial",
+  "title": "토끼의 재판",
+  "description": "은혜를 모르는 호랑이를 꾀 많은 토끼가 다시 구덩이에 넣는 이야기예요.",
+  "source": "한국 전래동화 「토끼의 재판」",
+  "adaptedBy": "AIRANG 팀",
+  "ageMinMonths": 48,
+  "ageMaxMonths": 72,
+  "roles": [
+    { "id": "narrator", "name": "이야기꾼" },
+    { "id": "tiger", "name": "호랑이" },
+    { "id": "traveler", "name": "나그네" },
+    { "id": "rabbit", "name": "토끼" }
+  ]
+}

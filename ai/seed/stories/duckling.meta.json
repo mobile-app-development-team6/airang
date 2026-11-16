@@ -1,0 +1,15 @@
+{
+  "storyId": "duckling",
+  "title": "미운 아기 오리",
+  "description": "놀림받던 잿빛 아기 오리가 아름다운 백조로 자라는 이야기예요.",
+  "source": "안데르센 동화 「미운 아기 오리」",
+  "adaptedBy": "AIRANG 팀",
+  "ageMinMonths": 36,
+  "ageMaxMonths": 72,
+  "roles": [
+    { "id": "narrator", "name": "이야기꾼" },
+    { "id": "duckling", "name": "아기 오리" },
+    { "id": "mother", "name": "엄마 오리" },
+    { "id": "swan", "name": "백조" }
+  ]
+}

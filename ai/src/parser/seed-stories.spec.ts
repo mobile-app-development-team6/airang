@@ -11,15 +11,23 @@ describe('seed stories', () => {
       'antgrass',
       'brothers',
       'citymouse',
+      'duckling',
+      'foxcrane',
+      'foxcrow',
       'goldaxe',
       'gotgam',
       'haedal',
+      'heungbu',
       'hokburi',
       'jara',
       'lionmouse',
+      'patjuk',
       'sunwind',
+      'threebears',
+      'tigertrial',
       'tortoise',
       'turnip',
+      'wolfboy',
     ]);
   });
 

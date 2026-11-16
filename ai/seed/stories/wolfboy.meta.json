@@ -1,0 +1,14 @@
+{
+  "storyId": "wolfboy",
+  "title": "양치기 소년",
+  "description": "거짓말로 장난치던 양치기 소년이 정직의 소중함을 배우는 이야기예요.",
+  "source": "이솝 우화 「양치기 소년」",
+  "adaptedBy": "AIRANG 팀",
+  "ageMinMonths": 36,
+  "ageMaxMonths": 72,
+  "roles": [
+    { "id": "narrator", "name": "이야기꾼" },
+    { "id": "boy", "name": "양치기 소년", "aliases": ["소년"] },
+    { "id": "villager", "name": "마을 사람들" }
+  ]
+}
