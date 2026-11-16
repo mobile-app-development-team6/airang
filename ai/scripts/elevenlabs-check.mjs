@@ -3,10 +3,12 @@
 //
 //   node scripts/elevenlabs-check.mjs
 //       Free. Reads the plan and looks at how the service answers a voice that
-//       does not exist. Spends no characters and makes no voice.
+//       does not exist and, on a plan without voice cloning, a request to
+//       clone. Spends no characters and makes no voice.
 //   node scripts/elevenlabs-check.mjs --spend
 //       Also clones a voice, reads a few Korean sentences in it, and deletes
 //       it. Spends characters, and holds one voice slot until it is deleted.
+//       On a plan without voice cloning a stock voice reads the sentences.
 //   --sample <file.wav>    the recording to clone (5-60 seconds, PCM WAV).
 //                          Without it, one of the account's stock voices reads
 //                          a sample, which costs more characters.
@@ -95,7 +97,7 @@ const { ElevenLabsVoiceProvider } = await load(
   'provider/elevenlabs-voice-provider.js',
 );
 const { ProviderError } = await load('provider/voice-provider.js');
-const { readWavInfo } = await load('audio/wav.js');
+const { pcmToWav, readWavInfo } = await load('audio/wav.js');
 
 const providerLog = [];
 const provider = new ElevenLabsVoiceProvider({
@@ -121,16 +123,31 @@ async function raw(method, path, body) {
   } catch {
     // not JSON
   }
-  const code = json?.detail?.status ?? json?.detail?.code;
+  const id = (value) =>
+    typeof value === 'string' && /^[a-z0-9_]{1,64}$/.test(value) ? value : '';
+  const detail = json?.detail ?? {};
   return {
     status: response.status,
     json,
-    vendorCode:
-      typeof code === 'string' && /^[a-z0-9_]{1,64}$/.test(code) ? code : '',
+    // The exact case, then the wider code and the family it belongs to.
+    vendorCode: id(detail.status) || id(detail.code),
+    vendorFamily: [id(detail.code), id(detail.type)].filter(Boolean).join(', '),
   };
 }
 const shape = (answer) =>
-  `http ${answer.status}${answer.vendorCode ? ` ${answer.vendorCode}` : ''}`;
+  `http ${answer.status}${answer.vendorCode ? ` ${answer.vendorCode}` : ''}` +
+  `${answer.vendorFamily ? ` (${answer.vendorFamily})` : ''}`;
+
+/** A few seconds of a soft tone in a WAV file. Nobody's voice. */
+function tone(seconds) {
+  const rate = 16000;
+  const pcm = Buffer.alloc(rate * seconds * 2);
+  for (let index = 0; index < rate * seconds; index += 1) {
+    const value = Math.sin((2 * Math.PI * 220 * index) / rate) * 6000;
+    pcm.writeInt16LE(Math.round(value), index * 2);
+  }
+  return pcmToWav(pcm, rate);
+}
 
 async function outcome(task) {
   const startedAt = Date.now();
@@ -223,6 +240,28 @@ console.log('\n== 2. a voice that does not exist (free)');
   }
 }
 
+// When the plan could not be read, cloning is tried and the answer tells.
+const cloning = !before.plan || before.plan.canClone === true;
+if (!cloning) {
+  console.log('\n== 2b. cloning on a plan without it (free)');
+  // The plan refuses before anything is made. The sample is a tone, not a person.
+  const refused = await outcome(() =>
+    provider.cloneVoice({
+      label: `airang-check-${Date.now()}`,
+      sample: tone(6),
+      sampleContentType: 'audio/wav',
+    }),
+  );
+  if (!refused.error) {
+    await outcome(() => provider.deleteVoice(refused.value.providerVoiceId));
+  }
+  report(
+    refused.error === 'QUOTA_EXCEEDED',
+    'the provider reports QUOTA_EXCEEDED',
+    refused.error ?? 'a voice was made after all, and deleted again',
+  );
+}
+
 if (!spend) {
   console.log(
     '\n== 3. clone, read, delete: skipped. Add --spend to run it (it spends characters).',
@@ -233,7 +272,7 @@ if (!spend) {
     (sum, item) => sum + item.text.length,
     0,
   );
-  const sampleCost = samplePath ? 0 : SAMPLE_TEXT.length;
+  const sampleCost = cloning && !samplePath ? SAMPLE_TEXT.length : 0;
   const planned = readingCost + sampleCost;
   note(
     `plan: ${planned} characters (${readingCost} for ${SENTENCES.length} sentences` +
@@ -248,7 +287,11 @@ if (!spend) {
     );
   } else if (left !== undefined && planned > left) {
     report(false, 'the account has enough characters', `${left} left`);
-  } else if (before.plan && before.plan.voicesUsed >= before.plan.voiceLimit) {
+  } else if (
+    cloning &&
+    before.plan &&
+    before.plan.voicesUsed >= before.plan.voiceLimit
+  ) {
     report(
       false,
       'a voice slot is free',
@@ -267,6 +310,71 @@ if (!spend) {
 }
 
 async function spendRun(directory) {
+  if (cloning) {
+    await cloneRun(directory);
+  } else {
+    const stock = await stockVoice();
+    if (stock) {
+      note(
+        `the plan cannot clone a voice, so stock voice "${stock.name}" reads the sentences. ` +
+          'Whether a clone sounds like its speaker is not checked.',
+      );
+      await readSentences(directory, stock.voice_id);
+    }
+  }
+
+  const after = await subscription();
+  if (before.plan && after.plan) {
+    note(
+      `characters spent in this run: ${after.plan.used - before.plan.used}, ${after.plan.left} left`,
+    );
+    report(
+      after.plan.voicesUsed === before.plan.voicesUsed,
+      'no voice slot is left in use',
+      `${after.plan.voicesUsed} of ${after.plan.voiceLimit}`,
+    );
+  }
+  console.log(`\n  Listen to the clips in ${directory}`);
+}
+
+async function stockVoice() {
+  const voices = await raw('GET', '/v1/voices');
+  const stock = (voices.json?.voices ?? []).find(
+    (voice) => voice.category === 'premade',
+  );
+  if (!stock) report(false, 'a stock voice is available', shape(voices));
+  return stock;
+}
+
+async function readSentences(directory, providerVoiceId) {
+  for (const [index, item] of SENTENCES.entries()) {
+    const read = await outcome(() =>
+      provider.synthesize({
+        text: item.text,
+        providerVoiceId,
+        speed: item.speed,
+      }),
+    );
+    if (read.error) {
+      report(false, `reads "${item.text}"`, read.error);
+      continue;
+    }
+    const file = `${index + 1}-${item.name}.wav`;
+    writeFileSync(join(directory, file), read.value.audio);
+    const info = readWavInfo(read.value.audio);
+    const seconds = read.value.durationMs / 1000;
+    // Spoken Korean runs at roughly 3 to 9 characters a second. Far outside
+    // that, the bytes were probably not the 16-bit mono samples we assumed.
+    const rate = item.text.length / seconds;
+    report(
+      info.sampleRate === 24000 && rate > 1.5 && rate < 14,
+      `reads "${item.text}"`,
+      `${seconds.toFixed(1)} s, ${rate.toFixed(1)} characters a second, took ${read.ms} ms -> ${file}`,
+    );
+  }
+}
+
+async function cloneRun(directory) {
   let sample;
   if (samplePath) {
     sample = readFileSync(samplePath);
@@ -277,14 +385,8 @@ async function spendRun(directory) {
       return;
     }
   } else {
-    const voices = await raw('GET', '/v1/voices');
-    const stock = (voices.json?.voices ?? []).find(
-      (voice) => voice.category === 'premade',
-    );
-    if (!stock) {
-      report(false, 'a stock voice is available for the sample', shape(voices));
-      return;
-    }
+    const stock = await stockVoice();
+    if (!stock) return;
     const made = await outcome(() =>
       provider.synthesize({
         text: SAMPLE_TEXT,
@@ -318,31 +420,7 @@ async function spendRun(directory) {
   const { providerVoiceId } = cloned.value;
 
   try {
-    for (const [index, item] of SENTENCES.entries()) {
-      const read = await outcome(() =>
-        provider.synthesize({
-          text: item.text,
-          providerVoiceId,
-          speed: item.speed,
-        }),
-      );
-      if (read.error) {
-        report(false, `reads "${item.text}"`, read.error);
-        continue;
-      }
-      const file = `${index + 1}-${item.name}.wav`;
-      writeFileSync(join(directory, file), read.value.audio);
-      const info = readWavInfo(read.value.audio);
-      const seconds = read.value.durationMs / 1000;
-      // Spoken Korean runs at roughly 3 to 9 characters a second. Far outside
-      // that, the bytes were probably not the 16-bit mono samples we assumed.
-      const rate = item.text.length / seconds;
-      report(
-        info.sampleRate === 24000 && rate > 1.5 && rate < 14,
-        `reads "${item.text}"`,
-        `${seconds.toFixed(1)} s, ${rate.toFixed(1)} characters a second, took ${read.ms} ms -> ${file}`,
-      );
-    }
+    await readSentences(directory, providerVoiceId);
   } finally {
     const removed = await outcome(() => provider.deleteVoice(providerVoiceId));
     report(
@@ -359,19 +437,6 @@ async function spendRun(directory) {
       gone.error ?? 'it still returned audio',
     );
   }
-
-  const after = await subscription();
-  if (before.plan && after.plan) {
-    note(
-      `characters spent in this run: ${after.plan.used - before.plan.used}, ${after.plan.left} left`,
-    );
-    report(
-      after.plan.voicesUsed === before.plan.voicesUsed,
-      'no voice slot is left in use',
-      `${after.plan.voicesUsed} of ${after.plan.voiceLimit}`,
-    );
-  }
-  console.log(`\n  Listen to the clips in ${directory}`);
 }
 
 if (providerLog.length) {
