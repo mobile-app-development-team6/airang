@@ -46,7 +46,7 @@
 | `VOICE_NOT_READY` | 모르는 목소리이거나 아직 준비 중 · 실패 · 삭제된 목소리 |
 | `VOICE_PROVIDER_CHANGED` | 다른 공급자가 만든 목소리 |
 | `UNAVAILABLE`, `TIMEOUT`, `RATE_LIMITED` | 공급자 오류. 3번 재시도한 뒤에도 실패 |
-| `AUTH_FAILED`, `QUOTA_EXCEEDED`, `INVALID_TEXT`, `VOICE_NOT_FOUND` | 재시도해도 소용없는 공급자 오류. `QUOTA_EXCEEDED`는 공급자 계정의 크레딧이 다 떨어진 경우입니다. |
+| `AUTH_FAILED`, `QUOTA_EXCEEDED`, `INVALID_TEXT`, `VOICE_NOT_FOUND` | 재시도해도 소용없는 공급자 오류. `QUOTA_EXCEEDED`는 공급자 계정의 요금제가 요청을 받아 주지 않는 경우입니다(크레딧 소진 등). |
 | `INTERRUPTED` | 생성 도중 서비스가 재시작됨 |
 | `AUDIO_REMOVED` | 완료됐지만 목소리가 삭제되어 오디오가 지워짐 |
 
