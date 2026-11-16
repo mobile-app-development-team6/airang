@@ -19,6 +19,16 @@ const SAMPLE_RATE = 24000;
 const VOICE_ID = /^[A-Za-z0-9]{1,64}$/;
 const VENDOR_CODE = /^[a-z0-9_]{1,64}$/;
 
+/**
+ * The longest clip a text of this length can honestly need. Korean came back
+ * at 0.12 to 0.2 seconds a character at the normal pace; this allows three
+ * times the slowest of that and two seconds on top, so a slow reading passes
+ * and only a runaway clip is refused. Seen once: 28 seconds for 15 characters.
+ */
+export function maxClipMs(characters: number, speed = 1): number {
+  return Math.round((2000 + 600 * characters) / speed);
+}
+
 type Operation = 'cloneVoice' | 'deleteVoice' | 'synthesize';
 
 export interface ElevenLabsOptions {
@@ -114,7 +124,8 @@ async function vendorFailureOf(response: Response): Promise<VendorFailure> {
 /**
  * Clones a family member's voice and reads sentences in it through ElevenLabs.
  * Every call costs the account something: a voice slot for a clone, characters
- * for a sentence. Nothing here retries; the callers decide that.
+ * for a sentence, including a sentence whose clip is refused here. Nothing here
+ * retries; the callers decide that.
  */
 export class ElevenLabsVoiceProvider implements VoiceProvider {
   readonly name = 'elevenlabs';
@@ -227,11 +238,17 @@ export class ElevenLabsVoiceProvider implements VoiceProvider {
       throw this.transportError('synthesize', error);
     }
     const audio = this.toWav(received);
-    return {
-      audio,
-      contentType: 'audio/wav',
-      durationMs: readWavInfo(audio).durationMs,
-    };
+    const durationMs = readWavInfo(audio).durationMs;
+    if (durationMs > maxClipMs(input.text.length, speed)) {
+      // A well-formed answer that is not the sentence. Playing it to a child is
+      // worse than paying for another attempt, which usually comes back right.
+      this.log(
+        `elevenlabs synthesize failed: clip is ${(durationMs / 1000).toFixed(1)} s` +
+          ` for ${input.text.length} characters -> UNAVAILABLE`,
+      );
+      throw new ProviderError('UNAVAILABLE');
+    }
+    return { audio, contentType: 'audio/wav', durationMs };
   }
 
   /** Accepts raw samples, or a WAV file in case the vendor sends one. */

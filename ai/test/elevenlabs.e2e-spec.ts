@@ -13,6 +13,8 @@ const KEY = 'e2e-only-service-key-0001';
 const VENDOR_KEY = 'e2e-only-elevenlabs-key-0001';
 const SAMPLE_RATE = 24000;
 const MS_PER_CHARACTER = 100;
+// The real service once answered a 15-character sentence with this much sound.
+const OVERSIZED_SECONDS = 28.4;
 
 interface VendorCall {
   method: string;
@@ -38,8 +40,8 @@ interface JobBody {
 /**
  * Stands in for api.elevenlabs.io on this machine. It answers the three routes
  * the provider uses, in the shapes the ElevenLabs reference documents and the
- * refusals the real service gave on 2026-11-16, and keeps what it was sent. It makes no sound: a clip is silence whose length
- * follows the text.
+ * refusals the real service gave on 2026-11-16, and keeps what it was sent. It
+ * makes no sound: a clip is silence whose length follows the text.
  */
 class FakeElevenLabs {
   readonly calls: VendorCall[] = [];
@@ -51,6 +53,8 @@ class FakeElevenLabs {
     code?: string;
     type?: string;
   }> = [];
+  /** How many of the next clips come back far longer than their text. */
+  oversized = 0;
   private readonly server: Server;
 
   constructor() {
@@ -151,9 +155,13 @@ class FakeElevenLabs {
       const { text } = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
         text: string;
       };
-      const samples = Math.round(
+      let samples = Math.round(
         (text.length * MS_PER_CHARACTER * SAMPLE_RATE) / 1000,
       );
+      if (this.oversized > 0) {
+        this.oversized -= 1;
+        samples = Math.round(OVERSIZED_SECONDS * SAMPLE_RATE);
+      }
       res.writeHead(200, { 'Content-Type': 'audio/mpeg' });
       return res.end(Buffer.alloc(samples * 2));
     }
@@ -335,6 +343,32 @@ describe('ElevenLabs provider behind the routes (e2e)', () => {
     const body = await job('job-3', ['생쥐가 쪼르르 달려왔어요.']);
     expect(body.sentences[0].status).toBe('completed');
     expect(vendor.of('POST', '/v1/text-to-speech/')).toHaveLength(before + 2);
+  });
+
+  it('asks again when a clip is far too long for its sentence', async () => {
+    const before = vendor.of('POST', '/v1/text-to-speech/').length;
+    vendor.oversized = 1;
+    const text = '어흥! 누가 나 좀 도와줘!';
+    const body = await job('job-long', [text]);
+    expect(body.sentences[0]).toMatchObject({
+      status: 'completed',
+      durationMs: text.length * MS_PER_CHARACTER,
+    });
+    expect(vendor.of('POST', '/v1/text-to-speech/')).toHaveLength(before + 2);
+  });
+
+  it('gives up on a sentence whose clip keeps coming back too long', async () => {
+    const before = vendor.of('POST', '/v1/text-to-speech/').length;
+    vendor.oversized = 4;
+    const body = await job('job-long-2', ['영차, 영차. 거의 다 됐어요.']);
+    expect(body.sentences[0]).toMatchObject({
+      status: 'failed',
+      errorCode: 'UNAVAILABLE',
+    });
+    expect(body.sentences[0].audioUrl).toBeUndefined();
+    // The first try and three more, each one paid for.
+    expect(vendor.of('POST', '/v1/text-to-speech/')).toHaveLength(before + 4);
+    expect(vendor.oversized).toBe(0);
   });
 
   it('stops at once when the plan has no credits left', async () => {
