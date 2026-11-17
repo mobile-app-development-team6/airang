@@ -37,6 +37,8 @@ const SAMPLE_TEXT =
   '안녕하세요. 오늘은 아이와 함께 읽을 동화를 준비했어요. 옛날 옛날 깊은 산골에 사이좋은 오누이가 살았어요. 천천히, 또박또박 읽어 볼게요.';
 /** Well formed, and not anyone's voice. */
 const NO_SUCH_VOICE = 'AAAAAAAAAAAAAAAAAAAA';
+// Asked of a voice just deleted, to see whether it still reads.
+const AFTER_DELETE_TEXT = '안녕';
 
 const args = process.argv.slice(2);
 const option = (name) => {
@@ -271,10 +273,13 @@ if (!spend) {
     0,
   );
   const sampleCost = cloning && !samplePath ? SAMPLE_TEXT.length : 0;
-  const planned = readingCost + sampleCost;
+  // Charged only when the deleted voice still reads.
+  const afterDeleteCost = cloning ? AFTER_DELETE_TEXT.length : 0;
+  const planned = readingCost + sampleCost + afterDeleteCost;
   note(
     `plan: ${planned} characters (${readingCost} for ${SENTENCES.length} sentences` +
-      `${sampleCost ? `, ${sampleCost} for a sample read by a stock voice` : ''}), limit ${maxCharacters}`,
+      `${sampleCost ? `, ${sampleCost} for a sample read by a stock voice` : ''}` +
+      `${afterDeleteCost ? `, up to ${afterDeleteCost} for a read after the deletion` : ''}), limit ${maxCharacters}`,
   );
   const left = before.plan?.left;
   if (planned > maxCharacters) {
@@ -336,21 +341,21 @@ async function spendRun(directory) {
 }
 
 /**
- * The account count moves about a minute after the requests, so reading it
- * once says nothing was spent. Waits until it has moved and stopped.
+ * The account count moves about a minute after the requests, and in steps, so
+ * reading it once says nothing was spent and reading it at the first step says
+ * too little. Waits until it has moved and then held for half a minute.
  */
 async function settledSubscription() {
   let last = await subscription();
   if (!before.plan || clipsMade === 0) return last;
-  note('waiting for the account count to settle (up to 2 minutes)');
-  for (let attempt = 0; attempt < 12; attempt += 1) {
+  note('waiting for the account count to settle (up to 3 minutes)');
+  let held = 0;
+  for (let attempt = 0; attempt < 18 && held < 3; attempt += 1) {
     await new Promise((resolve) => setTimeout(resolve, 10000));
     const next = await subscription();
-    const settled =
-      next.plan?.used === last.plan?.used &&
-      next.plan?.used !== before.plan.used;
+    const same = next.plan?.used === last.plan?.used;
+    held = same && next.plan?.used !== before.plan.used ? held + 1 : 0;
     last = next;
-    if (settled) break;
   }
   return last;
 }
@@ -448,13 +453,30 @@ async function cloneRun(directory) {
       'the cloned voice is deleted',
       removed.error ?? `${removed.ms} ms`,
     );
-    const gone = await outcome(() =>
-      provider.synthesize({ text: '안녕', providerVoiceId }),
-    );
+    const listed = await raw('GET', `/v1/voices/${providerVoiceId}`);
     report(
-      gone.error === 'VOICE_NOT_FOUND',
-      'the deleted voice can no longer speak',
-      gone.error ?? 'it still returned audio',
+      listed.status !== 200,
+      'the deleted voice is gone from the account',
+      shape(listed),
+    );
+    const again = await outcome(() => provider.deleteVoice(providerVoiceId));
+    report(
+      !again.error,
+      'deleting it again counts as already deleted',
+      again.error ?? '',
+    );
+    // ElevenLabs may go on reading in a deleted voice for a while: seen for
+    // over a minute after the account stopped listing it. Nothing we send can
+    // change that, so this is told, not judged.
+    const spoke = await outcome(() =>
+      provider.synthesize({ text: AFTER_DELETE_TEXT, providerVoiceId }),
+    );
+    if (!spoke.error) clipsMade += 1;
+    note(
+      spoke.error
+        ? `asked to read after the deletion, the voice is refused: ${spoke.error}`
+        : 'asked to read right after the deletion, the voice still read. ' +
+            'ElevenLabs keeps a deleted voice speaking for a while (see docs/elevenlabs.md).',
     );
   }
 }
