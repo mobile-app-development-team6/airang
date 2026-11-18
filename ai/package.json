@@ -22,7 +22,8 @@
     "story:draft": "npm run -s build && node dist/parser/cli.js draft",
     "story:report": "npm run -s build && node dist/parser/cli.js report",
     "integration:backend": "npm run build && node scripts/backend-integration.mjs",
-    "integration:elevenlabs": "npm run build && node scripts/elevenlabs-check.mjs"
+    "integration:elevenlabs": "npm run build && node scripts/elevenlabs-check.mjs",
+    "integration:openai": "npm run build && node scripts/openai-check.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
