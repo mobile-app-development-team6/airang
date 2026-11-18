@@ -18,7 +18,8 @@ class LocalRecordStorage(context: Context, preferenceName: String = "airang_reco
                 o.getLong("createdAt"), o.getLong("durationSeconds"), o.getString("reaction"),
                 o.getString("memo"), o.optString("photoUri"), o.getString("authorId"),
                 o.getString("childName"), o.getString("authorName"), o.getString("kind"),
-                o.optString("placeId"), o.optString("visitedOn"), o.optString("strollerExperience"))
+                o.optString("placeId"), o.optString("visitedOn"), o.optString("strollerExperience"),
+                o.optJSONArray("voiceOwners")?.let { ids -> List(ids.length()) { ids.getString(it) }.toSet() }.orEmpty())
         }
     }
     override suspend fun write(records: List<ActivityRecord>) = withContext(Dispatchers.IO) {
@@ -28,6 +29,7 @@ class LocalRecordStorage(context: Context, preferenceName: String = "airang_reco
             put("durationSeconds", r.durationSeconds); put("reaction", r.reaction); put("memo", r.memo)
             put("photoUri", r.photoUri); put("authorId", r.authorId); put("childName", r.childName)
             put("authorName", r.authorName); put("kind", r.kind)
+            put("voiceOwners", JSONArray(r.voiceOwnerIds.toList()))
             put("placeId", r.placeId); put("visitedOn", r.visitedOn); put("strollerExperience", r.strollerExperience)
         }) }
         check(prefs.edit().putString("records", array.toString()).commit()) { "기기에 저장하지 못했어요. 저장 공간을 확인하고 다시 시도해 주세요." }

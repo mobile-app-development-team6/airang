@@ -98,6 +98,11 @@ object StoryRules {
     fun record(session: ReadingSession, book: StoryBook, actor: String, author: String, casting: String): ActivityRecord {
         check(session.complete) { "마지막 문장을 끝까지 들은 뒤 저장할 수 있어요." }
         return ActivityRecord(session.id, book.id, book.title, session.startedAt, session.elapsedMs / 1000,
-            "즐거워요", "가족 캐스팅: $casting", authorId = actor, childName = session.childName, authorName = author, kind = "동화")
+            "즐거워요", "가족 캐스팅: $casting", authorId = actor, childName = session.childName, authorName = author, kind = "동화",
+            voiceOwnerIds = book.sentences.mapNotNull { line ->
+                val prepared = session.prepared[line.id]
+                val voice = session.casting[line.role]
+                voice?.ownerId?.takeIf { it.isNotBlank() && voice.kind != VoiceKind.BASIC && prepared?.file?.isNotBlank() == true && !prepared.fallback }
+            }.toSet())
     }
 }

@@ -25,6 +25,7 @@ interface IdentityRepository {
     suspend fun logout(): IdentityData
     suspend fun reset(email: String): IdentityData
     suspend fun createFamily(): IdentityData
+    suspend fun saveProfile(name: String, addressAs: String, district: String): IdentityData
     suspend fun saveChild(profile: ChildProfile): IdentityData
     suspend fun saveSupplies(values: Set<String>): IdentityData
     suspend fun finishSetup(): IdentityData
@@ -63,6 +64,15 @@ class MockIdentityRepository(
         val next = change(current())
         storage.write(next)
         next
+    }
+    override suspend fun saveProfile(name: String, addressAs: String, district: String) = update(IdentityOperation.FAMILY) { data ->
+        val account = checkNotNull(data.account)
+        val family = checkNotNull(data.family)
+        require(IdentityRules.validProfileName(name) && IdentityRules.validProfileName(addressAs) && district in IdentityRules.districts) { "닉네임과 호칭을 확인해주세요." }
+        data.copy(accounts = data.accounts.map { if (it.id == account.id) it.copy(name = name.trim(), district = district) else it },
+            families = data.families.map { if (it.id != family.id) it else it.copy(members = it.members.map { member ->
+                if (member.userId == account.id) member.copy(name = addressAs.trim()) else member
+            }) })
     }
     override suspend fun load(): IdentityData = mutex.withLock { before(IdentityOperation.LOAD); current() }
     private fun credentials(email: String, password: String) {
@@ -154,6 +164,7 @@ class MockIdentityRepository(
 /** Production mode never initializes the local account/family simulator. */
 class UnconfiguredIdentityRepository : IdentityRepository {
     private fun unavailable(): Nothing = throw IdentityFailure(message = "실제 인증·가족 서비스 연결이 아직 설정되지 않았어요.")
+    override suspend fun saveProfile(name: String, addressAs: String, district: String): IdentityData = unavailable()
     override suspend fun load(): IdentityData = unavailable()
     override suspend fun login(email: String, password: String): IdentityData = unavailable()
     override suspend fun register(email: String, password: String, confirmed: Boolean): IdentityData = unavailable()

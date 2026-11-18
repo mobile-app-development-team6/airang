@@ -91,7 +91,7 @@ import java.time.format.DateTimeFormatter
             Choices(listOf("${b.pages}쪽", "짧은 데모", "역할 ${b.roles.size}개"), null)
             Notice("누가 읽어주면 좋을까요?", b.roles.joinToString(" · ") { it.name })
             AText(b.source, 12, color = AirangColors.Secondary)
-            PrimaryButton(if (b.id in s.reader.favorites) "찜 해제" else "동화 찜하기", vm::favorite, secondary = true, enabled = !s.busy)
+            PrimaryButton(if (b.id in s.favoriteIds) "찜 해제" else "동화 찜하기", vm::favorite, secondary = true, enabled = !s.busy)
             PrimaryButton("내 문장 직접 읽기", vm::openLines, secondary = true)
             if (reading?.prepared?.isNotEmpty() == true || reading?.complete == true) PrimaryButton("읽던 동화 이어보기", vm::resume, secondary = true)
             if (s.library.voices.values.none { it.selectable }) Notice("아직 등록된 가족 목소리가 없어요", "기본 데모 음성으로 듣거나, AI 없이 내 문장을 직접 읽을 수 있어요.")

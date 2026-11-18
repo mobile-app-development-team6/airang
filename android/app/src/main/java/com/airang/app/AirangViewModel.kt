@@ -41,6 +41,12 @@ class AirangViewModel @JvmOverloads constructor(
     private val boot: Int = Settings.Global.getInt(application.contentResolver, Settings.Global.BOOT_COUNT, 0),
     private var familyContext: FamilyPlayContext? = null,
 ) : AndroidViewModel(application) {
+    val favorites = FamilyFavorites(application, familyContext?.familyId ?: "demo-family")
+    val preferences = application.getSharedPreferences("airang_settings_${familyContext?.userId ?: "mock-parent"}", 0)
+    val authorName get() = familyContext?.authorName ?: "아빠"
+    private var reportOrigin = Screen.RECORDS
+    private var favoriteOrigin = Screen.MY
+    private var fromFavorites = false
     private val restored = if (BuildConfig.MOCK_MODE) session.load(boot) else RestoredSession()
     private val _state = MutableStateFlow(AppState(screen = restored.screen,
         childName = familyContext?.child?.name ?: "지우", authorId = familyContext?.userId ?: "mock-parent",
@@ -120,7 +126,36 @@ class AirangViewModel @JvmOverloads constructor(
             loadingRecommendations = false, recommendationsLoaded = false, recommendationError = null) }
     }
     fun filter(value: String) = change { it.copy(recordFilter = value) }
-    fun toggleBookmark() = comingSoon("찜 목록")
+    fun toggleBookmark() = openExtra(Screen.FAVORITES)
+    fun openExtra(screen: Screen) {
+        val current = state.value.screen
+        if (screen == Screen.REPORT) reportOrigin = current
+        if (screen == Screen.FAVORITES) favoriteOrigin = current
+        if (screen == Screen.MEMORY) change { it.copy(selectedRecordId = if (current == Screen.RECORD_DETAIL) it.selectedRecordId else null, saveError = null) }
+        navigate(screen)
+        if (screen == Screen.REPORT) loadRecords()
+    }
+
+    fun saveMemory(id: String, title: String, day: java.time.LocalDate, memo: String, photo: String) {
+        val s = state.value
+        if (s.saving || s.screen != Screen.MEMORY || title.isBlank() || memo.length > 200 || day > java.time.LocalDate.now()) return
+        val existing = s.record
+        if (s.selectedRecordId != null && (existing?.id != id || existing.authorId != s.authorId || existing.kind != "기억")) return
+        val date = day.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val record = (existing ?: ActivityRecord(id, "", "", date, 0, "", "", authorId = s.authorId, authorName = authorName, childName = s.childName, kind = "기억"))
+            .copy(title = title.trim(), memo = memo.trim(), createdAt = date, photoUri = photo)
+        invalidateRecordRead()
+        change(false) { it.copy(saving = true, saveError = null, recordsLoading = false) }
+        viewModelScope.launch {
+            try {
+                val saved = repository.save(record, editing = existing != null)
+                change { it.copy(saving = false, screen = Screen.RECORD_DETAIL, selectedRecordId = saved.id, recordsError = null,
+                    records = (it.records.filterNot { item -> item.id == saved.id } + saved).sortedByDescending { item -> item.createdAt }) }
+                loadRecords()
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { change(false) { it.copy(saving = false, saveError = e.message ?: "기억을 저장하지 못했어요.") } }
+        }
+    }
 
     fun recommend(refresh: Boolean = false) {
         if (!BuildConfig.MOCK_MODE || _state.value.saving) return
@@ -139,7 +174,10 @@ class AirangViewModel @JvmOverloads constructor(
             catch (e: Exception) { if (version == recommendationVersion) change(false) { it.copy(loadingRecommendations = false, recommendationError = e.message ?: "다시 시도해 주세요.") } }
         }
     }
-    fun openPlay(id: String) = change { it.copy(selectedPlayId = id, screen = Screen.PLAY_DETAIL) }
+    fun openPlay(id: String) {
+        fromFavorites = state.value.screen == Screen.FAVORITES
+        change { it.copy(selectedPlayId = id, screen = Screen.PLAY_DETAIL) }
+    }
     fun startPlay() {
         if (_state.value.play == null) return
         if (_state.value.draft != null) { dialog("existing"); return }
@@ -266,7 +304,12 @@ class AirangViewModel @JvmOverloads constructor(
                 } else navigate(conditionOrigin.takeIf { it in RootScreens } ?: Screen.HOME)
             }
             Screen.RECOMMENDATIONS -> navigate(Screen.CONDITIONS)
-            Screen.PLAY_DETAIL -> { navigate(Screen.RECOMMENDATIONS); if (s.recommendations.isEmpty()) recommend() }
+            Screen.MEMORY -> navigate(if (s.selectedRecordId == null) Screen.RECORDS else Screen.RECORD_DETAIL)
+            Screen.REPORT -> navigate(reportOrigin)
+            Screen.PROFILE, Screen.SETTINGS -> navigate(Screen.MY)
+            Screen.WITHDRAW -> navigate(Screen.SETTINGS)
+            Screen.FAVORITES -> navigate(favoriteOrigin)
+            Screen.PLAY_DETAIL -> if (fromFavorites) navigate(Screen.FAVORITES) else { navigate(Screen.RECOMMENDATIONS); if (s.recommendations.isEmpty()) recommend() }
             Screen.COMPLETE, Screen.RECORD_DETAIL -> navigate(Screen.RECORDS)
             else -> navigate(Screen.HOME)
         }

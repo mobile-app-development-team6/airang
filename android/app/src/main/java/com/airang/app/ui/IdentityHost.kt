@@ -73,12 +73,12 @@ import com.airang.app.domain.*
             LaunchedEffect(context, family) { play.syncFamily(context); story?.syncFamily(context, family!!.members); outing?.syncFamily(context) }
             when {
                 s.loading || s.loadError != null -> IdentityLoading(s, identity)
-                outing != null && outingState?.screen != null -> OutingHost(outing) { tab -> identity.open(IdentityScreen.MAIN); play.tab(tab) }
+                outing != null && outingState?.screen != null -> OutingHost(outing, s.data.account) { tab -> identity.open(IdentityScreen.MAIN); play.tab(tab) }
                 story != null && storyState?.screen != null -> StoryHost(story,
                     navigateTab = { identity.open(IdentityScreen.MAIN); play.tab(it) },
                     viewRecord = { id -> story.show(null); identity.open(IdentityScreen.MAIN); play.loadRecords(); play.openRecord(id) })
                 s.screen == IdentityScreen.MAIN -> holder.SaveableStateProvider("main_${context.familyId}_${context.userId}") {
-                    AirangApp(play, onProfile = { identity.open(IdentityScreen.CHILD) }, myContent = { MyScreen(s, identity, story?.let { it::openVoice }, if (story == null) "준비 중" else voiceLabel(context.userId)) }, onStories = story?.let { it::openShelf }, onOutings = outing?.let { it::open })
+                    AirangApp(play, onProfile = { identity.open(IdentityScreen.CHILD) }, myContent = { MyScreen(s, identity, story?.let { it::openVoice }, if (story == null) "준비 중" else voiceLabel(context.userId), play::openExtra) }, onStories = story?.let { it::openShelf }, onOutings = outing?.let { it::open }, identity = identity, story = story, outing = outing)
                 }
                 else -> IdentityScreenContent(s, identity, story?.let { it::openVoice }, if (story == null) null else voiceLabel)
             }

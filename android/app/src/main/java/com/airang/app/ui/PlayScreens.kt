@@ -16,6 +16,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.airang.app.*
 import com.airang.app.domain.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.airang.app.data.ActivityType
 import java.util.Locale
 
 @Composable fun ConditionsScreen(s: AppState, vm: AirangViewModel) {
@@ -102,6 +104,9 @@ import java.util.Locale
         }
     }
     Notice("부모에게 작은 팁", p.tips)
+    val favorites = vm.favorites.entries.collectAsStateWithLifecycle().value
+    val selected = favorites.any { it.type == ActivityType.PLAY && it.id == p.id }
+    PrimaryButton(if (selected) "찜 해제" else "놀이 찜하기", { vm.favorites.set(ActivityType.PLAY, p.id, !selected) }, secondary = true)
 }
 
 @Composable fun TimerScreen(s: AppState, vm: AirangViewModel) {
@@ -114,7 +119,7 @@ import java.util.Locale
         AText(String.format(Locale.ROOT, "%02d:%02d", elapsed/60, elapsed%60), 48, true, AirangColors.Primary, Modifier.testTag("timer_value"))
         AText("${p.minutes}분 놀이 · ${if (d.timer.running) "함께하는 중" else "잠시 쉬는 중"}", 12, color = AirangColors.Secondary)
     }
-    if (elapsed >= p.minutes * 60) Notice("충분히 함께했어요", "원하면 조금 더 놀아도 괜찮아요. 준비되면 놀이를 마치고 기록해 주세요.")
+    if (elapsed >= p.minutes * 60 && vm.preferences.getBoolean("timerNotice", true)) Notice("충분히 함께했어요", "원하면 조금 더 놀아도 괜찮아요. 준비되면 놀이를 마치고 기록해 주세요.")
     Notice("${d.step+1}단계 · ${listOf("마음을 열어요", "함께 즐겨요", "따뜻하게 마무리해요")[d.step.coerceAtMost(2)]}", p.steps[d.step])
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         StepButton("이전 단계", { vm.step(-1) }, Modifier.weight(1f), d.step > 0)
@@ -127,8 +132,8 @@ import java.util.Locale
 @Composable fun ReflectionScreen(s: AppState, vm: AirangViewModel, pickPhoto: () -> Unit) {
     val d = s.draft ?: return
     val p = PlayCatalog.find(d.playId) ?: return
-    Intro("지우는 어땠나요?", "작은 반응 하나만 남겨도 충분해요.")
-    ContentRow(p.title, "아빠와 함께", "${if (d.editing) "기록 수정" else "오늘"} · ${d.minutesInput.ifEmpty { "0" }}분", p.icon)
+    Intro("${s.childName}는 어땠나요?", "작은 반응 하나만 남겨도 충분해요.")
+    ContentRow(p.title, "${vm.authorName}와 함께", "${if (d.editing) "기록 수정" else "오늘"} · ${d.minutesInput.ifEmpty { "0" }}분", p.icon)
     Choices(PlayDraft.reactions, d.reaction, { if (!s.saving) vm.reaction(it) }, "아이의 반응 · 필수")
     val invalidTime = d.minutesInput.toIntOrNull() !in 1..1440
     AirangField("함께한 시간", d.minutesInput, vm::minutes,
