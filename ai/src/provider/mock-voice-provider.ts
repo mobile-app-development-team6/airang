@@ -8,7 +8,8 @@ import type {
   VoiceProvider,
 } from './voice-provider.js';
 
-export type MockOperation = 'cloneVoice' | 'deleteVoice' | 'synthesize';
+export type MockOperation =
+  'cloneVoice' | 'deleteVoice' | 'findVoices' | 'synthesize';
 
 export interface MockCall {
   operation: MockOperation;
@@ -26,8 +27,8 @@ const MOCK_VOICE_ID = /^mock_[0-9a-f]{32}$/;
 /**
  * Development and test stand-in. It does not clone anyone's voice:
  * every "voice" is a tone at its own pitch.
- * It keeps no list of voices, so ids stored by the service still work after a
- * restart; only deletions are remembered, and only until the process ends.
+ * Any well-formed id can speak, so ids stored by the service still work after
+ * a restart. Labels and deletions are remembered only until the process ends.
  * It is never chosen as a fallback when a real provider fails.
  */
 export class MockVoiceProvider implements VoiceProvider {
@@ -39,6 +40,8 @@ export class MockVoiceProvider implements VoiceProvider {
   readonly calls: MockCall[] = [];
 
   private readonly deleted = new Set<string>();
+  /** Voices made by this instance, by label, like the list a vendor keeps. */
+  private readonly labels = new Map<string, string[]>();
 
   /**
    * @param synthesisDelayMs how long each sentence takes, to stand in for the
@@ -77,7 +80,17 @@ export class MockVoiceProvider implements VoiceProvider {
       }
       throw error;
     }
-    return { providerVoiceId: `mock_${randomUUID().replaceAll('-', '')}` };
+    const providerVoiceId = `mock_${randomUUID().replaceAll('-', '')}`;
+    this.labels.set(input.label, [
+      ...(this.labels.get(input.label) ?? []),
+      providerVoiceId,
+    ]);
+    return { providerVoiceId };
+  }
+
+  async findVoices(label: string): Promise<string[]> {
+    this.begin({ operation: 'findVoices', label });
+    return (this.labels.get(label) ?? []).filter((id) => !this.deleted.has(id));
   }
 
   async deleteVoice(providerVoiceId: string): Promise<void> {

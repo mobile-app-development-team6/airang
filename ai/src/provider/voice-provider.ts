@@ -72,6 +72,13 @@ export interface VoiceProvider {
   /** Resolves once the voice no longer exists, including when it never did. */
   deleteVoice(providerVoiceId: string): Promise<void>;
 
+  /**
+   * The vendor's ids of the voices that were created with this label. Empty
+   * when there is none, and when the vendor keeps no list.
+   * It lets the service find a voice again after losing its own record of it.
+   */
+  findVoices(label: string): Promise<string[]>;
+
   /** Reads one piece of text in the given voice. */
   synthesize(input: SynthesizeInput): Promise<SynthesizedAudio>;
 }

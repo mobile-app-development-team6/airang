@@ -15,6 +15,11 @@ export class DisabledVoiceProvider implements VoiceProvider {
     return Promise.reject(new ProviderError('UNAVAILABLE', false));
   }
 
+  /** There is no vendor to ask, so there is nothing to find. */
+  findVoices(): Promise<string[]> {
+    return Promise.resolve([]);
+  }
+
   synthesize(): Promise<SynthesizedAudio> {
     return Promise.reject(new ProviderError('UNAVAILABLE', false));
   }
