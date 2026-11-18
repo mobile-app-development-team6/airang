@@ -38,7 +38,7 @@ interface JobBody {
 }
 
 /**
- * Stands in for api.elevenlabs.io on this machine. It answers the three routes
+ * Stands in for api.elevenlabs.io on this machine. It answers the four routes
  * the provider uses, in the shapes the ElevenLabs reference documents and the
  * refusals the real service gave on 2026-11-16, and keeps what it was sent. It
  * makes no sound: a clip is silence whose length follows the text.
@@ -46,6 +46,10 @@ interface JobBody {
 class FakeElevenLabs {
   readonly calls: VendorCall[] = [];
   readonly voices = new Set<string>();
+  /** The name each voice was made with, as the voice list shows it. */
+  readonly names = new Map<string, string>();
+  /** Refusals for the voice list, which is asked before most other calls. */
+  readonly listFailures: Array<{ status: number; vendorCode: string }> = [];
   /** Answers to give before the normal one, first in first out. */
   readonly failures: Array<{
     status: number;
@@ -55,6 +59,8 @@ class FakeElevenLabs {
   }> = [];
   /** How many of the next clips come back far longer than their text. */
   oversized = 0;
+  /** Voices made so far. An id is never given twice, also after a deletion. */
+  private made = 0;
   private readonly server: Server;
 
   constructor() {
@@ -123,6 +129,24 @@ class FakeElevenLabs {
         'authentication_error',
       );
     }
+    if (req.method === 'GET' && url.pathname === '/v1/voices') {
+      const refusal = this.listFailures.shift();
+      if (refusal) return refuse(refusal.status, refusal.vendorCode);
+      return send(200, {
+        voices: [
+          {
+            voice_id: 'StockVoice0000000001',
+            name: 'Stock',
+            category: 'premade',
+          },
+          ...[...this.voices].map((id) => ({
+            voice_id: id,
+            name: this.names.get(id),
+            category: 'cloned',
+          })),
+        ],
+      });
+    }
     const failure = this.failures.shift();
     if (failure) {
       return refuse(
@@ -134,8 +158,15 @@ class FakeElevenLabs {
     }
 
     if (req.method === 'POST' && url.pathname === '/v1/voices/add') {
-      const voiceId = `FakeVoice${String(this.voices.size + 1).padStart(11, '0')}`;
+      this.made += 1;
+      const voiceId = `FakeVoice${String(this.made).padStart(11, '0')}`;
       this.voices.add(voiceId);
+      this.names.set(
+        voiceId,
+        /name="name"\r\n\r\n([^\r]*)\r\n/.exec(
+          Buffer.concat(chunks).toString('latin1'),
+        )?.[1] ?? '',
+      );
       return send(200, { voice_id: voiceId, requires_verification: false });
     }
     const voiceId = url.pathname.split('/').pop() ?? '';
@@ -432,6 +463,240 @@ describe('ElevenLabs provider behind the routes (e2e)', () => {
     expect(vendor.voices.size).toBe(1);
 
     await api('delete', `voices/${created.voiceId}`).expect(200);
+    expect(vendor.voices.size).toBe(0);
+  });
+});
+
+// What a host that wipes the disk does: every start finds the voices still at
+// the vendor and an empty database here.
+describe('ElevenLabs voices after the service lost its database (e2e)', () => {
+  let vendor: FakeElevenLabs;
+  let directory: string;
+  let app: NestExpressApplication | undefined;
+  let starts = 0;
+
+  const sample = toneWav(1500, 220);
+
+  const api = (method: 'get' | 'post' | 'delete', path: string) =>
+    request(app!.getHttpServer())
+      [method](`/v1/${path}`)
+      .set('Authorization', `Bearer ${KEY}`);
+
+  /** Stops the service and starts it again with nothing on disk. */
+  const restartEmpty = async () => {
+    await app?.close();
+    starts += 1;
+    process.env.AI_DATABASE_PATH = ':memory:';
+    process.env.AI_AUDIO_DIR = join(directory, `audio-${starts}`);
+    // The settings are read when the module is loaded, so load it afresh.
+    vi.resetModules();
+    const { AppModule } = await import('../src/app.module.js');
+    const { configureApp } = await import('../src/configure-app.js');
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+    moduleRef.useLogger(false);
+    app = moduleRef.createNestApplication<NestExpressApplication>();
+    configureApp(app);
+    await app.init();
+    vendor.calls.length = 0;
+  };
+
+  const registration = (key: string) => ({
+    familyId: 'family-kim',
+    sampleMediaId: `media-${key}`,
+    idempotencyKey: key,
+    sampleBase64: sample.toString('base64'),
+    sampleContentType: 'audio/wav',
+  });
+
+  /** Registers a voice and waits until it is ready or failed. */
+  const register = async (key: string) => {
+    const created = await api('post', 'voices')
+      .send(registration(key))
+      .expect(200);
+    let body = created.body as { voiceId: string; status: string };
+    for (
+      let attempt = 0;
+      body.status === 'pending' && attempt < 50;
+      attempt += 1
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      body = (await api('get', `voices/${body.voiceId}`).expect(200)).body as {
+        voiceId: string;
+        status: string;
+      };
+    }
+    return body;
+  };
+
+  const vendorIdOf = (voiceId: string) =>
+    [...vendor.names].find(([, name]) => name === `airang-${voiceId}`)?.[0];
+
+  beforeAll(async () => {
+    vendor = new FakeElevenLabs();
+    directory = mkdtempSync(join(tmpdir(), 'airang-ai-e2e-lost-'));
+    process.env.NODE_ENV = 'test';
+    process.env.AI_SERVICE_KEY = KEY;
+    process.env.VOICE_PROVIDER = 'elevenlabs';
+    process.env.ELEVENLABS_API_KEY = VENDOR_KEY;
+    process.env.ELEVENLABS_BASE_URL = await vendor.start();
+    process.env.ELEVENLABS_MODEL = 'eleven_flash_v2_5';
+    process.env.ELEVENLABS_TIMEOUT_MS = '5000';
+    process.env.AUDIO_PUBLIC_BASE_URL = 'https://audio.example.test/v1';
+    process.env.VOICE_SAMPLE_MIN_SECONDS = '1';
+    process.env.TTS_RETRY_BASE_MS = '0';
+  });
+
+  beforeEach(restartEmpty);
+
+  afterAll(async () => {
+    await app?.close();
+    await vendor.stop();
+    rmSync(directory, { recursive: true, force: true });
+  });
+
+  it('asks the vendor before making a voice, and makes it when there is none', async () => {
+    const created = await register('voice-first');
+    expect(created.status).toBe('ready');
+    expect(vendor.calls.map((call) => `${call.method} ${call.path}`)).toEqual([
+      'GET /v1/voices',
+      'POST /v1/voices/add',
+    ]);
+    expect(vendor.calls[0].apiKey).toBe(VENDOR_KEY);
+    expect(vendor.calls[0].query).toBe('');
+    expect(vendor.calls[0].body).toHaveLength(0);
+    await api('delete', `voices/${created.voiceId}`).expect(200);
+    expect(vendor.voices.size).toBe(0);
+  });
+
+  it('still knows a voice after the restart', async () => {
+    const { voiceId } = await register('voice-kept');
+    await restartEmpty();
+
+    const read = await api('get', `voices/${voiceId}`).expect(200);
+    expect(read.body).toEqual({ voiceId, status: 'ready' });
+    expect(vendor.calls.map((call) => `${call.method} ${call.path}`)).toEqual([
+      'GET /v1/voices',
+    ]);
+    // Now it is on record again: the vendor is not asked a second time.
+    await api('get', `voices/${voiceId}`).expect(200);
+    expect(vendor.calls).toHaveLength(1);
+    await api('delete', `voices/${voiceId}`).expect(200);
+  });
+
+  it('reads a story in a voice it had lost track of', async () => {
+    const { voiceId } = await register('voice-reader');
+    await restartEmpty();
+
+    const created = await api('post', 'story-jobs')
+      .send({
+        familyId: 'family-kim',
+        storyId: 'lionmouse',
+        idempotencyKey: 'job-after-restart',
+        sentences: [
+          '사자가 낮잠을 자고 있었어요.',
+          '누가 내 낮잠을 깨웠느냐!',
+        ].map((text, index) => ({
+          sentenceId: `s${index + 1}`,
+          text,
+          voiceId,
+        })),
+      })
+      .expect(200);
+    let body = created.body as JobBody;
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      if (!body.sentences.some((s) => s.status === 'pending')) break;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      body = (await api('get', `story-jobs/${body.jobId}`).expect(200))
+        .body as JobBody;
+    }
+    expect(body.status).toBe('completed');
+    expect(vendor.of('GET', '/v1/voices')).toHaveLength(1);
+    expect(
+      vendor.of('POST', '/v1/text-to-speech/').map((call) => call.path),
+    ).toEqual(
+      Array.from(
+        { length: 2 },
+        () => `/v1/text-to-speech/${vendorIdOf(voiceId)}`,
+      ),
+    );
+    await api('delete', `voices/${voiceId}`).expect(200);
+  });
+
+  it('deletes at the vendor a voice it had lost track of', async () => {
+    const { voiceId } = await register('voice-removed');
+    const vendorId = vendorIdOf(voiceId);
+    await restartEmpty();
+
+    const removed = await api('delete', `voices/${voiceId}`).expect(200);
+    expect(removed.body).toEqual({ voiceId, status: 'deleted' });
+    expect(vendor.of('DELETE', '/v1/voices/').map((call) => call.path)).toEqual(
+      [`/v1/voices/${vendorId}`],
+    );
+    expect(vendor.voices.has(vendorId!)).toBe(false);
+    expect((await api('get', `voices/${voiceId}`).expect(200)).body).toEqual({
+      voiceId,
+      status: 'deleted',
+    });
+  });
+
+  it('does not answer "not found" for a deletion while the vendor cannot be asked', async () => {
+    const { voiceId } = await register('voice-unasked');
+    const vendorId = vendorIdOf(voiceId)!;
+    await restartEmpty();
+
+    vendor.listFailures.push({ status: 500, vendorCode: 'internal_error' });
+    const refused = await api('delete', `voices/${voiceId}`).expect(503);
+    expect(refused.body).toMatchObject({ code: 'VOICE_LOOKUP_FAILED' });
+    expect(JSON.stringify(refused.body)).not.toContain('vendor text');
+    expect(vendor.voices.has(vendorId)).toBe(true);
+
+    vendor.listFailures.push({ status: 429, vendorCode: 'too_many_requests' });
+    const unread = await api('get', `voices/${voiceId}`).expect(503);
+    expect(unread.body).toMatchObject({ code: 'VOICE_LOOKUP_FAILED' });
+
+    await api('delete', `voices/${voiceId}`).expect(200);
+    expect(vendor.voices.has(vendorId)).toBe(false);
+  });
+
+  it('answers "not found" only when the vendor has no such voice either', async () => {
+    const unknown = `v_${'0'.repeat(32)}`;
+    const read = await api('get', `voices/${unknown}`).expect(404);
+    expect(read.body).toMatchObject({ code: 'VOICE_NOT_FOUND' });
+    await api('delete', `voices/${unknown}`).expect(404);
+    expect(vendor.of('GET', '/v1/voices')).toHaveLength(2);
+    expect(vendor.of('DELETE', '/v1/voices/')).toHaveLength(0);
+  });
+
+  it('gives a repeated registration the voice it already made', async () => {
+    const first = await register('voice-dad');
+    const made = vendor.voices.size;
+    await restartEmpty();
+
+    const again = await register('voice-dad');
+    expect(again).toEqual({ voiceId: first.voiceId, status: 'ready' });
+    expect(vendor.of('POST', '/v1/voices/add')).toHaveLength(0);
+    expect(vendor.voices.size).toBe(made);
+    await api('delete', `voices/${first.voiceId}`).expect(200);
+  });
+
+  it('cancels a registration it had lost track of by deleting its voice', async () => {
+    const { voiceId } = await register('voice-aunt');
+    const vendorId = vendorIdOf(voiceId)!;
+    await restartEmpty();
+
+    await api('delete', 'voice-registrations/voice-aunt')
+      .send({ familyId: 'family-kim' })
+      .expect(200);
+    expect(vendor.voices.has(vendorId)).toBe(false);
+    // The key stays cancelled: a late registration makes no voice.
+    await api('post', 'voices').send(registration('voice-aunt')).expect(409);
+    expect(vendor.of('POST', '/v1/voices/add')).toHaveLength(0);
+  });
+
+  it('left no voice behind at the vendor in any of the above', () => {
+    expect(vendor.names.size).toBe(7);
     expect(vendor.voices.size).toBe(0);
   });
 });

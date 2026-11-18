@@ -11,6 +11,7 @@ import type {
   SynthesizeInput,
   VoiceProvider,
 } from '../provider/voice-provider.js';
+import { voiceIdFor, voiceLabel } from '../voices/voice-recovery.js';
 import { VoiceRepository } from '../voices/voice.repository.js';
 import type { VoiceStatus } from '../voices/voice.repository.js';
 import { AudioCache } from './audio-cache.js';
@@ -19,7 +20,7 @@ import {
   SentenceAudioError,
   SentenceAudioService,
 } from './sentence-audio.service.js';
-import { readWavInfo } from './wav.js';
+import { readWavInfo, toneWav } from './wav.js';
 
 /** A mock whose synthesis waits until the test lets it through. */
 class GatedProvider extends MockVoiceProvider {
@@ -407,5 +408,81 @@ describe('SentenceAudioService failures', () => {
     expect(db.prepare('SELECT count(*) AS n FROM audio_cache').get()).toEqual({
       n: 0,
     });
+  });
+});
+
+// A host that wipes the disk on every restart: the provider still holds the
+// voice and the service has no record of it.
+describe('SentenceAudioService and a voice it has no record of', () => {
+  const LOST = voiceIdFor('family-1', 'key-1');
+
+  async function lose() {
+    const provider = new MockVoiceProvider();
+    const { providerVoiceId } = await provider.cloneVoice({
+      label: voiceLabel(LOST),
+      sample: toneWav(1000, 200),
+      sampleContentType: 'audio/wav',
+    });
+    provider.calls.length = 0;
+    return {
+      ...setup({ provider, db: openDatabase(IN_MEMORY) }),
+      providerVoiceId,
+    };
+  }
+
+  it('finds the voice at the provider and reads in it', async () => {
+    const { service, provider, db, providerVoiceId } = await lose();
+    const audio = await service.synthesize({ voiceId: LOST, text: TEXT });
+    expect(audio.cached).toBe(false);
+    expect(provider.calls.map((call) => call.operation)).toEqual([
+      'findVoices',
+      'synthesize',
+    ]);
+    expect(provider.calls[1].providerVoiceId).toBe(providerVoiceId);
+    expect(new VoiceRepository(db).get(LOST)).toMatchObject({
+      status: 'ready',
+      providerVoiceId,
+    });
+  });
+
+  it('asks the provider once for a whole story', async () => {
+    const { service, provider } = await lose();
+    await Promise.all(
+      ['하나.', '둘.', '셋.', '넷.'].map((text) =>
+        service.synthesize({ voiceId: LOST, text }),
+      ),
+    );
+    expect(provider.callCount('findVoices')).toBe(1);
+    expect(provider.callCount('synthesize')).toBe(4);
+  });
+
+  it('refuses a voice neither side knows, as before', async () => {
+    const { service, provider } = await lose();
+    const unknown = voiceIdFor('family-1', 'key-2');
+    expect(
+      await codeOf(() => service.synthesize({ voiceId: unknown, text: TEXT })),
+    ).toBe('VOICE_NOT_READY');
+    expect(provider.callCount('synthesize')).toBe(0);
+  });
+
+  it('fails with the reason when the provider cannot be asked', async () => {
+    const { service, provider, db } = await lose();
+    provider.failNext('findVoices', new ProviderError('RATE_LIMITED'));
+    expect(
+      await codeOf(() => service.synthesize({ voiceId: LOST, text: TEXT })),
+    ).toBe('RATE_LIMITED');
+    expect(provider.callCount('synthesize')).toBe(0);
+    expect(new VoiceRepository(db).get(LOST)).toBeNull();
+
+    // Nothing was remembered: the next request asks again.
+    expect(
+      (await service.synthesize({ voiceId: LOST, text: TEXT })).cached,
+    ).toBe(false);
+  });
+
+  it('does not ask the provider about a voice it has on record', async () => {
+    const { service, provider } = setup();
+    await service.synthesize({ voiceId: VOICE, text: TEXT });
+    expect(provider.callCount('findVoices')).toBe(0);
   });
 });

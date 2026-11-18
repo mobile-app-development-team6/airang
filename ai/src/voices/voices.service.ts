@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
   BadRequestException,
@@ -16,6 +15,12 @@ import { DATABASE } from '../database/database.js';
 import type { Database } from '../database/database.js';
 import { ProviderError, VOICE_PROVIDER } from '../provider/voice-provider.js';
 import type { VoiceProvider } from '../provider/voice-provider.js';
+import {
+  isRestored,
+  voiceIdFor,
+  voiceLabel,
+  VoiceRecovery,
+} from './voice-recovery.js';
 import { VoiceRepository } from './voice.repository.js';
 import type { VoiceRecord } from './voice.repository.js';
 import type { RegisterVoiceRequest } from './voice-request.js';
@@ -47,6 +52,7 @@ function toView(record: VoiceRecord): VoiceView {
 @Injectable()
 export class VoicesService implements OnModuleInit {
   private readonly voices: VoiceRepository;
+  private readonly recovery: VoiceRecovery;
   /** Creations running in this process, by voiceId. They never reject. */
   private readonly running = new Map<string, Promise<void>>();
   private readonly minSampleMs: number;
@@ -60,6 +66,7 @@ export class VoicesService implements OnModuleInit {
     @Inject(AudioCache) private readonly audio: AudioCache,
   ) {
     this.voices = new VoiceRepository(db);
+    this.recovery = new VoiceRecovery(db, provider);
     this.minSampleMs =
       config.getOrThrow<number>('VOICE_SAMPLE_MIN_SECONDS') * 1000;
     this.maxSampleMs =
@@ -73,10 +80,9 @@ export class VoicesService implements OnModuleInit {
 
   async register(request: RegisterVoiceRequest): Promise<VoiceView> {
     // No await before the row is written: two identical requests cannot both start a creation.
-    const existing = this.voices.findByRequest(
-      request.familyId,
-      request.idempotencyKey,
-    );
+    const existing =
+      this.voices.findByRequest(request.familyId, request.idempotencyKey) ??
+      this.claim(request.familyId, request.idempotencyKey, request.fingerprint);
     if (existing) {
       if (existing.status === 'deleting' || existing.status === 'deleted') {
         throw new ConflictException({
@@ -104,7 +110,7 @@ export class VoicesService implements OnModuleInit {
     this.assertSample(request.sample);
 
     const voiceId =
-      existing?.voiceId ?? `v_${randomUUID().replaceAll('-', '')}`;
+      existing?.voiceId ?? voiceIdFor(request.familyId, request.idempotencyKey);
     if (existing) {
       this.voices.update(voiceId, { status: 'pending', errorCode: null });
     } else {
@@ -125,25 +131,33 @@ export class VoicesService implements OnModuleInit {
     return this.settle(voiceId);
   }
 
-  get(voiceId: string): VoiceView {
-    return toView(this.find(voiceId));
+  async get(voiceId: string): Promise<VoiceView> {
+    return toView(await this.locate(voiceId));
   }
 
   /** Resolves only after the provider confirmed the voice is gone. */
   async delete(voiceId: string): Promise<void> {
-    await this.remove(this.find(voiceId));
+    await this.remove(await this.locate(voiceId));
   }
 
   /** Cancels a registration by its request key, whether or not it ever arrived. */
   async cancel(familyId: string, requestKey: string): Promise<void> {
-    const record = this.voices.findByRequest(familyId, requestKey);
+    const voiceId = voiceIdFor(familyId, requestKey);
+    if (!this.voices.findByRequest(familyId, requestKey)) {
+      // Without a record the voice may still have been made: ask the provider.
+      await this.restore(voiceId);
+    }
+    // Read again: a registration may have arrived while the provider was asked.
+    const record =
+      this.voices.findByRequest(familyId, requestKey) ??
+      this.claim(familyId, requestKey, '');
     if (record) {
       await this.remove(record);
       return;
     }
     // Nothing arrived yet. Keep the key so a late registration is refused.
     this.voices.insert({
-      voiceId: `v_${randomUUID().replaceAll('-', '')}`,
+      voiceId,
       familyId,
       requestKey,
       fingerprint: '',
@@ -162,6 +176,43 @@ export class VoicesService implements OnModuleInit {
       });
     }
     return record;
+  }
+
+  /** Like find, but a voice this service lost track of is looked up at the provider first. */
+  private async locate(voiceId: string): Promise<VoiceRecord> {
+    await this.restore(voiceId);
+    return this.find(voiceId);
+  }
+
+  /**
+   * "Not found" is only said when the provider was asked and has no such
+   * voice. The backend takes it to mean the voice is gone for good.
+   */
+  private async restore(voiceId: string): Promise<void> {
+    try {
+      await this.recovery.find(voiceId);
+    } catch {
+      throw new ServiceUnavailableException({
+        code: 'VOICE_LOOKUP_FAILED',
+        message: 'The provider could not be asked about this voice; try again',
+      });
+    }
+  }
+
+  /**
+   * A voice restored by its id does not know which request made it. When that
+   * request comes back, the record becomes its record again.
+   */
+  private claim(
+    familyId: string,
+    requestKey: string,
+    fingerprint: string,
+  ): VoiceRecord | null {
+    const voiceId = voiceIdFor(familyId, requestKey);
+    const record = this.voices.get(voiceId);
+    if (!record || !isRestored(record)) return null;
+    this.voices.adopt(voiceId, { familyId, requestKey, fingerprint });
+    return this.voices.get(voiceId);
   }
 
   private assertSample(sample: Buffer): void {
@@ -194,12 +245,19 @@ export class VoicesService implements OnModuleInit {
     let providerVoiceId: string | null = null;
     let errorCode: string | null = null;
     try {
-      ({ providerVoiceId } = await this.provider.cloneVoice({
-        // The provider only sees our opaque id, never a family or a name.
-        label: `airang-${voiceId}`,
-        sample,
-        sampleContentType: 'audio/wav',
-      }));
+      // The provider only sees our opaque id, never a family or a name.
+      const label = voiceLabel(voiceId);
+      // An earlier attempt may have made the voice without this service
+      // learning of it: its answer was lost, or the record of it was. Using
+      // that voice keeps a second one from being made and left behind.
+      [providerVoiceId = null] = await this.provider.findVoices(label);
+      providerVoiceId ??= (
+        await this.provider.cloneVoice({
+          label,
+          sample,
+          sampleContentType: 'audio/wav',
+        })
+      ).providerVoiceId;
     } catch (error) {
       errorCode =
         error instanceof ProviderError ? error.code : 'INTERNAL_ERROR';

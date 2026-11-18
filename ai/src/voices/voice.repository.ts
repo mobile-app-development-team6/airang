@@ -116,6 +116,24 @@ export class VoiceRepository {
       );
   }
 
+  /** Gives a record restored from the provider the request it belongs to. */
+  adopt(
+    voiceId: string,
+    request: Pick<VoiceRecord, 'familyId' | 'requestKey' | 'fingerprint'>,
+  ): void {
+    this.db
+      .prepare(
+        `UPDATE voices SET family_id = ?, request_key = ?, fingerprint = ?, updated_at = ? WHERE voice_id = ?`,
+      )
+      .run(
+        request.familyId,
+        request.requestKey,
+        request.fingerprint,
+        new Date().toISOString(),
+        voiceId,
+      );
+  }
+
   /**
    * A creation that was running when the process stopped can never finish.
    * Marks it failed so the caller can send the request again. Returns how many.
