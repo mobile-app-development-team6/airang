@@ -26,7 +26,7 @@ class StoryPreparation(private val provider: SentenceAudioProvider, private val 
             val previous = session.prepared[line.id]?.takeIf { it.cacheKey == key }
             if (previous != null && provider.exists(previous.file)) return@withPermit
             if (choice.kind == VoiceKind.FAMILY && !allowAI()) {
-                onUpdate(line.id, PreparedSentence(key, error = "새 AI 음성을 만들려면 앱 설정에서 AI 가족 음성 사용을 켜주세요."))
+                onUpdate(line.id, PreparedSentence(key, error = "새 AI 음성을 만들려면 연결 상태와 앱의 AI 가족 음성 설정을 확인해주세요."))
                 return@withPermit
             }
             var attempts = previous?.attempts ?: 0

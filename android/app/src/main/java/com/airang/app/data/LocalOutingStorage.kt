@@ -21,7 +21,7 @@ class LocalOutingStorage(context:Context, name:String) : OutingStorage {
                 OutingConditions(c.getString("station"),c.getInt("minutes"),c.getString("space"),c.getBoolean("stroller")),
                 r.getString("selectedPlace"),OutingScreen.valueOf(r.getString("placeOrigin")),
                 r.getJSONObject("drafts").objects { d -> OutingDraft(d.getString("id"),d.getString("placeId"),d.getString("visitedOn"),
-                    d.getString("reaction"),d.getString("memo"),d.getString("stroller"),d.getString("photoUri"),d.getBoolean("saved")) },
+                    d.getString("reaction"),d.getString("memo"),d.getString("stroller"),d.getString("photoUri"),d.getBoolean("saved"), d.optString("initialDay", d.getString("visitedOn"))) },
                 r.getJSONObject("previews").objects { p -> OutingPreview(p.getString("placeId"),p.getString("reaction"),p.getString("ageBand"),
                     p.getString("nickname"),p.getString("neighborhood"),p.getString("body"),p.getString("photoUri"),p.getBoolean("photoConfirmed")) },
                 ReviewFilter(f.getString("ageBand"),f.getString("neighborhood")),r.getString("selectedReview"),r.getBoolean("favoritesOnly"),
@@ -38,7 +38,7 @@ class LocalOutingStorage(context:Context, name:String) : OutingStorage {
             put("reports",JSONObject(r.reports));put("reportDrafts",JSONObject(r.reportDrafts))
             put("drafts",JSONObject().apply { r.drafts.forEach { (key,d) -> put(key,JSONObject().apply {
                 put("id",d.id);put("placeId",d.placeId);put("visitedOn",d.visitedOn);put("reaction",d.reaction);put("memo",d.memo)
-                put("stroller",d.stroller);put("photoUri",d.photoUri);put("saved",d.saved)
+                put("stroller",d.stroller);put("photoUri",d.photoUri);put("saved",d.saved);put("initialDay",d.initialDay)
             }) } })
             put("previews",JSONObject().apply { r.previews.forEach { (key,p) -> put(key,JSONObject().apply {
                 put("placeId",p.placeId);put("reaction",p.reaction);put("ageBand",p.ageBand);put("nickname",p.nickname)

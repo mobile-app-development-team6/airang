@@ -78,7 +78,7 @@ import com.airang.app.domain.*
                     navigateTab = { identity.open(IdentityScreen.MAIN); play.tab(it) },
                     viewRecord = { id -> story.show(null); identity.open(IdentityScreen.MAIN); play.loadRecords(); play.openRecord(id) })
                 s.screen == IdentityScreen.MAIN -> holder.SaveableStateProvider("main_${context.familyId}_${context.userId}") {
-                    AirangApp(play, onProfile = { identity.open(IdentityScreen.CHILD) }, myContent = { MyScreen(s, identity, story?.let { it::openVoice }, if (story == null) "준비 중" else voiceLabel(context.userId), play::openExtra) }, onStories = story?.let { it::openShelf }, onOutings = outing?.let { it::open }, identity = identity, story = story, outing = outing)
+                    AirangApp(play, onProfile = { identity.open(IdentityScreen.CHILD) }, myContent = { MyScreen(s, identity, story?.let { it::openVoice }, if (story == null) "준비 중" else voiceLabel(context.userId), play::openExtra, play.connection?.state?.collectAsStateWithLifecycle()?.value?.count ?: 0) }, onStories = story?.let { it::openShelf }, onOutings = outing?.let { it::open }, identity = identity, story = story, outing = outing)
                 }
                 else -> IdentityScreenContent(s, identity, story?.let { it::openVoice }, if (story == null) null else voiceLabel)
             }

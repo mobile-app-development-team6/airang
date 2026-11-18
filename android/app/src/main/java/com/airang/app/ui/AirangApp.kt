@@ -62,7 +62,7 @@ import com.airang.app.domain.*
                     Column(Modifier.fillMaxSize().screenEntrance(state.screen).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 12.dp, bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(if (state.screen == Screen.HOME) 20.dp else 16.dp)) {
                         when (state.screen) {
-                            Screen.HOME -> HomeScreen(state, vm, onStories, onOutings)
+                            Screen.HOME -> HomeScreen(state, vm, onStories, onOutings, story)
                             Screen.TOGETHER -> TogetherScreen(vm, state.childName, onStories, onOutings)
                             Screen.CONDITIONS -> ConditionsScreen(state, vm)
                             Screen.RECOMMENDATIONS -> RecommendationsScreen(state, vm)

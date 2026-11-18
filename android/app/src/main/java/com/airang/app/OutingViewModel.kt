@@ -86,7 +86,7 @@ class OutingViewModel(private val repository:OutingRepository, private val recor
             OutingScreen.CONDITIONS -> show(null)
             OutingScreen.RESULTS,OutingScreen.FEED -> show(OutingScreen.CONDITIONS)
             OutingScreen.PLACE -> { if (detailFromFavorites) show(null) else { show(state.value.reader.placeOrigin); refresh() } }
-            OutingScreen.MEMORY -> show(OutingScreen.PLACE)
+            OutingScreen.MEMORY -> if (state.value.reader.draft?.dirty == true) update { it.copy(dialog = "discardMemory") } else show(OutingScreen.PLACE)
             OutingScreen.PREVIEW -> show(OutingScreen.SAVED)
             OutingScreen.REVIEW -> { show(OutingScreen.FEED);refresh() }
             OutingScreen.SAVED -> show(null)
@@ -128,6 +128,15 @@ class OutingViewModel(private val repository:OutingRepository, private val recor
         val selected=p.id !in state.value.favorites
         favoriteStore?.let { it.set(ActivityType.OUTING, p.id, selected); return }
         action(::favorite) { val result=repository.favorite(p.id,selected);update { it.copy(favorites=result,message=if(selected) "가족 찜 목록에 담았어요." else "찜을 해제했어요.") } }
+    }
+    fun discardMemory() {
+        if (state.value.dialog != "discardMemory" || state.value.busy) return
+        action(::discardMemory) {
+            val reader = state.value.reader
+            val next = reader.copy(screen = OutingScreen.PLACE, drafts = reader.drafts - reader.selectedPlace)
+            write(next)
+            update { it.copy(reader = next, dialog = null) }
+        }
     }
     fun beginMemory() {
         val p=state.value.place ?: return

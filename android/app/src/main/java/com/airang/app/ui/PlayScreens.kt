@@ -21,7 +21,7 @@ import com.airang.app.data.ActivityType
 import java.util.Locale
 
 @Composable fun ConditionsScreen(s: AppState, vm: AirangViewModel) {
-    Intro("지금, 얼마나\n함께할 수 있나요?", "오늘의 시간과 아이 상태를 알려주세요.", "지우 · 4세 맞춤")
+    Intro("지금, 얼마나\n함께할 수 있나요?", "오늘의 시간과 아이 상태를 알려주세요.", "${s.childName} · ${s.conditions.age}세 맞춤")
     Choices(listOf("10분", "20분", "30분"), "${s.conditions.minutes}분", { vm.conditions(s.conditions.copy(minutes = it.removeSuffix("분").toInt())) }, "함께할 시간")
     Choices(listOf("차분", "보통", "활발"), s.conditions.mood, { vm.conditions(s.conditions.copy(mood = it)) }, "지금 아이 상태")
     Choices(listOf("실내", "실외"), s.conditions.space, { vm.conditions(s.conditions.copy(space = it)) }, "놀이할 공간")
@@ -32,7 +32,7 @@ import java.util.Locale
 @Composable fun RecommendationsScreen(s: AppState, vm: AirangViewModel) {
     val firstLoading = s.loadingRecommendations && s.recommendations.isEmpty()
     Intro(if (firstLoading) "지금 맞는 놀이를 찾고 있어요" else "지금 우리에게 맞는 놀이",
-        if (firstLoading) "잠시만 기다려주세요." else "시간과 준비물에 맞춰 골라봤어요.", "지우 · 4세 맞춤", size = 22)
+        if (firstLoading) "잠시만 기다려주세요." else "시간과 준비물에 맞춰 골라봤어요.", "${s.childName} · ${s.conditions.age}세 맞춤", size = 22)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("${s.conditions.minutes}분 이내", s.conditions.space, "간단한 준비물").forEachIndexed { i, label ->
             Row(Modifier.weight(if (i == 2) 1.25f else 1f).heightIn(min = 40.dp).clip(RoundedCornerShape(100.dp))
@@ -62,7 +62,7 @@ import java.util.Locale
     if (s.recommendations.size < 3) AText("지금 조건에 맞는 ${s.recommendations.size}개 놀이를 찾았어요. 나이와 준비물 조건은 유지했어요.", 12, color = AirangColors.Secondary)
     val first = s.recommendations.first()
     key(first.id) {
-        WhiteCard(onClick = { vm.openPlay(first.id) }) {
+        WhiteCard(onClick = if (s.loadingRecommendations) null else ({ vm.openPlay(first.id) })) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     AText(first.title, 17, true)
@@ -74,13 +74,13 @@ import java.util.Locale
                     else SvgAsset(illustration(first.icon, 72.dp), 72.dp)
                 }
             }
-            PrimaryButton("이 놀이 해보기", { vm.openPlay(first.id) })
+            PrimaryButton("이 놀이 해보기", { vm.openPlay(first.id) }, enabled = !s.loadingRecommendations)
         }
     }
     s.recommendations.drop(1).forEach { play ->
         key(play.id) {
             ContentRow(play.title, play.description, "${play.minutes}분 · ${play.materialLabel}", play.icon,
-                { vm.openPlay(play.id) }, large = true, chevron = true)
+                if (s.loadingRecommendations) null else ({ vm.openPlay(play.id) }), large = true, chevron = true)
         }
     }
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {

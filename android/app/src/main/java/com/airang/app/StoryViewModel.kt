@@ -33,7 +33,8 @@ data class StoryState(val actor: String, val library: StoryLibrary = StoryLibrar
 class StoryViewModel(private val repository: StoryRepository, private val catalog: StoryCatalogProvider,
     private val sentences: SentenceAudioProvider, private val voices: FamilyVoiceProvider, private val audio: StoryAudioEngine,
     private val files: StoryFiles?, private val records: AirangRepository, private var family: FamilyPlayContext,
-    private val now: () -> Long = android.os.SystemClock::elapsedRealtime) : ViewModel() {
+    private val now: () -> Long = android.os.SystemClock::elapsedRealtime,
+    private val online: () -> Boolean = { true }) : ViewModel() {
     private val mutable = MutableStateFlow(StoryState(family.userId))
     val state = mutable.asStateFlow()
     private var favorites: FamilyFavorites? = null
@@ -145,6 +146,12 @@ class StoryViewModel(private val repository: StoryRepository, private val catalo
         session { it.copy(jobId = it.jobId.ifEmpty { UUID.randomUUID().toString() }, preparing = true, lastCasting = it.casting) }
         show(StoryScreen.PREPARE); startPreparation(state.value.reader.selectedBook)
     }
+    fun retryFailedSentences(): Unit = action(::retryFailedSentences) {
+        val current = state.value.session ?: return@action
+        if (current.preparing || current.prepared.values.none { it.error != null }) return@action
+        session { it.copy(prepared = it.prepared.filterValues { line -> line.error == null }, preparing = true) }
+        startPreparation(current.bookId)
+    }
     private fun startPreparation(bookId: String) {
         if (preparations[bookId]?.isActive == true) return
         val book = state.value.books.find { it.id == bookId } ?: return
@@ -153,7 +160,7 @@ class StoryViewModel(private val repository: StoryRepository, private val catalo
             snapshot.casting.values.any { it.kind != VoiceKind.BASIC }) return
         preparations[bookId] = viewModelScope.launch {
             try {
-                StoryPreparation(sentences, allowAI).run(book, snapshot) { line, result ->
+                StoryPreparation(sentences) { online() && allowAI() }.run(book, snapshot) { line, result ->
                     session(bookId) { current -> if (current.jobId == snapshot.jobId) current.copy(prepared = current.prepared + (line to result)) else current }
                 }
                 session(bookId) { if (it.jobId == snapshot.jobId) it.copy(preparing = false) else it }
@@ -163,7 +170,9 @@ class StoryViewModel(private val repository: StoryRepository, private val catalo
     }
     fun firstPageReady(): Boolean = state.value.book?.sentences?.filter { it.page == 0 }?.all { ready(it) } == true
     private fun ready(line: StorySentence) = state.value.session?.prepared?.get(line.id)?.let { sentences.exists(it.file) } == true
-    fun fallback(): Unit = action(::fallback) {
+    fun fallback() = useFallback(listen = false)
+    fun fallbackAndListen() = useFallback(listen = true)
+    private fun useFallback(listen: Boolean): Unit = action({ useFallback(listen) }) {
         invalidatePreparation()
         val b = state.value.book ?: return@action; val s = state.value.session ?: return@action
         check(!s.preparing) { "준비가 끝난 뒤 다시 시도해주세요." }
@@ -174,6 +183,7 @@ class StoryViewModel(private val repository: StoryRepository, private val catalo
             val file = sentences.prepare(b, line, VoiceChoice(), s.speed, key)
             session { it.copy(prepared = it.prepared + (line.id to PreparedSentence(key, file, fallback = true))) }
         }
+        if (listen) show(StoryScreen.PLAYER)
         message("준비하지 못한 문장은 기본 데모 음성으로 재생해요.")
     }
     fun resume() { show(if (state.value.session?.complete == true) StoryScreen.COMPLETE else if (firstPageReady()) StoryScreen.PLAYER else StoryScreen.CAST) }
@@ -209,8 +219,17 @@ class StoryViewModel(private val repository: StoryRepository, private val catalo
     private fun play(file: String, speed: Float = 1f, offset: Int = 0, preview: Boolean = true, ended: () -> Unit = {}) {
         pause(); val token = ++audioToken
         change { it.copy(playLoading = true, preview = preview, error = null) }
+        val bookId = state.value.reader.selectedBook
         audio.play(file, speed, offset, onStarted = {
-            if (audioToken == token) { playingSince = if (preview) null else now(); change { it.copy(playing = true, playLoading = false) } }
+            if (audioToken == token) {
+                playingSince = if (preview) null else now()
+                change { it.copy(playing = true, playLoading = false) }
+                if (!preview && bookId != state.value.reader.lastPlayedBook) viewModelScope.launch {
+                    try { reader { it.copy(lastPlayedBook = bookId) } }
+                    catch (e: CancellationException) { throw e }
+                    catch (e: Exception) { message("최근 들은 동화를 저장하지 못했어요.") }
+                }
+            }
         }, onEnded = {
             if (audioToken == token) { checkpoint(0); change { it.copy(playing = false, playLoading = false, preview = false) }; ended() }
         }, onError = { message -> if (audioToken == token) { checkpoint(0); change { it.copy(playing = false, playLoading = false, preview = false, error = message) } } })
@@ -337,6 +356,7 @@ class StoryViewModel(private val repository: StoryRepository, private val catalo
         if (oldClip != null && oldClip.file != clip.file) files?.delete(listOf(oldClip.file))
     }
     fun requestVoice(): Unit = action(::requestVoice) {
+        check(online()) { "연결된 뒤 다시 시도해주세요." }
         check(allowAI()) { "앱 설정에서 AI 가족 음성 사용을 켜주세요." }
         val profile = state.value.ownVoice; val clip = profile.draft ?: error("먼저 녹음해주세요.")
         check(profile.consentAt > 0); check(clip.issue(5_000) == null) { clip.issue(5_000)!! }
@@ -350,6 +370,7 @@ class StoryViewModel(private val repository: StoryRepository, private val catalo
         voiceJob = viewModelScope.launch {
             try {
                 publish(repository.voice { it.copy(status = VoiceJobState.PROCESSING) })
+                check(online()) { "연결된 뒤 다시 시도해주세요." }
                 check(allowAI()) { "앱 설정에서 AI 가족 음성 사용을 켜주세요." }
                 voices.prepare(p.jobId, p.draft ?: error("녹음을 찾지 못했어요."))
                 publish(repository.voice { it.copy(current = p.draft, draft = null, version = p.jobId, status = VoiceJobState.READY, registeredAt = System.currentTimeMillis(), error = null) })
@@ -361,6 +382,7 @@ class StoryViewModel(private val repository: StoryRepository, private val catalo
         }
     }
     fun deleteVoice(): Unit = action(::deleteVoice) {
+        check(online()) { "연결된 뒤 다시 시도해주세요." }
         pause(); voiceJob?.cancelAndJoin(); preparations.values.forEach { it.cancelAndJoin() }; preparations.clear()
         publish(repository.voice { it.copy(status = VoiceJobState.DELETING) })
         val p = state.value.ownVoice
