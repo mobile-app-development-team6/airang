@@ -34,17 +34,22 @@ export class OutingsService {
       ageMonths: child.age,
     });
     const [catalog] = await this.db.query(
-      "SELECT EXISTS(SELECT 1 FROM catalog_items WHERE kind='place' AND published=true) AS available",
+      `SELECT EXISTS(SELECT 1 FROM catalog_items WHERE kind='place' AND published=true) AS available,
+      EXISTS(SELECT 1 FROM catalog_items WHERE kind='place' AND published=true AND min_age_months IS NOT NULL
+        AND max_age_months IS NOT NULL AND details->'recommendation'->>'automaticEligible' IS DISTINCT FROM 'false') AS eligible`,
     );
     return {
       ...result,
       method: 'catalog-filter-v1',
       liveProviderConnected: false,
       catalogAvailable: catalog.available,
+      recommendationReviewRequired: catalog.available && !catalog.eligible,
       emptyReason: result.items.length
         ? null
         : catalog.available
-          ? 'NO_MATCHING_PLACES'
+          ? catalog.eligible
+            ? 'NO_MATCHING_PLACES'
+            : 'PLACE_RECOMMENDATION_REVIEW_REQUIRED'
           : 'PLACE_DATA_NOT_CONFIGURED',
     };
   }

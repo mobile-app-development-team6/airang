@@ -60,7 +60,7 @@ Session pooler는 IPv4 연결용이며 장기 실행 Nest/TypeORM과 migration�
 
 설정은 `backend/render.yaml`에 있습니다. Blueprint 생성 시 해당 파일 경로를 지정하거나 Web Service에서 같은 값을 사용합니다. Free 플랜과 Docker root `backend`를 확인합니다.
 
-시작 명령은 `node scripts/start-hosted.mjs`입니다. PostgreSQL advisory lock을 잡아 migration 실행을 직렬화하고, 전용 DB의 public 테이블/시퀀스에서 anon/authenticated 권한 및 기본 권한을 제거한 뒤 서버를 시작합니다. 실패하면 API를 열지 않습니다. 자동 시드는 실행하지 않으며 실제 콘텐츠는 별도로 등록합니다.
+시작 명령은 `node scripts/start-hosted.mjs`입니다. PostgreSQL advisory lock을 잡아 migration과 승인된 동작구 조사 자료 반영을 직렬화하고, 전용 DB의 public 테이블/시퀀스에서 anon/authenticated 권한 및 기본 권한을 제거한 뒤 서버를 시작합니다. 실패하면 API를 열지 않습니다. 개발용 시드는 실행하지 않습니다. 조사 자료는 내용 해시로 변경 여부를 확인해 최초 반영 또는 자료 갱신 시에만 적용합니다. 공개·추천 제한과 갱신 방법은 [나들이 문서](outings.md)를 참조하세요.
 
 Storage는 시작할 때 비공개·버전 관리 비활성 버킷을 검사합니다. 이미지는 EXIF 제거/재인코딩 후 저장하며, 클라이언트에는 공개/서명 파일 URL을 발급하지 않습니다. 파일은 기존 권한 검사를 거친 API에서만 응답합니다. 삭제 후 실제 부재까지 확인하고 실패 시 완료로 처리하지 않습니다.
 

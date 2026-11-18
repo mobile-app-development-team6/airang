@@ -21,6 +21,7 @@ import { ReviewMembership1794481500000 } from './migrations/1794481500000-review
 import { ReviewHelpful1794481600000 } from './migrations/1794481600000-review-helpful.js';
 import { ReviewModeration1794481700000 } from './migrations/1794481700000-review-moderation.js';
 import { PublicMediaCleanup1794481800000 } from './migrations/1794481800000-public-media-cleanup.js';
+import { PlaceResearch1794481900000 } from './migrations/1794481900000-place-research.js';
 
 export function databaseOptions(
   env: Record<string, unknown>,
@@ -92,6 +93,7 @@ export function databaseOptions(
       ReviewHelpful1794481600000,
       ReviewModeration1794481700000,
       PublicMediaCleanup1794481800000,
+      PlaceResearch1794481900000,
     ],
     synchronize: false,
     migrationsRun: false,

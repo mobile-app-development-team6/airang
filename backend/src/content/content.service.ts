@@ -10,6 +10,13 @@ export class ContentService {
   async list(kind: string, query: CatalogQueryDto) {
     const values: unknown[] = [kind];
     const where = ['kind=$1', 'published=true'];
+    if (
+      kind === 'place' &&
+      (query.ageMonths !== undefined || query.maxDurationMinutes !== undefined)
+    )
+      where.push(
+        "details->'recommendation'->>'automaticEligible' IS DISTINCT FROM 'false'",
+      );
     const add = (condition: string, value: unknown) => {
       values.push(value);
       where.push(condition.replaceAll('?', `$${values.length}`));

@@ -13,6 +13,7 @@ RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /app/dist ./dist
 COPY scripts/start-hosted.mjs ./scripts/start-hosted.mjs
 COPY certs ./certs
+COPY data/places ./data/places
 USER node
 EXPOSE 3000
 CMD ["node", "dist/main.js"]

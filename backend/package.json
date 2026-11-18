@@ -28,6 +28,7 @@
     "test:contract": "npm run build && node --experimental-vm-modules node_modules/jest/bin/jest.js --config jest.config.cjs --runInBand",
     "test:api": "npm run build && node --experimental-vm-modules node_modules/jest/bin/jest.js --config jest.api.config.cjs --runInBand",
     "seed": "npm run build && node dist/database/seed.js",
+    "import:places": "npm run build && node dist/content/import-places.js",
     "cleanup:voices": "npm run build && node dist/voices/cleanup.js",
     "cleanup:accounts": "npm run build && node dist/accounts/cleanup.js",
     "cleanup:public-media": "npm run build && node dist/community/cleanup-media.js"
