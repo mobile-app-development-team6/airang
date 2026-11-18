@@ -21,7 +21,7 @@ internal class DeploymentAccount {
     suspend fun cleanup() {
         if (!api.signedIn()) api.authenticate(email, password, null)
         val result = JSONObject(api.request("DELETE", "users/me", json("password" to password, "confirm" to true)))
-        val url = URL("https://airang-backend-7m7p.onrender.com/api/v1/account-deletions/${result.getString("id")}")
+        val url = URL("$HOSTED_API_BASE/account-deletions/${result.getString("id")}")
         repeat(20) {
             val connection = url.openConnection() as HttpURLConnection
             try {
