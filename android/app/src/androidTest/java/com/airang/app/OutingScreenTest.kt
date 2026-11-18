@@ -80,6 +80,19 @@ class OutingScreenTest {
         compose.onNodeWithTag("outing_public_body").performScrollTo().performTextInput("공개 미리보기 문장");hideKeyboard();shot("SH-02");primary();screen("RC-01")
         click("나들이");click("도담 어린이박물관");screen("RC-02");compose.onNodeWithText("가족만 보는 지우의 메모").assertExists();shot("RC-02-outing")
     }
+    @Test fun dirtyVisitBackCanResumeOrDiscard() {
+        detail()
+        primary()
+        screen("OT-04")
+        click("좋았어요")
+        compose.onNodeWithTag("outing_back").performClick()
+        compose.onNodeWithText("계속 작성하기").performClick()
+        assertEquals("좋았어요", vm.state.value.reader.draft?.reaction)
+        compose.onNodeWithTag("outing_back").performClick()
+        compose.onNodeWithText("저장하지 않고 나가기").performClick()
+        screen("OT-03")
+        assertNull(vm.state.value.reader.draft)
+    }
     @Test fun sampleFeedHelpfulReportAndPlaceBackStack() {
         start();click("다른 부모들의 나들이 보기");screen("CM-01");shot("CM-01");click("나들이 후기 읽기");screen("CM-02");shot("CM-02")
         compose.onNodeWithTag("outing_helpful").performScrollTo().performClick();idle();compose.onNodeWithText("✓ 도움 됐어요  13").assertExists()
@@ -100,10 +113,13 @@ class OutingScreenTest {
     }
     @Test fun processStyleRecreationRestoresDraftAndSeparatePreview() {
         detail();primary();screen("OT-04");click("아쉬워요");compose.onNodeWithTag("outing_memo").performScrollTo().performTextInput("복원할 메모");hideKeyboard()
-        // Recreate after the same durable checkpoint used on the next app launch.
-        onMain { vm.back() };screen("OT-03");idle();compose.waitForIdle()
-        waitFor { kotlinx.coroutines.runBlocking { LocalOutingStorage(app,prefix).read().readers["me"]?.screen==OutingScreen.PLACE } }
-        onMain { store.clear();store=ViewModelStore();current.value=newModel() };screen("OT-03");primary();screen("OT-04")
+        // Recreate with the editor still open, after its autosaved checkpoint reaches disk.
+        waitFor { kotlinx.coroutines.runBlocking {
+            val saved = LocalOutingStorage(app, prefix).read().readers["me"]
+            saved?.screen == OutingScreen.MEMORY && saved.draft?.memo == "복원할 메모"
+        } }
+        onMain { store.clear(); store = ViewModelStore(); current.value = newModel() }
+        screen("OT-04")
         compose.onNodeWithTag("outing_memo").assertTextEquals("복원할 메모");compose.onNodeWithText("✓ 아쉬워요").assertExists();shot("draft-restored")
     }
 }
