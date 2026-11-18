@@ -35,9 +35,19 @@ internal class HostedAccountModel(app: Application) : AndroidViewModel(app) {
             } finally { mutable.value = mutable.value.copy(busy = false) }
         }
     }
+    var desk: FamilyWorkspace? = null
+        private set
+    fun openDesk(action: (FamilyWorkspace) -> Unit) {
+        if (state.value.busy) return
+        val f = desk ?: return
+        f.screen = "home"
+        form("desk")
+        action(f)
+    }
     private suspend fun read() {
         mutable.value = mutable.value.copy(signedIn = true, needsLoad = true)
         val result = repository.load(selected)
+        desk = result.selected?.let { FamilyWorkspace(getApplication(), it, result.me.id, api, ::run) { form(null) } }
         selected = result.selected?.family?.id
         mutable.value = mutable.value.copy(data = result, needsLoad = false)
     }
