@@ -1,6 +1,28 @@
 # 무료 테스트 배포: Render + Supabase
 
-2026-11-18. 팀 개발/시연용 구성입니다. Render Hobby의 Free Web Service와 Supabase Free 조직만 사용하며 카드 등록, 유료 업그레이드 및 유료 추가 기능은 사용하지 않습니다. 배포 완료 여부와 실제 URL은 별도 검증 결과로 기록합니다.
+2026-11-18. 팀 개발/시연용 구성입니다. Render Hobby의 Free Web Service와 Supabase Free 조직만 사용하며 카드 등록, 유료 업그레이드 및 유료 추가 기능은 사용하지 않습니다.
+
+## 실제 배포 결과
+
+- API 기준 주소: **https://airang-backend-7m7p.onrender.com/api/v1**
+- 상태 확인: https://airang-backend-7m7p.onrender.com/api/v1/health
+- Render: `airang-backend`, Free **$0/month · 0.1 CPU · 512MB**, Singapore, Docker, 자동 배포 Off.
+- [서비스 관리](https://dashboard.render.com/web/srv-dbukgs4ipgvc7397491g), [최초 배포 로그](https://dashboard.render.com/web/srv-dbukgs4ipgvc7397491g/deploys/dep-dbukgssipgvc73974b4g).
+- 최초 배포 커밋: `1c0098a706e64de5dca3bf3bc4229f424c756140` (`develop`, PR #94 rebase merge). 2026-11-18 15:42 KST에 Live 확인.
+- Supabase: AIRANG 조직의 `airang`, Free, Singapore. Data API Off, 비공개 `airang-media` 버킷.
+
+외부 검증 명령:
+
+```sh
+cd backend
+node scripts/smoke-hosted.mjs https://airang-backend-7m7p.onrender.com
+```
+
+8개 항목 통과: health, 합성 계정 가입, 가족 생성, 파일 멱등 업로드, WebP/EXIF 제거·비공개 조회, 다른 가족/미인증 접근 차단, 파일 삭제, 합성 계정 삭제 완료. 실제 사용자 데이터는 사용하지 않았습니다.
+
+추가 읽기 검증에서 migration **19개**, 잔여 합성 계정 **0개**, Storage 객체 **0개**, public 테이블의 anon/authenticated 권한 **0개**를 확인했습니다. 공식 CA를 사용한 DB 연결의 TLS 소켓 `authorized=true`, Storage 버킷 `public=false`를 확인했습니다. 외부 `/api/v1/health`는 200, `/api/docs`와 `/api/docs-json`은 404, `/api/v1/public/reviews`는 503과 `PUBLIC_SHARING_DISABLED`를 반환했습니다. 공개 커뮤니티의 503은 의도된 비활성 응답입니다.
+
+Android의 서버 기준 주소로 위 `/api/v1` URL을 사용합니다. AI는 비활성 상태이며, 앱 전체 연동·실제 콘텐츠 등록은 별도 작업입니다. 재배포는 검증한 커밋을 Render에서 수동 배포하고 위 명령으로 다시 확인합니다. 휴면을 피하려고 주기적 요청을 보내지는 않습니다.
 
 ## 구성
 
@@ -52,6 +74,6 @@ Storage는 시작할 때 비공개·버전 관리 비활성 버킷을 검사합�
 - 런타임 감사에 picomatch ReDoS advisory와 이에 연결된 TypeORM/tinyglobby/fdir 경로가 표시됩니다. 2026-11-18 현재 패치 버전이 없습니다. 앱은 사용자 입력 glob 패턴을 받지 않으며 TypeORM entities/migrations를 명시적 클래스 배열로 등록합니다. DB 모듈을 강제 다운그레이드하지 않습니다. 개발 도구 감사 결과도 별도로 보고합니다.
 - 실 AI 서비스, Android 앱 전체 통합, 실제 동작구 장소 데이터와 공개 정책 확정은 별도 작업입니다.
 
-로컬 사전 검증: 타입 검사/린트/빌드, 단위 6개, 기존 HTTP API 109개, AI 계약 26개, migration 통합 1개, health E2E 1개를 통과했습니다. 실제 Supabase를 사용하는 Docker(512MB/0.5 CPU)에서도 `node scripts/smoke-hosted.mjs http://127.0.0.1:<port>`로 가입→가족→파일 멱등 업로드→EXIF 없는 조회→다른 가족/미인증 차단→파일 삭제→가상 계정 정리를 확인했습니다. 기동 후 관찰한 유휴 메모리는 약 71MiB이며 부하 수용량 보장은 아닙니다. 외부 Render URL 검증은 배포 후 같은 스크립트로 별도 수행합니다.
+로컬 사전 검증: 타입 검사/린트/빌드, 단위 6개, 기존 HTTP API 109개, AI 계약 26개, migration 통합 1개, health E2E 1개를 통과했습니다. 실제 Supabase를 사용하는 Docker(512MB/0.5 CPU)에서도 `node scripts/smoke-hosted.mjs http://127.0.0.1:<port>`로 가입→가족→파일 멱등 업로드→EXIF 없는 조회→다른 가족/미인증 차단→파일 삭제→가상 계정 정리를 확인했습니다. 기동 후 관찰한 유휴 메모리는 약 71MiB이며 부하 수용량 보장은 아닙니다. 실제 Render Free는 0.1 CPU이며, 위 외부 검증도 통과했지만 동시 부하·장기 휴면 복구는 별도 검증 대상입니다.
 
 공식 참고: [Render Free](https://render.com/docs/free), [Supabase Free](https://supabase.com/pricing), [DB 연결](https://supabase.com/docs/guides/database/connecting-to-postgres), [Storage](https://supabase.com/docs/guides/storage/buckets/fundamentals), [picomatch advisory](https://github.com/advisories/GHSA-fc5q-39xc-vjpf).
