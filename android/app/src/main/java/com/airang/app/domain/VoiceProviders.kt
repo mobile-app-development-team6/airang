@@ -17,7 +17,7 @@ interface FamilyVoiceProvider {
 }
 
 /** First page first; at most three in flight. Exhausted failures require an explicit fallback choice. */
-class StoryPreparation(private val provider: SentenceAudioProvider) {
+class StoryPreparation(private val provider: SentenceAudioProvider, private val allowAI: () -> Boolean = { true }) {
     suspend fun run(book: StoryBook, session: ReadingSession, onUpdate: suspend (String, PreparedSentence) -> Unit) = coroutineScope {
         val limit = Semaphore(3)
         suspend fun prepare(line: StorySentence) = limit.withPermit {
@@ -25,6 +25,10 @@ class StoryPreparation(private val provider: SentenceAudioProvider) {
             val key = StoryRules.cacheKey(book, line, choice, session.speed)
             val previous = session.prepared[line.id]?.takeIf { it.cacheKey == key }
             if (previous != null && provider.exists(previous.file)) return@withPermit
+            if (choice.kind == VoiceKind.FAMILY && !allowAI()) {
+                onUpdate(line.id, PreparedSentence(key, error = "새 AI 음성을 만들려면 앱 설정에서 AI 가족 음성 사용을 켜주세요."))
+                return@withPermit
+            }
             var attempts = previous?.attempts ?: 0
             while (attempts < 3) {
                 attempts++

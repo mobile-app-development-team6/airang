@@ -28,7 +28,7 @@ import com.airang.app.*
 import com.airang.app.data.Simulation
 import com.airang.app.domain.*
 
-@Composable fun AirangApp(vm: AirangViewModel, onProfile: (() -> Unit)? = null, myContent: (@Composable () -> Unit)? = null, onStories: ((Boolean) -> Unit)? = null, onOutings: (() -> Unit)? = null) {
+@Composable fun AirangApp(vm: AirangViewModel, onProfile: (() -> Unit)? = null, myContent: (@Composable () -> Unit)? = null, onStories: ((Boolean) -> Unit)? = null, onOutings: (() -> Unit)? = null, identity: IdentityViewModel? = null, story: StoryViewModel? = null, outing: OutingViewModel? = null) {
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val holder = rememberSaveableStateHolder()
@@ -51,6 +51,10 @@ import com.airang.app.domain.*
             }
             return@Box
         }
+        if (state.screen in extraScreens) {
+            key(state.screen) { ExtraScreen(state, vm, identity, story, outing) }
+            return@Box
+        }
         Column(Modifier.widthIn(max = 600.dp).fillMaxSize().background(AirangColors.Canvas).testTag("screen_${state.screen.specId}")) {
             AppBar(state, vm, onProfile)
             RevealViewport(Modifier.weight(1f).fillMaxWidth().background(AirangColors.Background)) {
@@ -69,6 +73,7 @@ import com.airang.app.domain.*
                             Screen.RECORDS -> RecordsScreen(state, vm)
                             Screen.RECORD_DETAIL -> RecordDetailScreen(state, vm)
                             Screen.MY -> if (myContent != null) myContent() else PreparingScreen(vm)
+                            else -> Unit
                         }
                     }
                 }
@@ -157,7 +162,7 @@ import com.airang.app.domain.*
         Screen.TIMER -> "놀이 마치고 기록" to vm::finishPlay
         Screen.REFLECTION -> (if (s.saving) "기록을 저장하고 있어요" else if (s.draft?.editing == true) "수정한 기록 저장" else "우리 가족 기록에 저장") to vm::save
         Screen.COMPLETE -> "가족 목소리 동화 듣기" to { onStories?.invoke(true) ?: vm.comingSoon("가족 목소리 동화") }
-        Screen.RECORDS -> "새로운 기억 남기기" to { vm.comingSoon("직접 기억 작성") }
+        Screen.RECORDS -> "새로운 기억 남기기" to { vm.openExtra(Screen.MEMORY) }
         else -> null
     }
     action?.let { (label, onClick) ->

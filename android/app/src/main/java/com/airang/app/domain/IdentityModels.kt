@@ -16,7 +16,7 @@ enum class IdentityScreen(val specId: String, val title: String, val nodeId: Str
 enum class FamilyRole(val label: String) { OWNER("가족 관리자"), PARENT("부모"), GRANDPARENT("조부모") }
 enum class SetupStep { CHILD, SUPPLIES, INVITE, DONE }
 enum class VoiceStatus(val label: String) { NONE("목소리 등록 전"), PREPARING("목소리 준비 중"), READY("목소리 준비됨") }
-data class LocalAccount(val id: String, val email: String, val name: String = "보호자")
+data class LocalAccount(val id: String, val email: String, val name: String = "보호자", val district: String = "")
 data class FamilyMember(val userId: String, val name: String, val role: FamilyRole, val voice: VoiceStatus = VoiceStatus.NONE)
 data class ChildProfile(val name: String, val birthMonth: String) {
     fun age(today: YearMonth = YearMonth.now()): Int = (ChronoUnit.MONTHS.between(YearMonth.parse(birthMonth), today) / 12).toInt()
@@ -48,6 +48,8 @@ data class IdentityDraft(
 )
 
 object IdentityRules {
+    val districts = listOf("", "동작구", "관악구", "서초구", "강남구", "용산구", "영등포구", "종로구", "중구", "성동구", "광진구", "동대문구", "중랑구", "성북구", "강북구", "도봉구", "노원구", "은평구", "서대문구", "마포구", "양천구", "강서구", "구로구", "금천구", "송파구", "강동구")
+    fun validProfileName(value: String) = value.trim().length in 1..20 && value.trim().all { it.isLetterOrDigit() || it == ' ' }
     val supplyGroups = linkedMapOf("만들기" to listOf("종이컵", "색종이", "크레용"), "놀이" to listOf("블록", "인형", "공"), "일상 재료" to listOf("신문지", "수건", "상자"))
     val supplies = supplyGroups.values.flatten().toSet()
     fun email(value: String) = value.trim().lowercase(Locale.ROOT)

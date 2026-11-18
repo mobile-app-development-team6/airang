@@ -16,7 +16,7 @@ data class StoryState(val actor: String, val library: StoryLibrary = StoryLibrar
     val role: String = "", val choice: VoiceChoice? = null, val lineId: String = "", val members: List<FamilyMember> = emptyList(),
     val consentSelf: Boolean = false, val consentFamily: Boolean = false, val recording: Boolean = false,
     val meter: RecordingMeter = RecordingMeter(), val playing: Boolean = false, val playLoading: Boolean = false,
-    val preview: Boolean = false, val dialog: String? = null, val message: String? = null,
+    val familyFavorites: Set<String>? = null, val preview: Boolean = false, val dialog: String? = null, val message: String? = null,
     val pendingClip: RecordedClip? = null, val pendingLine: String = "") {
     val reader get() = library.readers[actor] ?: ReaderLibrary()
     val book get() = books.find { it.id == reader.selectedBook }
@@ -25,7 +25,8 @@ data class StoryState(val actor: String, val library: StoryLibrary = StoryLibrar
     val line get() = book?.sentences?.find { it.id == lineId }
     val clip get() = if (screen == StoryScreen.LINE_RECORD) pendingClip?.takeIf { pendingLine == lineId }
         ?: reader.directDraft?.takeIf { reader.draftSentence == lineId } else pendingClip?.takeIf { pendingLine.isEmpty() } ?: ownVoice.draft
-    val visibleBooks get() = books.filter { when (reader.filter) { "찜한 동화" -> it.id in reader.favorites; "4–5세" -> it.minAge <= 5; else -> true } }
+    val favoriteIds get() = familyFavorites ?: reader.favorites
+    val visibleBooks get() = books.filter { when (reader.filter) { "찜한 동화" -> it.id in favoriteIds; "4–5세" -> it.minAge <= 5; else -> true } }
     val allCast get() = book?.let { b -> session?.let { StoryRules.allCast(b, it, library, members.map(FamilyMember::userId).toSet()) } } == true
 }
 
@@ -35,6 +36,21 @@ class StoryViewModel(private val repository: StoryRepository, private val catalo
     private val now: () -> Long = android.os.SystemClock::elapsedRealtime) : ViewModel() {
     private val mutable = MutableStateFlow(StoryState(family.userId))
     val state = mutable.asStateFlow()
+    private var favorites: FamilyFavorites? = null
+    private var allowAI: () -> Boolean = { true }
+    private var detailFromFavorites = false
+
+    fun connectSettings(store: FamilyFavorites, allow: () -> Boolean) {
+        favorites = store
+        allowAI = allow
+        if (!state.value.loading && state.value.error == null) migrateFavorites(state.value.library)
+        viewModelScope.launch { store.entries.collect { items ->
+            change { it.copy(familyFavorites = items.filter { item -> item.type == ActivityType.STORY }.map { item -> item.id }.toSet()) }
+        } }
+    }
+    private fun migrateFavorites(library: StoryLibrary) {
+        favorites?.importLegacy(ActivityType.STORY, library.readers.values.flatMap { it.favorites }.toSet())
+    }
     private val actionLock = Mutex()
     private val preparations = mutableMapOf<String, Job>()
     private var voiceJob: Job? = null
@@ -69,6 +85,7 @@ class StoryViewModel(private val repository: StoryRepository, private val catalo
         viewModelScope.launch {
             try {
                 val books = catalog.books(); val library = repository.load()
+                migrateFavorites(library)
                 val saved = library.readers[family.userId]
                 voiceReturn = saved?.voiceReturn; linesReturn = saved?.linesReturn ?: StoryScreen.DETAIL
                 change { it.copy(books = books, library = library, loading = false, screen = it.screen ?: saved?.screen,
@@ -94,9 +111,15 @@ class StoryViewModel(private val repository: StoryRepository, private val catalo
     }
     fun show(screen: StoryScreen?) { pause(); change { it.copy(screen = screen, error = null, message = null) }; persistNavigation() }
     fun openShelf(calm: Boolean = false) { show(StoryScreen.SHELF); if (calm) message("짧고 차분한 데모 동화부터 보여드려요.") }
-    fun openBook(id: String): Unit = action({ openBook(id) }) { pause(); reader { it.copy(selectedBook = id) }; session { it }; show(StoryScreen.DETAIL) }
+    fun openBook(id: String, fromFavorites: Boolean = false): Unit = action({ openBook(id, fromFavorites) }) { detailFromFavorites = fromFavorites; pause(); reader { it.copy(selectedBook = id) }; session { it }; show(StoryScreen.DETAIL) }
     fun filter(value: String): Unit = action { reader { it.copy(filter = value) } }
-    fun favorite(): Unit = action { reader { it.copy(favorites = if (it.selectedBook in it.favorites) it.favorites - it.selectedBook else it.favorites + it.selectedBook) } }
+    fun favorite(): Unit = action {
+        val id = state.value.reader.selectedBook
+        val selected = id !in state.value.favoriteIds
+        val store = favorites
+        if (store != null) store.set(ActivityType.STORY, id, selected)
+        else reader { it.copy(favorites = if (selected) it.favorites + id else it.favorites - id) }
+    }
     fun chooseRole(id: String) { show(StoryScreen.CHOICE); change { it.copy(role = id, choice = it.session?.casting?.get(id)) }; persistNavigation() }
     fun choose(value: VoiceChoice) = change { it.copy(choice = value) }
     fun confirmChoice(): Unit = action {
@@ -130,7 +153,7 @@ class StoryViewModel(private val repository: StoryRepository, private val catalo
             snapshot.casting.values.any { it.kind != VoiceKind.BASIC }) return
         preparations[bookId] = viewModelScope.launch {
             try {
-                StoryPreparation(sentences).run(book, snapshot) { line, result ->
+                StoryPreparation(sentences, allowAI).run(book, snapshot) { line, result ->
                     session(bookId) { current -> if (current.jobId == snapshot.jobId) current.copy(prepared = current.prepared + (line to result)) else current }
                 }
                 session(bookId) { if (it.jobId == snapshot.jobId) it.copy(preparing = false) else it }
@@ -314,6 +337,7 @@ class StoryViewModel(private val repository: StoryRepository, private val catalo
         if (oldClip != null && oldClip.file != clip.file) files?.delete(listOf(oldClip.file))
     }
     fun requestVoice(): Unit = action(::requestVoice) {
+        check(allowAI()) { "앱 설정에서 AI 가족 음성 사용을 켜주세요." }
         val profile = state.value.ownVoice; val clip = profile.draft ?: error("먼저 녹음해주세요.")
         check(profile.consentAt > 0); check(clip.issue(5_000) == null) { clip.issue(5_000)!! }
         pause()
@@ -326,6 +350,7 @@ class StoryViewModel(private val repository: StoryRepository, private val catalo
         voiceJob = viewModelScope.launch {
             try {
                 publish(repository.voice { it.copy(status = VoiceJobState.PROCESSING) })
+                check(allowAI()) { "앱 설정에서 AI 가족 음성 사용을 켜주세요." }
                 voices.prepare(p.jobId, p.draft ?: error("녹음을 찾지 못했어요."))
                 publish(repository.voice { it.copy(current = p.draft, draft = null, version = p.jobId, status = VoiceJobState.READY, registeredAt = System.currentTimeMillis(), error = null) })
             } catch (e: CancellationException) { throw e }
@@ -349,7 +374,8 @@ class StoryViewModel(private val repository: StoryRepository, private val catalo
         if (state.value.recording) { stopRecording(); message("녹음을 멈추고 보관했어요. 확인 후 이동해주세요."); return }
         val target = when(state.value.screen) {
             StoryScreen.SHELF -> null
-            StoryScreen.DETAIL, StoryScreen.COMPLETE -> StoryScreen.SHELF
+            StoryScreen.DETAIL -> if (detailFromFavorites) null else StoryScreen.SHELF
+            StoryScreen.COMPLETE -> StoryScreen.SHELF
             StoryScreen.CAST -> StoryScreen.DETAIL
             StoryScreen.CHOICE -> StoryScreen.CAST
             StoryScreen.PREPARE, StoryScreen.PLAYER -> StoryScreen.DETAIL

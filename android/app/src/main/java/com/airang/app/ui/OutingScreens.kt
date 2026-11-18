@@ -29,7 +29,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-@Composable fun OutingHost(vm:OutingViewModel, navigateTab:(Screen)->Unit) {
+@Composable fun OutingHost(vm:OutingViewModel, profile: LocalAccount? = null, navigateTab:(Screen)->Unit) {
     val s by vm.state.collectAsStateWithLifecycle()
     val screen=s.screen ?: return
     val holder=rememberSaveableStateHolder()
@@ -62,7 +62,7 @@ import java.time.format.DateTimeFormatter
                         s.error?.let { ErrorNotice(it,vm::retry) }
                         s.message?.let { AText(it,12,color=AirangColors.Primary,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite }) }
                         if(s.loading) SkeletonRows()
-                        else if(s.ready) OutingContent(s,vm,records,
+                        else if(s.ready) OutingContent(s,vm,profile,records,
                             { runCatching { privatePhoto.launch(arrayOf("image/*")) }.onFailure { vm.message("사진 선택기를 열 수 없어요. 사진 없이 저장할 수 있어요.") } },
                             { runCatching { publicPhoto.launch(arrayOf("image/*")) }.onFailure { vm.message("사진 선택기를 열 수 없어요. 미리보기는 계속할 수 있어요.") } })
                     }
@@ -83,7 +83,7 @@ import java.time.format.DateTimeFormatter
         dismissButton={TextButton(onClick=vm::dismiss,enabled=!s.busy) { AText("취소") }})
 }
 
-@Composable private fun ColumnScope.OutingContent(s:OutingState,vm:OutingViewModel,records:()->Unit,privatePhoto:()->Unit,publicPhoto:()->Unit) {
+@Composable private fun ColumnScope.OutingContent(s:OutingState,vm:OutingViewModel,profile: LocalAccount?,records:()->Unit,privatePhoto:()->Unit,publicPhoto:()->Unit) {
     val r=s.reader;val p=s.place;val context=LocalContext.current
     when(s.screen) {
         OutingScreen.CONDITIONS -> {
@@ -151,8 +151,11 @@ import java.time.format.DateTimeFormatter
         OutingScreen.PREVIEW -> r.preview?.let { preview ->
             Intro("이 내용만 공유해요","공유 화면 미리보기 · 실제로 게시되지 않아요.")
             ContentRow(p?.title.orEmpty(),"${preview.nickname} · ${preview.neighborhood} · ${preview.ageBand}","${preview.reaction} · 나들이","pin",illustrationFile="outing_pin_40")
-            AirangField("공개 닉네임",preview.nickname,{value -> vm.preview { it.copy(nickname=value.take(20)) }},"가족 프로필과 연결하지 않아요.",tag="outing_nickname")
-            Choices(listOf("동작구","마포구","강남구"),preview.neighborhood,{value -> vm.preview { it.copy(neighborhood=value) }},"공개할 동네")
+            if (profile != null) PrimaryButton("내 프로필의 닉네임·동네 사용", {
+                vm.preview { it.copy(nickname = profile.name, neighborhood = profile.district.ifBlank { it.neighborhood }) }
+            }, secondary = true)
+            AirangField("공개 닉네임",preview.nickname,{value -> vm.preview { it.copy(nickname=value.take(20)) }},"이번 후기에 표시할 이름을 확인해주세요.",tag="outing_nickname")
+            Choices((listOf("동작구","마포구","강남구") + preview.neighborhood).distinct(),preview.neighborhood,{value -> vm.preview { it.copy(neighborhood=value) }},"공개할 동네")
             AirangField("공개할 한 줄 후기",preview.body,{value -> vm.preview { it.copy(body=value.take(200)) }},"가족 메모를 그대로 공개하지 않아요. ${preview.body.length} / 200자",tag="outing_public_body")
             PrimaryButton("공개할 사진 직접 고르기",publicPhoto,secondary=true)
             if(preview.photoUri.isNotBlank()) { LocalPhoto(preview.photoUri);PrimaryButton("미리보기 사진 제거",{vm.preview { it.copy(photoUri="",photoConfirmed=false) }},secondary=true) }

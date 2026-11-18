@@ -48,7 +48,7 @@ private fun <T> List<T>.json(map: (T) -> JSONObject) = JSONArray().also { array 
 internal object IdentityJson {
     fun encode(d: IdentityData): String = JSONObject().apply {
         put("version", 1); put("activeUserId", d.activeUserId ?: JSONObject.NULL); put("resetAvailableAt", d.resetAvailableAt)
-        put("accounts", d.accounts.json { JSONObject().put("id", it.id).put("email", it.email).put("name", it.name) })
+        put("accounts", d.accounts.json { JSONObject().put("id", it.id).put("email", it.email).put("name", it.name).put("district", it.district) })
         put("families", d.families.json { f -> JSONObject().apply {
             put("id", f.id); put("name", f.name); put("step", f.step.name); put("supplies", JSONArray(f.supplies.toList()))
             put("child", f.child?.let { JSONObject().put("name", it.name).put("birthMonth", it.birthMonth) } ?: JSONObject.NULL)
@@ -60,7 +60,7 @@ internal object IdentityJson {
     fun decode(raw: String): IdentityData {
         val o = JSONObject(raw)
         check(o.getInt("version") == 1) { "저장 형식을 확인할 수 없어요. 기존 데이터는 보존했어요." }
-        val d = IdentityData(o.getJSONArray("accounts").objects { LocalAccount(it.getString("id"), it.getString("email"), it.getString("name")) },
+        val d = IdentityData(o.getJSONArray("accounts").objects { LocalAccount(it.getString("id"), it.getString("email"), it.getString("name"), it.optString("district")) },
             o.getJSONArray("families").objects { f -> FamilyProfile(f.getString("id"), f.getString("name"),
                 f.getJSONArray("members").objects { FamilyMember(it.getString("id"), it.getString("name"), FamilyRole.valueOf(it.getString("role")), VoiceStatus.valueOf(it.getString("voice"))) },
                 f.optJSONObject("child")?.let { ChildProfile(it.getString("name"), it.getString("birthMonth")) },

@@ -242,19 +242,19 @@ import java.time.format.DateTimeFormatter
     Notice("목소리는 각자 등록해요", "가족도 다른 사람의 목소리를 대신\n등록하거나 삭제할 수 없어요.")
 }
 
-@Composable fun MyScreen(s: IdentityState, vm: IdentityViewModel, onVoice: (() -> Unit)? = null, voiceLabel: String = "준비 중") {
+@Composable fun MyScreen(s: IdentityState, vm: IdentityViewModel, onVoice: (() -> Unit)? = null, voiceLabel: String = "준비 중", openExtra: (Screen) -> Unit = {}) {
     val f = s.data.family ?: return
     Feature(s.data.account?.name.orEmpty(), "${f.name} 가족 · ${s.data.member?.name}", "user", 64.dp, assetFile = "auth_user_64")
     WhiteCard(padding = 0.dp) {
-        MyRow("내 프로필", "준비 중") { vm.message("내 프로필 편집을 준비하고 있어요.") }
+        MyRow("내 프로필", "›") { openExtra(Screen.PROFILE) }
         MyRow("우리 가족", "${f.members.size}명 ›") { vm.open(IdentityScreen.FAMILY) }
         MyRow("아이 프로필", "${f.child?.name.orEmpty()} ›") { vm.open(IdentityScreen.CHILD) }
         MyRow("우리 집 준비물", "${f.supplies.size}개 ›") { vm.open(IdentityScreen.SUPPLIES) }
     }
     WhiteCard(padding = 0.dp) {
         MyRow("내 목소리", voiceLabel) { onVoice?.invoke() ?: vm.message("목소리 등록을 준비하고 있어요.") }
-        MyRow("찜한 놀이와 장소", "준비 중") { vm.message("찜 목록을 준비하고 있어요.") }
-        MyRow("앱 설정", "준비 중") { vm.message("앱 설정을 준비하고 있어요.") }
+        MyRow("찜한 놀이와 장소", "›") { openExtra(Screen.FAVORITES) }
+        MyRow("앱 설정", "›") { openExtra(Screen.SETTINGS) }
     }
     Notice("오늘도 함께해줘서 고마워요", "아이와 나, 더 가까워지는 하루.\nAIRANG이 우리 가족 곁에 있을게요.")
     PrimaryButton("로컬 계정 전환", { vm.dialog("logout") }, enabled = s.ready, secondary = true)
@@ -263,7 +263,7 @@ import java.time.format.DateTimeFormatter
     IdentityDialogs(s, vm)
 }
 
-@Composable private fun MyRow(title: String, value: String, onClick: () -> Unit) {
+@Composable internal fun MyRow(title: String, value: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button, onClick = onClick).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
         AText(title, 14, modifier = Modifier.weight(1f)); Spacer(Modifier.width(8.dp)); AText(value, 12, color = AirangColors.Muted, modifier = Modifier.widthIn(max = 140.dp))
     }
@@ -291,7 +291,7 @@ private fun shareInvite(context: Context, s: IdentityState, vm: IdentityViewMode
                     "google" -> "Google 계정을 열지 않고 개발용 계정으로 진행해요. 취소하면 시작 화면에 머물러요."
                     "age" -> "AIRANG은 2–6세 아이를 기준으로 만들었어요. 입력한 연월이 맞으면 계속할 수 있어요."
                     "discard" -> "저장하지 않은 변경사항을 버리고 이전 화면으로 돌아가요."
-                    "logout" -> "현재 계정의 가족과 기록은 기기에 남겨두고 시작 화면으로 돌아가요."
+                    "logout" -> "로컬 체험 기록은 기기에 보관돼요. 서버로 동기화할 대기 기록은 없어요. 로그아웃하면 시작 화면으로 돌아가요."
                     else -> "체험 계정: caregiver@example.com\n비밀번호: 임의의 12~128자 (검증·저장 안 함)\n초대: AIR240(조부모), AIR241(부모), AIR000(만료)\n선택한 실패는 다음 요청에 한 번 적용돼요."
                 }, 14)
                 s.error?.let { AText(it, 12, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }

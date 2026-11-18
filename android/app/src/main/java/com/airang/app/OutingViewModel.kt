@@ -24,6 +24,15 @@ class OutingViewModel(private val repository:OutingRepository, private val recor
     private var family:FamilyPlayContext, private val today:()->LocalDate={LocalDate.now()}) : ViewModel() {
     private val mutable=MutableStateFlow(OutingState(childName=family.child.name,age=family.child.age()))
     val state=mutable.asStateFlow()
+    private var favoriteStore: FamilyFavorites? = null
+    private var detailFromFavorites = false
+    fun connectFavorites(store: FamilyFavorites) {
+        favoriteStore = store
+        if (state.value.ready) store.importLegacy(ActivityType.OUTING, state.value.favorites)
+        viewModelScope.launch { store.entries.collect { items ->
+            update { it.copy(favorites = items.filter { item -> item.type == ActivityType.OUTING }.map { item -> item.id }.toSet()) }
+        } }
+    }
     private val writeLock=Mutex()
     private var query:Job?=null
     private var retryAction:(()->Unit)?=null
@@ -48,7 +57,9 @@ class OutingViewModel(private val repository:OutingRepository, private val recor
         viewModelScope.launch { try {
             val all=repository.load();var reader=all.readers[family.userId] ?: OutingReader()
             if(closedDuringLoad) reader=reader.copy(screen=null) else if(requestedOpen) reader=reader.copy(screen=OutingScreen.CONDITIONS)
-            update { it.copy(reader=reader,favorites=all.favorites,ready=true,initializing=false,loading=false) }
+            favoriteStore?.importLegacy(ActivityType.OUTING, all.favorites)
+            val ids = favoriteStore?.entries?.value?.filter { it.type == ActivityType.OUTING }?.map { it.id }?.toSet() ?: all.favorites
+            update { it.copy(reader=reader,favorites=ids,ready=true,initializing=false,loading=false) }
             requestedOpen=false;closedDuringLoad=false;refresh()
         } catch(e:CancellationException) { throw e } catch(e:Exception) { update { it.copy(initializing=false,loading=false) };fail(e,::load) } }
     }
@@ -74,7 +85,7 @@ class OutingViewModel(private val repository:OutingRepository, private val recor
         when(state.value.screen) {
             OutingScreen.CONDITIONS -> show(null)
             OutingScreen.RESULTS,OutingScreen.FEED -> show(OutingScreen.CONDITIONS)
-            OutingScreen.PLACE -> { val target=state.value.reader.placeOrigin;show(target);refresh() }
+            OutingScreen.PLACE -> { if (detailFromFavorites) show(null) else { show(state.value.reader.placeOrigin); refresh() } }
             OutingScreen.MEMORY -> show(OutingScreen.PLACE)
             OutingScreen.PREVIEW -> show(OutingScreen.SAVED)
             OutingScreen.REVIEW -> { show(OutingScreen.FEED);refresh() }
@@ -101,7 +112,8 @@ class OutingViewModel(private val repository:OutingRepository, private val recor
             update { it.copy(places=places) }
         },::recommend)
     }
-    fun openPlace(id:String,origin:OutingScreen=state.value.screen ?: OutingScreen.RESULTS) {
+    fun openPlace(id:String,origin:OutingScreen=state.value.screen ?: OutingScreen.RESULTS, fromFavorites: Boolean = false) {
+        detailFromFavorites = fromFavorites
         edit { it.copy(screen=OutingScreen.PLACE,selectedPlace=id,placeOrigin=origin) };update { it.copy(place=null) };place()
     }
     private fun place() { val id=state.value.reader.selectedPlace;fetch({ val result=repository.place(id);update { it.copy(place=result) } },::place) }
@@ -114,6 +126,7 @@ class OutingViewModel(private val repository:OutingRepository, private val recor
     fun favorite() {
         val p=state.value.place ?: return
         val selected=p.id !in state.value.favorites
+        favoriteStore?.let { it.set(ActivityType.OUTING, p.id, selected); return }
         action(::favorite) { val result=repository.favorite(p.id,selected);update { it.copy(favorites=result,message=if(selected) "가족 찜 목록에 담았어요." else "찜을 해제했어요.") } }
     }
     fun beginMemory() {

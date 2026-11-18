@@ -101,6 +101,9 @@ class IdentityViewModel(
         if (s.data.account == null && screen !in setOf(IdentityScreen.START, IdentityScreen.LOGIN, IdentityScreen.SIGNUP, IdentityScreen.RESET)) return
         set(s.copy(draft = s.draft.copy(screen = screen), error = null, errorField = null, message = null, dialog = null))
     }
+    fun saveProfile(name: String, addressAs: String, district: String, saved: () -> Unit) =
+        request({ repository.saveProfile(name, addressAs, district) }) { next, _ -> saved(); next.copy(error = null) }
+
     fun login() {
         val s = state.value
         request({ repository.login(s.draft.loginEmail, s.password) }, ::authenticated)

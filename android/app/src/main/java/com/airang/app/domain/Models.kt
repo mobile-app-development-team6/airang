@@ -8,7 +8,10 @@ enum class Screen(val specId: String, val title: String, val nodeId: String) {
     PLAY_DETAIL("PL-03", "놀이 상세", "156:852"), TIMER("PL-04", "놀이 진행", "156:932"),
     REFLECTION("PL-05", "놀이 기록", "156:995"), COMPLETE("PL-06", "놀이 기록 완료", "156:1089"),
     RECORDS("RC-01", "성장 기록", "162:1740"), RECORD_DETAIL("RC-02", "기록 상세", "162:1881"),
-    MY("MY-01", "마이", "162:2139")
+    MY("MY-01", "마이", "162:2139"),
+    MEMORY("RC-03", "기억 작성 · 수정", "162:1953"), REPORT("RC-04", "주간 리포트", "162:2019"),
+    SETTINGS("MY-02", "앱 설정", "162:2244"), PROFILE("MY-03", "내 프로필", "162:2315"),
+    WITHDRAW("MY-04", "계정 탈퇴 확인", "162:2377"), FAVORITES("MY-05", "찜한 활동", "162:2436")
 }
 
 data class PlayConditions(
@@ -56,7 +59,7 @@ data class ActivityRecord(
     val durationSeconds: Long, val reaction: String, val memo: String,
     val photoUri: String = "", val authorId: String = "mock-parent", val childName: String = "지우",
     val authorName: String = "아빠", val kind: String = "놀이",
-    val placeId: String = "", val visitedOn: String = "", val strollerExperience: String = ""
+    val placeId: String = "", val visitedOn: String = "", val strollerExperience: String = "", val voiceOwnerIds: Set<String> = emptySet()
 ) {
     val minutes: Long get() = (durationSeconds + 59) / 60
 }

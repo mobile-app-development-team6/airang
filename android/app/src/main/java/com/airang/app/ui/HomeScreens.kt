@@ -15,11 +15,10 @@ import androidx.compose.ui.unit.dp
 import com.airang.app.*
 import com.airang.app.domain.*
 import java.time.*
-import java.time.temporal.TemporalAdjusters
+
 
 fun weeklyRecords(records: List<ActivityRecord>): List<ActivityRecord> {
-    val monday = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-    return records.filter { it.createdAt >= monday }
+    return RecordReport.forWeek(records, LocalDate.now()).week
 }
 
 @Composable fun HomeScreen(s: AppState, vm: AirangViewModel, onStories: ((Boolean) -> Unit)? = null, onOutings: (() -> Unit)? = null) {
@@ -63,7 +62,7 @@ fun weeklyRecords(records: List<ActivityRecord>): List<ActivityRecord> {
             }
         }
     }
-    WhiteCard(onClick = { vm.tab(Screen.RECORDS) }) {
+    WhiteCard(onClick = { vm.openExtra(Screen.REPORT) }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AText("이번 주, 함께한 순간", 16, true, modifier = Modifier.weight(1f))
             AText("모아보기 ›", 11, color = AirangColors.Muted)

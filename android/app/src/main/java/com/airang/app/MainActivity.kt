@@ -35,9 +35,9 @@ class MainActivity : ComponentActivity() {
                         val files = StoryFiles(application, family.familyId)
                         StoryViewModel(repository, com.airang.app.domain.DemoStoryCatalog,
                             MockSentenceAudioProvider(application, files, repository), MockFamilyVoiceProvider(),
-                            AndroidStoryAudio(application, files), files, play.repository, family)
+                            AndroidStoryAudio(application, files), files, play.repository, family).also { model -> model.connectSettings(play.favorites) { play.preferences.getBoolean("allowAI", true) } }
                     }, createOutingModel = { family, play ->
-                        OutingViewModel(MockOutingRepository(LocalOutingStorage(application, "airang_outings_${family.familyId}"), family.userId), play.repository, family)
+                        OutingViewModel(MockOutingRepository(LocalOutingStorage(application, "airang_outings_${family.familyId}"), family.userId), play.repository, family).also { it.connectFavorites(play.favorites) }
                     }) { family ->
                         AirangViewModel(application, MockRepository(LocalRecordStorage(application, family.recordsName), authorId = family.userId),
                             SessionStorage(application, family.sessionName), familyContext = family)
