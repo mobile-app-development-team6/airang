@@ -41,14 +41,22 @@ class StoryScreenTest {
     private lateinit var vm: StoryViewModel
     private lateinit var files: StoryFiles
     private var viewedRecord=""
+    @Volatile private var failingSentence = ""
     @Before fun setup() {
         InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("pm grant ${app.packageName} android.permission.RECORD_AUDIO").close()
         files=StoryFiles(app,prefix)
         onMain {
             val repo=MockStoryRepository(LocalStoryStorage(app,prefix),"me")
+            val audioProvider = MockSentenceAudioProvider(app, files, repo)
+            val sentences = object : SentenceAudioProvider by audioProvider {
+                override suspend fun prepare(book: StoryBook, sentence: StorySentence, choice: VoiceChoice, speed: Float, cacheKey: String): String {
+                    check(sentence.id != failingSentence) { "테스트 음원 준비 실패" }
+                    return audioProvider.prepare(book, sentence, choice, speed, cacheKey)
+                }
+            }
             vm=ViewModelProvider(store,object:ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST") override fun <T:ViewModel> create(modelClass:Class<T>):T = StoryViewModel(repo,DemoStoryCatalog,
-                    MockSentenceAudioProvider(app,files,repo),object:FamilyVoiceProvider {
+                    sentences,object:FamilyVoiceProvider {
                         override suspend fun prepare(requestId:String,sample:RecordedClip) { voiceReady.await() }
                         override suspend fun delete(requestId:String) = Unit
                     },audio,null,MockRepository(LocalRecordStorage(app,"${prefix}_records"),0,"me"),family) as T
@@ -82,6 +90,24 @@ class StoryScreenTest {
         compose.onNodeWithTag("story_play").performScrollTo().performClick();waitFor { vm.state.value.playing }
         onMain { audio.ended!!.invoke() };screen("BK-09");shot("BK-09");primary();idle()
         compose.onNodeWithText("우리 가족 기록 보기").assertExists();primary();assertEquals(vm.state.value.session!!.id,viewedRecord)
+    }
+    @Test fun failedSentenceScreenReturnsToPreparedStoryAfterRetry() {
+        failingSentence = "moon-3"
+        click("가족 목소리로 읽어줘")
+        screen("BK-02")
+        primary()
+        screen("BK-03")
+        click("모두 기본 음성으로 듣기")
+        idle()
+        primary()
+        screen("ER-04")
+        compose.onNodeWithText("5 / 6문장 준비됨").assertExists()
+        failingSentence = ""
+        click("실패한 문장 다시 시도")
+        screen("BK-05")
+        waitFor { vm.state.value.session?.preparing == false }
+        primary()
+        screen("BK-07")
     }
     @Test fun directReadingRecordsOnlyAssignedSentencesAndConfirmsReplacement() {
         click("가족 목소리로 읽어줘");screen("BK-02");click("내 문장 직접 읽기");screen("DR-01")

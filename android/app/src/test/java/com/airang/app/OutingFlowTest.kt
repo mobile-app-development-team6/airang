@@ -94,6 +94,25 @@ class OutingFlowTest {
         vm.preview { it.copy(body="별도 공개 문장",photoUri="content://chosen",photoConfirmed=true) };settle()
         assertEquals("우리 가족 비공개 메모",records.value.single().memo);assertEquals("content://private/family",records.value.single().photoUri)
     }
+    @Test fun leavingAnEditedVisitRequiresConfirmationAndDiscardSurvivesReload() {
+        val disk = OutingMemory()
+        val vm = model(disk)
+        visit(vm)
+        vm.back()
+        assertEquals("discardMemory", vm.state.value.dialog)
+        vm.dismiss()
+        assertEquals("우리 가족 비공개 메모", vm.state.value.reader.draft!!.memo)
+        vm.back()
+        vm.discardMemory()
+        settle()
+        val restored = model(disk)
+        assertNull(restored.state.value.reader.draft)
+        assertEquals(OutingScreen.PLACE, restored.state.value.screen)
+        restored.beginMemory()
+        restored.back()
+        assertNull(restored.state.value.dialog)
+        assertEquals(OutingScreen.PLACE, restored.state.value.screen)
+    }
     @Test fun draftsArePerPlaceAndPerMemberWhileFamilyFavoritesAreShared() {
         val disk=OutingMemory();val vm=model(disk);visit(vm);val id=vm.state.value.reader.draft!!.id
         vm.openPlace("demo-library");settle();vm.beginMemory();settle();assertNotEquals(id,vm.state.value.reader.draft!!.id)

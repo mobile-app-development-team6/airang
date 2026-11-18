@@ -19,10 +19,10 @@ private class StoryRecords : RecordStorage {
     override suspend fun write(records: List<ActivityRecord>) { value = records }
 }
 private class DemoSentences : SentenceAudioProvider {
-    val requests = mutableListOf<String>(); var fail = false; var active = 0; var maxActive = 0
+    val requests = mutableListOf<String>(); var fail = false; var failId = ""; var active = 0; var maxActive = 0
     override suspend fun prepare(book: StoryBook, sentence: StorySentence, choice: VoiceChoice, speed: Float, cacheKey: String): String {
         requests += sentence.id; active++; maxActive = maxOf(active,maxActive)
-        try { delay(10); check(!fail) { "failure" }; return "$cacheKey.wav" } finally { active-- }
+        try { delay(10); check(!fail && sentence.id != failId) { "failure" }; return "$cacheKey.wav" } finally { active-- }
     }
     override fun exists(file: String) = file.endsWith(".wav")
 }
@@ -114,6 +114,25 @@ class StoryFlowTest {
         assertEquals(18,provider.requests.size);assertFalse(vm.firstPageReady());assertFalse(vm.state.value.session!!.preparing)
         vm.prepare();settle();assertEquals(18,provider.requests.size)
         provider.fail=false;vm.fallback();settle();assertTrue(vm.firstPageReady());assertTrue(vm.state.value.session!!.prepared.values.all { it.fallback })
+    }
+    @Test fun userRetryRegeneratesOnlyFailedSentencesAndRecentBookFollowsPlayback() {
+        val provider = DemoSentences().apply { failId = "moon-3" }
+        val disk = StoryMemory()
+        val vm = model(disk = disk, provider = provider)
+        ready(vm)
+        assertTrue(vm.state.value.session!!.prepared.getValue("moon-3").error != null)
+        val before = provider.requests.size
+        provider.failId = ""
+        vm.retryFailedSentences()
+        vm.retryFailedSentences()
+        settle()
+        assertEquals(listOf("moon-3"), provider.requests.drop(before))
+        assertEquals("", vm.state.value.reader.lastPlayedBook)
+        vm.togglePlay()
+        settle()
+        vm.openBook("rabbit")
+        settle()
+        assertEquals("moon", model(disk).state.value.reader.lastPlayedBook)
     }
     @Test fun firstPagePriorityConcurrencyAndCacheIdentity() = runTest(dispatcher) {
         val provider=DemoSentences();val b=DemoStoryCatalog.all.first();val s=ReadingSession(bookId=b.id,casting=b.roles.associate { it.id to VoiceChoice() })
