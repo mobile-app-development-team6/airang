@@ -13,6 +13,7 @@ import {
   VOICE_PROVIDER,
 } from '../provider/voice-provider.js';
 import type { VoiceProvider } from '../provider/voice-provider.js';
+import { VoiceRecovery } from '../voices/voice-recovery.js';
 import { VoiceRepository } from '../voices/voice.repository.js';
 import { AudioCache } from './audio-cache.js';
 
@@ -65,6 +66,7 @@ const normalize = (text: string) =>
 @Injectable()
 export class SentenceAudioService {
   private readonly voices: VoiceRepository;
+  private readonly recovery: VoiceRecovery;
   private readonly limit: Limiter;
   private readonly retryBaseMs: number;
   /** Sentences being generated right now, so a duplicate request joins instead of calling again. */
@@ -77,6 +79,7 @@ export class SentenceAudioService {
     @Inject(ConfigService) config: ConfigService,
   ) {
     this.voices = new VoiceRepository(db);
+    this.recovery = new VoiceRecovery(db, provider);
     this.limit = createLimiter(config.getOrThrow<number>('TTS_CONCURRENCY'));
     this.retryBaseMs = config.getOrThrow<number>('TTS_RETRY_BASE_MS');
   }
@@ -106,6 +109,14 @@ export class SentenceAudioService {
       speed > SPEED_MAX
     ) {
       throw new SentenceAudioError('INVALID_TEXT');
+    }
+    try {
+      // A voice this service lost track of is looked up at the provider first.
+      await this.recovery.find(request.voiceId);
+    } catch (error) {
+      throw new SentenceAudioError(
+        error instanceof ProviderError ? error.code : 'INTERNAL_ERROR',
+      );
     }
     const providerVoiceId = this.usableVoice(request.voiceId);
 

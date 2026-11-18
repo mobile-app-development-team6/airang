@@ -107,7 +107,7 @@ describe('VoicesService.register', () => {
     expect(view).toEqual({ voiceId: view.voiceId, status: 'ready' });
     expect(view.voiceId).toMatch(/^v_[0-9a-f]{32}$/);
     expect(provider.callCount('cloneVoice')).toBe(1);
-    expect(service.get(view.voiceId)).toEqual(view);
+    expect(await service.get(view.voiceId)).toEqual(view);
   });
 
   it('shows the provider an opaque label and never its own voice id to the caller', async () => {
@@ -170,7 +170,7 @@ describe('VoicesService.register', () => {
     });
     const pending = await service.register(request());
     expect(pending.status).toBe('pending');
-    expect(service.get(pending.voiceId).status).toBe('pending');
+    expect((await service.get(pending.voiceId)).status).toBe('pending');
 
     // The backend repeats the request after a timeout. It must not start a second creation.
     const repeated = await service.register(request());
@@ -178,8 +178,8 @@ describe('VoicesService.register', () => {
     expect(provider.started).toBe(1);
 
     provider.open();
-    await vi.waitFor(() =>
-      expect(service.get(pending.voiceId).status).toBe('ready'),
+    await vi.waitFor(async () =>
+      expect((await service.get(pending.voiceId)).status).toBe('ready'),
     );
     expect(provider.callCount('cloneVoice')).toBe(1);
   });
@@ -268,7 +268,7 @@ describe('VoicesService.delete', () => {
       operation: 'deleteVoice',
       providerVoiceId,
     });
-    expect(service.get(voiceId)).toEqual({ voiceId, status: 'deleted' });
+    expect(await service.get(voiceId)).toEqual({ voiceId, status: 'deleted' });
     expect(db.prepare('SELECT provider_voice_id FROM voices').get()).toEqual({
       provider_voice_id: null,
     });
@@ -355,7 +355,7 @@ describe('VoicesService.delete', () => {
       code: 'VOICE_DELETE_FAILED',
     });
     // Not deleted yet, but it must no longer look usable.
-    expect(service.get(voiceId)).toEqual({
+    expect(await service.get(voiceId)).toEqual({
       voiceId,
       status: 'failed',
       errorCode: 'DELETION_PENDING',
@@ -365,7 +365,7 @@ describe('VoicesService.delete', () => {
     });
 
     await service.delete(voiceId);
-    expect(service.get(voiceId).status).toBe('deleted');
+    expect((await service.get(voiceId)).status).toBe('deleted');
     expect(provider.callCount('deleteVoice')).toBe(2);
   });
 
@@ -377,14 +377,14 @@ describe('VoicesService.delete', () => {
     const { voiceId } = await service.register(request());
 
     const deletion = service.delete(voiceId);
-    await vi.waitFor(() =>
-      expect(service.get(voiceId).errorCode).toBe('DELETION_PENDING'),
+    await vi.waitFor(async () =>
+      expect((await service.get(voiceId)).errorCode).toBe('DELETION_PENDING'),
     );
     expect(provider.callCount('deleteVoice')).toBe(0);
 
     provider.open();
     await deletion;
-    expect(service.get(voiceId).status).toBe('deleted');
+    expect((await service.get(voiceId)).status).toBe('deleted');
     expect(provider.callCount('cloneVoice')).toBe(1);
     expect(provider.callCount('deleteVoice')).toBe(1);
   });
@@ -394,7 +394,7 @@ describe('VoicesService.delete', () => {
     provider.failNext('cloneVoice', new ProviderError('UNAVAILABLE'));
     const { voiceId } = await service.register(request());
     await service.delete(voiceId);
-    expect(service.get(voiceId).status).toBe('deleted');
+    expect((await service.get(voiceId)).status).toBe('deleted');
     expect(provider.callCount('deleteVoice')).toBe(0);
   });
 
@@ -408,7 +408,7 @@ describe('VoicesService.delete', () => {
       code: 'VOICE_DELETE_FAILED',
     });
     expect(provider.callCount('deleteVoice')).toBe(0);
-    expect(service.get('v_real').status).toBe('failed');
+    expect((await service.get('v_real')).status).toBe('failed');
   });
 
   it('drops a mock voice even after the provider was switched', async () => {
@@ -416,7 +416,7 @@ describe('VoicesService.delete', () => {
     const { voiceId } = await setup({ db }).service.register(request());
     const { service } = setup({ db, provider: new DisabledVoiceProvider() });
     await service.delete(voiceId);
-    expect(service.get(voiceId).status).toBe('deleted');
+    expect((await service.get(voiceId)).status).toBe('deleted');
   });
 });
 
@@ -425,7 +425,7 @@ describe('VoicesService.cancel', () => {
     const { service, provider } = setup();
     const { voiceId } = await service.register(request());
     await service.cancel('family-1', 'key-1');
-    expect(service.get(voiceId).status).toBe('deleted');
+    expect((await service.get(voiceId)).status).toBe('deleted');
     expect(provider.callCount('deleteVoice')).toBe(1);
   });
 
@@ -454,7 +454,7 @@ describe('VoicesService.cancel', () => {
     const { service } = setup();
     const { voiceId } = await service.register(request());
     await service.cancel('family-2', 'key-1');
-    expect(service.get(voiceId).status).toBe('ready');
+    expect((await service.get(voiceId)).status).toBe('ready');
   });
 
   it('passes on a provider failure so the caller retries', async () => {
@@ -495,7 +495,7 @@ describe('VoicesService after a restart', () => {
     before.db.close();
 
     const after = setup({ db: open() });
-    expect(after.service.get(view.voiceId)).toEqual(view);
+    expect(await after.service.get(view.voiceId)).toEqual(view);
     expect(await after.service.register(request())).toEqual(view);
     expect(after.provider.callCount('cloneVoice')).toBe(0);
   });
@@ -511,7 +511,7 @@ describe('VoicesService after a restart', () => {
 
     // The process dies here: the gate never opens.
     const after = setup({ db: open() });
-    expect(after.service.get(pending.voiceId)).toEqual({
+    expect(await after.service.get(pending.voiceId)).toEqual({
       voiceId: pending.voiceId,
       status: 'failed',
       errorCode: 'INTERRUPTED',
@@ -530,8 +530,219 @@ describe('VoicesService after a restart', () => {
     before.db.close();
 
     const after = setup({ db: open() });
-    expect(after.service.get(voiceId).errorCode).toBe('DELETION_PENDING');
+    expect((await after.service.get(voiceId)).errorCode).toBe(
+      'DELETION_PENDING',
+    );
     await after.service.delete(voiceId);
-    expect(after.service.get(voiceId).status).toBe('deleted');
+    expect((await after.service.get(voiceId)).status).toBe('deleted');
+  });
+});
+
+/** A mock whose first voice is made, but whose answer never arrives. */
+class LostAnswerProvider extends MockVoiceProvider {
+  private lost = false;
+
+  override async cloneVoice(input: CloneVoiceInput) {
+    const made = await super.cloneVoice(input);
+    if (!this.lost) {
+      this.lost = true;
+      throw new ProviderError('TIMEOUT');
+    }
+    return made;
+  }
+}
+
+// A host that wipes the disk on every restart: the provider still holds the
+// voices and the service starts with an empty database.
+describe('VoicesService after its records are lost', () => {
+  const providerVoiceIdOf = (db: Database, voiceId: string) =>
+    (
+      db
+        .prepare('SELECT provider_voice_id FROM voices WHERE voice_id = ?')
+        .get(voiceId) as { provider_voice_id: string | null }
+    ).provider_voice_id;
+
+  async function lose() {
+    const before = setup();
+    const view = await before.service.register(request());
+    const providerVoiceId = providerVoiceIdOf(before.db, view.voiceId);
+    const after = setup({ provider: before.provider });
+    before.provider.calls.length = 0;
+    return { ...after, voiceId: view.voiceId, providerVoiceId };
+  }
+
+  it('finds a voice again by its id', async () => {
+    const { service, provider, db, voiceId, providerVoiceId } = await lose();
+    expect(await service.get(voiceId)).toEqual({ voiceId, status: 'ready' });
+    expect(providerVoiceIdOf(db, voiceId)).toBe(providerVoiceId);
+    expect(provider.callCount('cloneVoice')).toBe(0);
+  });
+
+  it('deletes at the provider a voice it has no record of', async () => {
+    const { service, provider, voiceId, providerVoiceId } = await lose();
+    await service.delete(voiceId);
+    expect(
+      provider.calls.filter((call) => call.operation === 'deleteVoice'),
+    ).toEqual([{ operation: 'deleteVoice', providerVoiceId }]);
+    expect(await service.get(voiceId)).toEqual({ voiceId, status: 'deleted' });
+    expect(await provider.findVoices(`airang-${voiceId}`)).toEqual([]);
+  });
+
+  it('still says not found for a voice neither side knows', async () => {
+    const { service } = await lose();
+    const unknown = `v_${'0'.repeat(32)}`;
+    expect(await errorOf(() => service.get(unknown))).toEqual({
+      status: 404,
+      code: 'VOICE_NOT_FOUND',
+    });
+    expect(await errorOf(() => service.delete(unknown))).toEqual({
+      status: 404,
+      code: 'VOICE_NOT_FOUND',
+    });
+  });
+
+  it('does not say not found when the provider cannot be asked', async () => {
+    const { service, provider, db, voiceId } = await lose();
+    provider.failNext('findVoices', new ProviderError('UNAVAILABLE'), 2);
+    expect(await errorOf(() => service.get(voiceId))).toEqual({
+      status: 503,
+      code: 'VOICE_LOOKUP_FAILED',
+    });
+    // The backend takes 404 on a deletion to mean the voice is gone.
+    expect(await errorOf(() => service.delete(voiceId))).toEqual({
+      status: 503,
+      code: 'VOICE_LOOKUP_FAILED',
+    });
+    expect(provider.callCount('deleteVoice')).toBe(0);
+    expect(rowCount(db)).toBe(0);
+
+    await service.delete(voiceId);
+    expect(provider.callCount('deleteVoice')).toBe(1);
+  });
+
+  it('gives the same request its voice back instead of making a second one', async () => {
+    const { service, provider, db, voiceId, providerVoiceId } = await lose();
+    expect(await service.register(request())).toEqual({
+      voiceId,
+      status: 'ready',
+    });
+    expect(provider.callCount('cloneVoice')).toBe(0);
+    expect(providerVoiceIdOf(db, voiceId)).toBe(providerVoiceId);
+    expect(await provider.findVoices(`airang-${voiceId}`)).toEqual([
+      providerVoiceId,
+    ]);
+  });
+
+  it('knows the request of a voice that was first found by its id', async () => {
+    const { service, provider, db, voiceId } = await lose();
+    await service.get(voiceId);
+    expect(await service.register(request())).toEqual({
+      voiceId,
+      status: 'ready',
+    });
+    expect(provider.callCount('cloneVoice')).toBe(0);
+    expect(rowCount(db)).toBe(1);
+    // From here on it is an ordinary record: the key is tied to its sample.
+    expect(await errorOf(() => service.register(request({}, 300)))).toEqual({
+      status: 409,
+      code: 'IDEMPOTENCY_KEY_REUSED',
+    });
+  });
+
+  it('makes a voice as before when the provider holds none for the request', async () => {
+    const { service, provider } = await lose();
+    const other = await service.register(
+      request({ idempotencyKey: 'key-2', sampleMediaId: 'media-2' }),
+    );
+    expect(other.status).toBe('ready');
+    expect(provider.callCount('cloneVoice')).toBe(1);
+  });
+
+  it('cancels a registration it has no record of by deleting its voice', async () => {
+    const { service, provider, voiceId, providerVoiceId } = await lose();
+    await service.cancel('family-1', 'key-1');
+    expect(
+      provider.calls.filter((call) => call.operation === 'deleteVoice'),
+    ).toEqual([{ operation: 'deleteVoice', providerVoiceId }]);
+    expect(await service.get(voiceId)).toEqual({ voiceId, status: 'deleted' });
+    expect(await errorOf(() => service.register(request()))).toEqual({
+      status: 409,
+      code: 'REGISTRATION_CANCELLED',
+    });
+    expect(provider.callCount('cloneVoice')).toBe(0);
+  });
+
+  it('cancels a voice that was first found by its id', async () => {
+    const { service, provider, voiceId } = await lose();
+    await service.get(voiceId);
+    await service.cancel('family-1', 'key-1');
+    expect(provider.callCount('deleteVoice')).toBe(1);
+    expect((await service.get(voiceId)).status).toBe('deleted');
+  });
+
+  it('does not record a cancellation while the provider cannot be asked', async () => {
+    const { service, provider, db, voiceId } = await lose();
+    provider.failNext('findVoices', new ProviderError('TIMEOUT'));
+    expect(await errorOf(() => service.cancel('family-1', 'key-1'))).toEqual({
+      status: 503,
+      code: 'VOICE_LOOKUP_FAILED',
+    });
+    expect(rowCount(db)).toBe(0);
+
+    await service.cancel('family-1', 'key-1');
+    expect(provider.callCount('deleteVoice')).toBe(1);
+    expect((await service.get(voiceId)).status).toBe('deleted');
+  });
+
+  it('fails a registration, without making a voice, when the provider cannot be asked', async () => {
+    const { service, provider } = setup();
+    provider.failNext('findVoices', new ProviderError('RATE_LIMITED'));
+    const view = await service.register(request());
+    expect(view).toEqual({
+      voiceId: view.voiceId,
+      status: 'failed',
+      errorCode: 'RATE_LIMITED',
+    });
+    expect(provider.callCount('cloneVoice')).toBe(0);
+
+    expect((await service.register(request())).status).toBe('ready');
+    expect(provider.callCount('cloneVoice')).toBe(1);
+  });
+
+  it('uses the voice of an attempt whose answer was lost', async () => {
+    const { service, provider } = setup({
+      provider: new LostAnswerProvider(),
+    });
+    const failed = await service.register(request());
+    expect(failed).toMatchObject({ status: 'failed', errorCode: 'TIMEOUT' });
+
+    const retried = await service.register(request());
+    expect(retried).toEqual({ voiceId: failed.voiceId, status: 'ready' });
+    // One voice was made, and it is the one on record: nothing is left behind.
+    expect(provider.callCount('cloneVoice')).toBe(1);
+    expect(await provider.findVoices(`airang-${failed.voiceId}`)).toHaveLength(
+      1,
+    );
+  });
+
+  it('reports the voice of a cancelled request as deleted, also when it was never made', async () => {
+    const { service, provider } = setup();
+    await service.cancel('family-1', 'key-1');
+    const other = await setup().service.register(request());
+    expect(await service.get(other.voiceId)).toEqual({
+      voiceId: other.voiceId,
+      status: 'deleted',
+    });
+    expect(provider.callCount('findVoices')).toBe(1);
+  });
+
+  it('gives a request the same voice id on any instance', async () => {
+    const first = await setup().service.register(request());
+    const second = await setup().service.register(request());
+    const other = await setup().service.register(
+      request({ familyId: 'family-2' }),
+    );
+    expect(second.voiceId).toBe(first.voiceId);
+    expect(other.voiceId).not.toBe(first.voiceId);
   });
 });
