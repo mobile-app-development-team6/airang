@@ -91,6 +91,7 @@ describe('MockStoryWriter', () => {
   it.each<StoryWriterErrorCode>([
     'UNAVAILABLE',
     'RATE_LIMITED',
+    'QUOTA_EXCEEDED',
     'AUTH_FAILED',
     'REFUSED',
   ])('fails once with %s when told to', async (code) => {
