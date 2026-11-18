@@ -51,7 +51,7 @@ cd android
 adb shell am start -n com.airang.app.mock/com.airang.app.MainActivity
 ```
 
-실제 연동 모드의 기본 안내 화면은 다음 명령으로 확인합니다.
+배포 서버의 계정·가족 화면은 인터넷에 연결한 후 다음 명령으로 실행합니다. Android Studio에서는 Build Variants에서 `realDebug`를 선택합니다.
 
 ```sh
 ./gradlew :app:installRealDebug
@@ -66,9 +66,17 @@ Windows에서는 `./gradlew` 대신 `gradlew.bat`를 사용합니다.
 | Variant | 앱 이름 | applicationId | 현재 동작 |
 | --- | --- | --- | --- |
 | `mockDebug` | AIRANG · 로컬 | `com.airang.app.mock` | Mock 인증·가족 설정·마이, 홈·함께하기, 놀이·기록 CRUD, 동화·목소리·직접 녹음, 나들이·공유 미리보기·예시 후기 |
-| `realDebug` | AIRANG | `com.airang.app` | 실제 연동 설정이 필요하다는 안내 |
+| `realDebug` | AIRANG | `com.airang.app` | 이메일 가입·로그인, 가족 관리, 프로필·설정 저장 |
 
-`BuildConfig.MOCK_MODE`로 화면을 구분하고 두 앱을 별도로 설치할 수 있습니다. 실제 모드가 Mock 데이터로 대체되지 않습니다.
+Real 모드는 [배포 Swagger](https://airang-backend-7m7p.onrender.com/api/docs)의 `/api/v1`을 HTTPS로 호출합니다. 기기 외에 Firebase 설정 파일이나 API 키가 필요하지 않습니다. 두 앱은 함께 설치할 수 있습니다.
+
+- 이메일로 가입한 뒤 새 가족을 만들거나 받은 43자 초대 토큰을 입력합니다. 여러 가족에 속해 있으면 관리할 가족을 선택할 수 있습니다.
+- 관리자는 구성원 역할·초대와 아이 프로필을 관리하고, 구성원은 아이 프로필을 조회하고 준비물을 관리할 수 있습니다. 내 프로필에서 닉네임을, 앱 설정에서 알림·주간 리포트 수신 여부와 계정 언어를 저장합니다.
+- 세션은 Android Keystore 키로 암호화하여 기기에 보관합니다. 다시 실행하면 저장된 세션을 복원하고 만료 시 토큰을 회전합니다. 서버에서 로그아웃하면 기기의 세션도 삭제합니다.
+- 놀이·기록·동화·나들이·찜·탈퇴 화면의 서버 연동은 후속 작업입니다. Google 로그인과 비밀번호 재설정은 배포 API에서 지원할 때 연결합니다.
+
+**로컬 체험**
+
 새 설치는 시작·로그인부터 진행합니다. 새 이메일로 로컬 체험 계정을 만들거나 `caregiver@example.com`과 임의의 12~128자 비밀번호로 지우네 가족을 체험할 수 있습니다. 비밀번호는 인증하거나 저장하지 않습니다. 기록은 처음에 비어 있습니다. `MockRepository`는 정적 놀이 목록과 SharedPreferences 기반 `LocalRecordStorage`를 사용합니다. 기존 앱과 같은 applicationId로 업데이트하면 저장된 기록과 조건·초안을 유지합니다.
 
 홈 또는 함께하기의 놀이 버튼에서 조건 → 추천 → 상세 → 타이머 → 반응 기록 → 완료 → 기록 상세로 이동합니다. 기록 탭에서는 날짜별 목록·유형 필터·조회·수정·삭제를 사용할 수 있습니다. 저장·수정·삭제 후 홈 주간 요약과 기록 목록이 갱신됩니다.
@@ -79,7 +87,6 @@ Windows에서는 `./gradlew` 대신 `gradlew.bat`를 사용합니다.
 
 Mock 화면 제목을 길게 누르면 개발용 상태 확인 창이 열립니다. 추천 실패·빈 결과·저장 실패·기록 조회 실패를 다음 해당 요청에 한 번 적용할 수 있습니다. 상태 변경은 실제 가족 데이터나 서버에 영향을 주지 않습니다.
 
-`UnconfiguredRealRepository`는 미설정 오류를 반환하며 Real 화면은 Mock 가족·탭·기록을 노출하지 않습니다. 실제 Firebase·NestJS·AI·인증 연동은 포함하지 않았습니다. Mock 인증·가족의 저장·권한·초대 정책과 현재 백엔드 계약의 차이는 [인증·가족 문서](docs/auth-family.md)에 기록했습니다. 실제 서비스의 applicationId는 서비스 등록 전에 팀과 확정합니다.
 화면은 시스템 영역을 피하고 최대 본문 너비 600dp, 세로 스크롤 및 글자 확대에 대응합니다. 큰 글자에서는 홈 헤더와 주요 카드가 세로로 배치되고, 안내 메시지는 카드 위에 겹치지 않도록 별도 공간을 사용합니다.
 
 ## 테스트
@@ -94,6 +101,14 @@ adb shell am instrument -w com.airang.app.mock.test/androidx.test.runner.Android
 ```
 
 `-r` 설치는 기존 앱 데이터를 유지합니다. 사용 중인 기기에서는 테스트 전 APK를 별도로 보관하거나 전용 테스트 에뮬레이터를 사용하세요. `connectedMockDebugAndroidTest`는 앱 설치·제거를 관리하므로 개인 기록이 있는 기기 대신 전용 기기에서 실행합니다.
+
+Real 세션 회귀 테스트는 `:app:connectedRealDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.airang.app.hosted.HostedSessionTest`로 실행합니다. 배포 환경 쓰기 검증은 로그아웃된 전용 테스트 기기에서만 다음과 같이 실행합니다. 이 명령은 임시 계정·가족으로 서버 데이터를 생성하고, 테스트가 끝나면 계정 삭제 영수증의 완료 상태를 확인합니다.
+
+```sh
+./gradlew :app:connectedRealDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.package=com.airang.app.hosted \
+  -Pandroid.testInstrumentationRunnerArguments.hostedWrites=true
+```
 
 320dp·글자 150% 조건과 복원 방법은 [검증 문서](docs/play-record.md#검증-재현)에 정리했습니다.
 
