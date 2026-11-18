@@ -72,6 +72,10 @@ describe('DisabledVoiceProvider', () => {
       expect(error).toMatchObject({ code: 'UNAVAILABLE', retryable: false });
     }
   });
+
+  it('has no voices to find', async () => {
+    expect(await provider.findVoices()).toEqual([]);
+  });
 });
 
 describe('MockVoiceProvider', () => {
@@ -90,6 +94,29 @@ describe('MockVoiceProvider', () => {
   it('gives each registration its own voice', async () => {
     const provider = new MockVoiceProvider();
     expect(await clone(provider)).not.toBe(await clone(provider));
+  });
+
+  it('finds the voices it made by their label, until they are deleted', async () => {
+    const provider = new MockVoiceProvider();
+    const first = await clone(provider);
+    const second = await clone(provider);
+    expect(await provider.findVoices('family-1-mom')).toEqual([first, second]);
+    expect(await provider.findVoices('family-1-dad')).toEqual([]);
+
+    await provider.deleteVoice(first);
+    expect(await provider.findVoices('family-1-mom')).toEqual([second]);
+    // Another instance made none of them: a mock keeps nothing anywhere.
+    expect(await new MockVoiceProvider().findVoices('family-1-mom')).toEqual(
+      [],
+    );
+  });
+
+  it('records a lookup and can be told to fail it', async () => {
+    const provider = new MockVoiceProvider();
+    provider.failNext('findVoices', new ProviderError('TIMEOUT'));
+    expect(await codeOf(() => provider.findVoices('label'))).toBe('TIMEOUT');
+    expect(await provider.findVoices('label')).toEqual([]);
+    expect(provider.callCount('findVoices')).toBe(2);
   });
 
   it('rejects a sample that is not WAV', async () => {

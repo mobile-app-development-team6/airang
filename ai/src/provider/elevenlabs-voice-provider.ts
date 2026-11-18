@@ -31,7 +31,7 @@ export function maxClipMs(characters: number, speed = 1): number {
   return Math.round((2000 + 600 * characters) / speed);
 }
 
-type Operation = 'cloneVoice' | 'deleteVoice' | 'synthesize';
+type Operation = 'cloneVoice' | 'deleteVoice' | 'findVoices' | 'synthesize';
 
 export interface ElevenLabsOptions {
   apiKey: string;
@@ -84,7 +84,8 @@ export function toProviderError(
   if (status === 402 || named(PLAN_LIMIT)) {
     return new ProviderError('QUOTA_EXCEEDED');
   }
-  if (status === 404 || named(NO_SUCH_VOICE)) {
+  // Listing names no voice, so there is no voice it could be missing.
+  if (operation !== 'findVoices' && (status === 404 || named(NO_SUCH_VOICE))) {
     return new ProviderError('VOICE_NOT_FOUND');
   }
   if (
@@ -210,6 +211,36 @@ export class ElevenLabsVoiceProvider implements VoiceProvider {
       }
       throw error;
     }
+  }
+
+  /**
+   * Reads the account's whole voice list and keeps the voices with this exact
+   * name. The label never leaves: the request names no voice.
+   */
+  async findVoices(label: string): Promise<string[]> {
+    const response = await this.send('findVoices', 'GET', '/v1/voices');
+    let listed: unknown;
+    try {
+      listed = ((await response.json()) as { voices?: unknown } | null)?.voices;
+    } catch {
+      // reported below
+    }
+    if (!Array.isArray(listed)) {
+      // Saying "none" here could make a caller clone a second voice, or report
+      // a voice as gone while the vendor still has it.
+      this.log('elevenlabs findVoices failed: answer has no voice list');
+      throw new ProviderError('UNAVAILABLE');
+    }
+    return listed
+      .filter(
+        (voice): voice is { voice_id: string; name: string } =>
+          typeof voice === 'object' &&
+          voice !== null &&
+          (voice as { name?: unknown }).name === label &&
+          typeof (voice as { voice_id?: unknown }).voice_id === 'string' &&
+          VOICE_ID.test((voice as { voice_id: string }).voice_id),
+      )
+      .map((voice) => voice.voice_id);
   }
 
   async synthesize(input: SynthesizeInput): Promise<SynthesizedAudio> {

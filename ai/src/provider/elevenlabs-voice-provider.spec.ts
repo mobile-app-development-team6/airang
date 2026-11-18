@@ -251,6 +251,107 @@ describe('ElevenLabsVoiceProvider', () => {
     );
   });
 
+  describe('findVoices', () => {
+    const LABEL = 'airang-v_0001';
+    const OTHER = 'pNInz6obpgDQGcFmaJgB';
+    const listed = (...voices: unknown[]) => json(200, { voices });
+
+    it('reads the whole list and keeps the voices with that exact name', async () => {
+      const { provider, calls } = setup([
+        listed(
+          { voice_id: OTHER, name: 'Adam', category: 'premade' },
+          { voice_id: VOICE, name: LABEL, category: 'cloned' },
+          { voice_id: 'AAAAAAAAAAAAAAAAAAAA', name: `${LABEL}0` },
+          { voice_id: 'BBBBBBBBBBBBBBBBBBBB', name: LABEL.toUpperCase() },
+        ),
+      ]);
+      expect(await provider.findVoices(LABEL)).toEqual([VOICE]);
+      expect(calls).toHaveLength(1);
+      expect(calls[0].url).toBe('https://api.elevenlabs.io/v1/voices');
+      expect(calls[0].method).toBe('GET');
+      expect(calls[0].headers['xi-api-key']).toBe(KEY);
+      // The label is compared here and never sent.
+      expect(calls[0].url).not.toContain('airang');
+      expect(calls[0].body).toBeUndefined();
+    });
+
+    it('returns every voice that carries the name, in the order listed', async () => {
+      const { provider } = setup([
+        listed(
+          { voice_id: OTHER, name: LABEL },
+          { voice_id: VOICE, name: LABEL },
+        ),
+      ]);
+      expect(await provider.findVoices(LABEL)).toEqual([OTHER, VOICE]);
+    });
+
+    it('returns nothing when no voice carries the name', async () => {
+      const { provider, logs } = setup([
+        listed({ voice_id: OTHER, name: 'Adam' }),
+        listed(),
+      ]);
+      expect(await provider.findVoices(LABEL)).toEqual([]);
+      expect(await provider.findVoices(LABEL)).toEqual([]);
+      expect(logs).toEqual([]);
+    });
+
+    it('skips entries that are not voices with a plain id', async () => {
+      const { provider } = setup([
+        listed(
+          null,
+          'voice',
+          { name: LABEL },
+          { voice_id: 7, name: LABEL },
+          { voice_id: '../user', name: LABEL },
+          { voice_id: VOICE, name: LABEL },
+        ),
+      ]);
+      expect(await provider.findVoices(LABEL)).toEqual([VOICE]);
+    });
+
+    it.each([
+      ['an answer without a list', json(200, { voice: [] })],
+      ['a list that is not a list', json(200, { voices: 'none' })],
+      ['an answer that is not JSON', new Response('<html>', { status: 200 })],
+      ['an empty answer', json(200, null)],
+    ])('does not take %s for "no such voice"', async (_, answer) => {
+      const { provider, logs } = setup([answer]);
+      expect(await codeOf(provider.findVoices(LABEL))).toMatchObject({
+        code: 'UNAVAILABLE',
+        retryable: true,
+      });
+      expect(logs).toEqual([
+        'elevenlabs findVoices failed: answer has no voice list',
+      ]);
+    });
+
+    it.each([
+      [401, 'invalid_api_key', 'AUTH_FAILED', false],
+      [429, undefined, 'RATE_LIMITED', true],
+      [500, undefined, 'UNAVAILABLE', true],
+      [404, undefined, 'UNAVAILABLE', false],
+      [400, 'voice_not_found', 'UNAVAILABLE', false],
+      [400, 'something_else', 'UNAVAILABLE', false],
+    ] as const)(
+      'fails on http %i %s, and never says the voice is missing',
+      async (status, vendorCode, code, retryable) => {
+        const { provider } = setup([failure(status, vendorCode)]);
+        expect(await codeOf(provider.findVoices(LABEL))).toMatchObject({
+          code,
+          retryable,
+        });
+      },
+    );
+
+    it('reports a failed connection as unavailable', async () => {
+      const { provider } = setup([new TypeError('fetch failed')]);
+      expect(await codeOf(provider.findVoices(LABEL))).toMatchObject({
+        code: 'UNAVAILABLE',
+        retryable: true,
+      });
+    });
+  });
+
   describe('synthesize', () => {
     it('sends the text and model and wraps the samples in a WAV', async () => {
       const samples = pcm();
@@ -672,5 +773,16 @@ describe('toProviderError', () => {
       code: 'UNAVAILABLE',
       retryable: false,
     });
+  });
+
+  it('does not read a failed listing as a missing voice', () => {
+    expect(toProviderError('findVoices', 404)).toMatchObject({
+      code: 'UNAVAILABLE',
+      retryable: false,
+    });
+    expect(
+      toProviderError('findVoices', 400, { code: 'voice_not_found' }).code,
+    ).toBe('UNAVAILABLE');
+    expect(toProviderError('findVoices', 402).code).toBe('QUOTA_EXCEEDED');
   });
 });
