@@ -15,7 +15,7 @@ export class ReviewFeedDto {
   @IsInt()
   @Min(1)
   @Max(100)
-  limit = 20;
+  limit: number = 20;
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()

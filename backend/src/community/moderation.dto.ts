@@ -17,8 +17,10 @@ export class ReportReviewDto {
   @ApiProperty({ enum: ['spam', 'privacy', 'abuse', 'unsafe', 'other'] })
   @IsIn(['spam', 'privacy', 'abuse', 'unsafe', 'other'])
   reason!: string;
-  @ApiPropertyOptional({ maxLength: 500 }) @IsString() @MaxLength(500) details =
-    '';
+  @ApiPropertyOptional({ maxLength: 500 })
+  @IsString()
+  @MaxLength(500)
+  details: string = '';
 }
 export class ModerationDto {
   @ApiProperty({ enum: ['hide', 'restore'] })

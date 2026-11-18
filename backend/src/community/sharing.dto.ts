@@ -47,5 +47,6 @@ export class PublishReviewDto {
   @Max(2147483647)
   version!: number;
   @ApiProperty({ enum: [true] }) @Equals(true) consent!: boolean;
-  @ApiPropertyOptional({ default: false }) @IsBoolean() imageConsent = false;
+  @ApiPropertyOptional({ default: false }) @IsBoolean() imageConsent: boolean =
+    false;
 }

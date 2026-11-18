@@ -20,7 +20,7 @@ export class CatalogQueryDto {
   @IsInt()
   @Min(1)
   @Max(100)
-  limit = 20;
+  limit: number = 20;
   @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()
   @IsUUID()
