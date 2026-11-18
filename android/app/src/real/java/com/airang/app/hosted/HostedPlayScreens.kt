@@ -20,7 +20,7 @@ import java.time.format.DateTimeFormatter
 private val activityDate = DateTimeFormatter.ofPattern("yyyy.MM.dd HH:mm").withZone(ZoneId.systemDefault())
 private fun duration(seconds: Int) = "${seconds / 60}분 ${seconds % 60}초"
 
-@Composable internal fun HostedPlayScreens(flow: HostedPlayFlow, busy: Boolean, manage: (String) -> Unit) {
+@Composable internal fun HostedPlayScreens(flow: HostedPlayFlow, busy: Boolean, my: MyServices, manage: (String) -> Unit) {
     BackHandler { if (!busy) flow.back() }
     when (flow.screen) {
         Screen.CONDITIONS -> Filters(flow, busy)
@@ -37,6 +37,7 @@ private fun duration(seconds: Int) = "${seconds / 60}분 ${seconds % 60}초"
             AText("${p.minutes}분 · ${p.materials.joinToString().ifEmpty { "준비물 없음" }}")
             if (p.steps.isNotEmpty()) WhiteCard { p.steps.forEachIndexed { index, text -> AText("${index + 1}. $text") } }
             if (p.safety.isNotBlank()) Notice("함께할 때 기억해요", p.safety)
+            FavoriteButton(my, p.id, "play", busy)
             PrimaryButton("놀이 시작", flow::start)
         }
         Screen.TIMER -> flow.draft?.let { d ->

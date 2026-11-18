@@ -18,7 +18,7 @@ internal val korea: ZoneId = ZoneId.of("Asia/Seoul")
 internal fun elapsedLabel(seconds: Long) = "${seconds / 60}분 ${seconds % 60}초"
 
 internal class FamilyWorkspace(val context: Context, val family: FamilyDetails, val user: String,
-    val api: HostedApi, val request: (suspend () -> Unit) -> Unit, val close: () -> Unit) {
+    val api: HostedApi, val my: MyServices, val request: (suspend () -> Unit) -> Unit, val close: () -> Unit) {
     val outings = OutingWorkspace(this)
     val familyPath = "families/${family.family.id}"
     var screen by mutableStateOf("home")

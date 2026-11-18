@@ -42,7 +42,9 @@ internal class RenderTransport : Transport, MediaTransport {
     override fun audio(id: String, bearer: String) = exchange("GET", "media/$id/content", bearer, null, null)
 
     fun publicPhoto(id: String) = exchange("GET", "public/review-images/$id", null, null, null)
-    private fun exchange(method: String, path: String, bearer: String?, body: ByteArray?, type: String?): ByteArray {
+    fun deletionStatus(id: String, receipt: String): JSONObject = JSONObject(
+        exchange("GET", "account-deletions/$id", null, null, null, receipt).toString(Charsets.UTF_8))
+    private fun exchange(method: String, path: String, bearer: String?, body: ByteArray?, type: String?, receipt: String? = null): ByteArray {
         val connection = URL("$HOSTED_API_BASE/$path").openConnection() as HttpURLConnection
         try {
             connection.instanceFollowRedirects = false
@@ -51,6 +53,7 @@ internal class RenderTransport : Transport, MediaTransport {
             connection.readTimeout = 90_000
             connection.requestMethod = method
             if (bearer != null) connection.setRequestProperty("Authorization", "Bearer $bearer")
+            if (receipt != null) connection.setRequestProperty("X-Deletion-Receipt", receipt)
             if (body != null) {
                 connection.doOutput = true
                 connection.setFixedLengthStreamingMode(body.size)
@@ -97,11 +100,11 @@ internal class HostedApi(private val transport: Transport, private val store: Se
         if (tokens.expiresAt <= now() + 30_000) tokens = rotate(tokens)
         return try { send(tokens.access) }
         catch (e: ApiError) {
-            if (e.status != 401) throw e
+            if (e.status != 401 || e.code == "INVALID_CREDENTIALS") throw e
             val renewed = rotate(tokens)
             try { send(renewed.access) }
             catch (retry: ApiError) {
-                if (retry.status != 401) throw retry
+                if (retry.status != 401 || retry.code == "INVALID_CREDENTIALS") throw retry
                 store.clear()
                 throw ApiError(401, "SESSION_EXPIRED")
             }

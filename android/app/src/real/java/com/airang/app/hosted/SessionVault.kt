@@ -31,7 +31,7 @@ internal class SessionVault(context: Context) : SessionStore {
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
         }.generateKey()
     }
-    override fun load(): Tokens? {
+    private fun readEncrypted(): JSONObject? {
         val bytes = try { file.readFully() } catch (_: java.io.FileNotFoundException) { return null }
         if (bytes.size <= 28) {
             clear()
@@ -41,16 +41,21 @@ internal class SessionVault(context: Context) : SessionStore {
         try {
             cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes.copyOfRange(0, 12)))
             val data = JSONObject(String(cipher.doFinal(bytes, 12, bytes.size - 12), Charsets.UTF_8))
-            return Tokens(data.getString("access"), data.getString("refresh"), data.getLong("expiry"))
+            return data
         } catch (_: java.security.GeneralSecurityException) {
             clear()
             return null
         }
     }
-    override fun save(tokens: Tokens) {
+    override fun load(): Tokens? = readEncrypted()?.takeIf { it.has("access") }?.let {
+        Tokens(it.getString("access"), it.getString("refresh"), it.getLong("expiry"))
+    }
+    fun deletion(): JSONObject? = readEncrypted()?.optJSONObject("deletion")
+    fun saveDeletion(row: JSONObject) = writeEncrypted(json("deletion" to row))
+    override fun save(tokens: Tokens) = writeEncrypted(json("access" to tokens.access, "refresh" to tokens.refresh, "expiry" to tokens.expiresAt))
+    private fun writeEncrypted(payload: JSONObject) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
         check(cipher.iv.size == 12)
-        val payload = JSONObject().put("access", tokens.access).put("refresh", tokens.refresh).put("expiry", tokens.expiresAt)
         val encrypted = cipher.iv + cipher.doFinal(payload.toString().toByteArray(Charsets.UTF_8))
         val output = file.startWrite()
         try { output.write(encrypted); file.finishWrite(output) }

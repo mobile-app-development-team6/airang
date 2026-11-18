@@ -20,7 +20,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-@Composable internal fun HostedStoryScreens(f: HostedStoryFlow, busy: Boolean) {
+@Composable internal fun HostedStoryScreens(f: HostedStoryFlow, busy: Boolean, my: MyServices) {
     val context = LocalContext.current
     val player = remember { StoryPlayer(context.applicationContext) }
     var playbackError by remember { mutableStateOf(false) }
@@ -43,7 +43,7 @@ import kotlinx.coroutines.launch
             if (f.next != null) PrimaryButton("다음 동화 보기", { f.shelf(true) }, enabled = !busy)
             PrimaryButton("책장 새로고침", { f.shelf() }, enabled = !busy, secondary = true)
         }
-        StoryPage.BOOK -> BookSetup(f, busy)
+        StoryPage.BOOK -> BookSetup(f, busy, my)
         StoryPage.READING -> Reader(f, busy, player, failed)
         StoryPage.COMPLETE -> {
             Feature("동화를 다 읽었어요", "가족 활동 기록에 저장했어요.", "book", 72.dp, assetFile = "story_book_80")
@@ -75,9 +75,10 @@ import kotlinx.coroutines.launch
     PrimaryButton("돌아가기", f::back, enabled = !busy, secondary = true)
 }
 
-@Composable private fun BookSetup(f: HostedStoryFlow, busy: Boolean) {
+@Composable private fun BookSetup(f: HostedStoryFlow, busy: Boolean, my: MyServices) {
     val book = f.book ?: return
     Feature(book.row.title, book.row.description, "book", 72.dp, assetFile = "story_book_80")
+    FavoriteButton(my, book.row.id, "story", busy)
     if (book.lines.isEmpty()) Notice("등록된 문장이 없어요", "다른 동화를 선택해주세요.")
     if (f.family.children.isEmpty()) Notice("함께 읽을 아이를 등록해주세요", "가족 화면의 아이 프로필에서 등록할 수 있어요.")
     else {

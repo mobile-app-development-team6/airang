@@ -31,6 +31,7 @@ import org.json.JSONObject
         "place" -> o.place?.let { p ->
             val d = p.getJSONObject("details")
             Intro(p.getString("title"), p.getString("description"))
+            FavoriteButton(f.my, p.getString("id"), "place", busy)
             listOf("주소" to "address", "운영 시간" to "openingHours", "휴관일" to "closedDays", "가족 방문 정보" to "familyVisitInfo").forEach { (label, key) ->
                 d.textOrNull(key)?.let { AText("$label · $it") }
             }
