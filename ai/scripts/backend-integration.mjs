@@ -327,7 +327,7 @@ async function openSession({
    */
   session.followJob = async (first, seen = [], times = {}) => {
     let job = first;
-    const startedAt = Date.now();
+    const startedAt = times.askedAt ?? Date.now();
     for (let attempt = 0; attempt < 60 * patience; attempt += 1) {
       const all = job.body?.sentences ?? [];
       const ready = all.filter((s) => s.audioUrl).length;
@@ -791,14 +791,16 @@ const SCENARIOS = {
         );
         if (!session.voiceReady) return;
 
+        // Timed from the request, which is when a parent would start waiting.
+        const times = { askedAt: Date.now() };
         const created = await session.createJob();
+        const answeredMs = Date.now() - times.askedAt;
         report(
           created.status === 202,
           'create the story job',
           `status ${created.status}, state ${created.body?.state}`,
         );
         const seen = [];
-        const times = {};
         const job = await session.followJob(created, seen, times);
         report(
           job.body?.state === 'completed' && job.body?.audioReady === true,
@@ -806,7 +808,7 @@ const SCENARIOS = {
           `${summarize(job)}; ${seen.join(' -> ')}`,
         );
         note(
-          `first link after ${times.firstLinkMs ?? '-'} ms, all sentences after ${times.doneMs} ms`,
+          `from the request: answered after ${answeredMs} ms, first link after ${times.firstLinkMs ?? '-'} ms, all sentences after ${times.doneMs} ms`,
         );
 
         const directory = join(
