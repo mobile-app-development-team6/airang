@@ -2,9 +2,9 @@
 
 AIRANG 백엔드가 호출하는 AI 서비스입니다. NestJS 12 기반 TypeScript 서버이며, 백엔드의 `AI_ADAPTER=http` 모드가 [AI 서비스 HTTP v1 계약](../backend/docs/ai-contract.md)에 따라 이 서비스를 호출합니다. 앱(Android)은 이 서비스를 직접 호출하지 않습니다.
 
-계약의 6개 경로(목소리 4개, 동화 생성 작업 2개)와 오디오 링크를 모두 구현했습니다. 음성 공급자는 Mock과 ElevenLabs 두 가지입니다. Mock의 오디오는 사람 목소리가 아니라 신호음입니다. ElevenLabs 어댑터는 구현했지만 **실제 서비스로는 아직 호출해 보지 않았습니다**([docs/elevenlabs.md](docs/elevenlabs.md)).
+계약의 6개 경로(목소리 4개, 동화 생성 작업 2개)와 오디오 링크를 모두 구현했습니다. 음성 공급자는 Mock과 ElevenLabs 두 가지입니다. Mock의 오디오는 사람 목소리가 아니라 신호음입니다. ElevenLabs는 실제 서비스로 목소리 만들기 · 읽기 · 삭제를 확인했고, 확인한 범위는 [docs/elevenlabs.md](docs/elevenlabs.md)에 있습니다.
 
-계약에 없는 추가 경로로 놀이 기록을 세 문장 이야기로 바꾸는 `short-stories`가 있습니다. 실제 LLM은 연결하지 않아 지금은 템플릿으로 답하고, 백엔드에는 이 경로를 부르는 코드가 아직 없습니다.
+계약에 없는 추가 경로로 놀이 기록을 세 문장 이야기로 바꾸는 `short-stories`가 있습니다. 기본값은 템플릿으로 답하고, `STORY_WRITER=openai`로 켜면 OpenAI 모델이 씁니다. 백엔드에는 이 경로를 부르는 코드가 아직 없습니다.
 
 | 경로 | 인증 | 상태 |
 | --- | --- | --- |
@@ -94,7 +94,7 @@ LLM 호출은 `src/short-stories/`의 `StoryWriter` 인터페이스 뒤에만 �
 | --- | --- |
 | `disabled` | 작성기를 부르지 않고 팀이 쓴 템플릿 12종으로 답합니다. |
 | `mock` | 키 없이 동작합니다. **글을 쓰지 않고** 아이 이름만 넣은 같은 세 문장을 돌려줍니다. |
-| `openai` | OpenAI 모델이 씁니다. `OPENAI_API_KEY`가 필요하고 요청마다 요금이 나갑니다. 아이 별명 · 나이 · 놀이 이름 · 반응 · 부모의 한 줄이 OpenAI로 전송됩니다. 실제 서비스로는 아직 확인하지 못했습니다. [OpenAI 문서](docs/openai.md) |
+| `openai` | OpenAI 모델이 씁니다. `OPENAI_API_KEY`가 필요하고 요청마다 요금이 나갑니다. 아이 별명 · 나이 · 놀이 이름 · 반응 · 부모의 한 줄이 OpenAI로 전송됩니다. 실제 서비스로 확인한 결과는 [OpenAI 문서](docs/openai.md)에 있습니다. |
 
 음성 공급자와 달리, 작성기가 꺼져 있거나 늦거나 답이 규칙에 맞지 않아도 요청은 실패하지 않고 템플릿으로 답합니다. 응답의 `source`가 `llm`인지 `template`인지로 구분합니다. 템플릿, 답 검사 규칙, 저장 방식은 [세 문장 이야기 문서](docs/short-stories.md)에 있습니다.
 
@@ -134,6 +134,16 @@ AI_ALLOW_LOCAL_HTTP=true
 - `npm run integration:backend`: 백엔드 전체(NestJS + PostgreSQL)와 이 서비스를 실제로 띄우고 백엔드의 공개 API로 가입부터 동화 생성까지 실행합니다. PostgreSQL과 백엔드 빌드가 필요하며, 준비 방법과 결과는 [백엔드 연동 문서](docs/backend-integration.md)에 있습니다. 음성 공급자는 Mock입니다. ElevenLabs를 켜고 같은 경로를 도는 상황(`real`)은 글자를 쓰므로 따로 이름을 적어 실행하며, 방법은 같은 문서에 있습니다.
 
 백엔드는 오디오 주소가 HTTPS이고 `AI_AUDIO_HOSTS`에 있는 호스트일 때만 받습니다. 위 설정(로컬 HTTP)으로는 목소리 등록까지만 되고 동화 생성은 `INVALID_RESPONSE`로 실패합니다. 이 서비스는 시작할 때 주소가 HTTPS가 아니면 경고를 남깁니다. 해결 방법은 [백엔드 연동 문서](docs/backend-integration.md)에 정리했습니다.
+
+## 배포
+
+백엔드와 같은 방식(Render 무료 서버, Docker)으로 올릴 수 있게 `Dockerfile`, `render.yaml`, 시작 스크립트(`scripts/start-hosted.mjs`)를 두었습니다. **아직 올리지는 않았습니다.** 환경 변수, 순서, 백엔드에서 바꿀 값은 [배포 문서](docs/deployment.md)에 있습니다.
+
+```bash
+docker build -t airang-ai .
+```
+
+무료 서버는 쉬었다 깨어날 때마다 디스크를 지웁니다. 만든 오디오와 작업 기록은 사라지고, 목소리 기록은 ElevenLabs의 목소리 목록에서 다시 찾습니다. 기록에 없는 목소리를 ElevenLabs에 확인하지 못했을 때는 404가 아니라 503 `VOICE_LOOKUP_FAILED`로 답합니다.
 
 ## 확인 및 빌드
 

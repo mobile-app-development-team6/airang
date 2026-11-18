@@ -38,8 +38,11 @@ ELEVENLABS_API_KEY=<ElevenLabs 콘솔에서 만든 키>
 | 목소리 만들기 | `POST /v1/voices/add` (multipart) | `name`=`airang-<voiceId>`, `files`=샘플 WAV | `voice_id` |
 | 문장 읽기 | `POST /v1/text-to-speech/{voice_id}?output_format=pcm_24000` | `text`, `model_id`, 속도가 1이 아니면 `voice_settings.speed` | 24kHz 16비트 모노 샘플 |
 | 목소리 삭제 | `DELETE /v1/voices/{voice_id}` | | |
+| 이름으로 목소리 찾기 | `GET /v1/voices` | (없음) | 계정의 목소리 목록. 이름이 `airang-<voiceId>`와 같은 것만 고릅니다. |
 
-- **ElevenLabs로 나가는 개인 정보는 목소리 샘플과 읽을 문장뿐입니다.** 가족 ID, 아이 이름, 샘플의 미디어 ID는 보내지 않습니다. 목소리 이름은 우리가 만든 무작위 ID입니다. 샘플은 요청하는 동안 메모리에만 있고 AI 서비스의 디스크에는 저장하지 않습니다.
+- 이름으로 찾기는 AI-14에서 추가했습니다. 등록할 때마다 복제 전에 한 번, 그리고 기록에 없는 목소리 ID가 왔을 때 부릅니다. 찾는 이름은 요청에 넣지 않고 받은 목록에서 비교합니다. 글자를 쓰지 않습니다. 쓰는 이유는 [배포 문서](deployment.md)에 있습니다.
+
+- **ElevenLabs로 나가는 개인 정보는 목소리 샘플과 읽을 문장뿐입니다.** 가족 ID, 아이 이름, 샘플의 미디어 ID는 보내지 않습니다. 목소리 이름은 우리가 만든 ID이고, 가족 ID와 요청 키의 해시라서 그것만으로는 가족을 알 수 없습니다. 샘플은 요청하는 동안 메모리에만 있고 AI 서비스의 디스크에는 저장하지 않습니다.
 - 받은 샘플에 WAV 헤더를 붙여 저장하므로 문장 길이(`durationMs`)가 정확합니다. 44.1kHz는 상위 요금제만 쓸 수 있어 모든 요금제에서 되는 24kHz로 고정했습니다.
 - 속도는 0.7~1.2만 받습니다(기존 `SPEED_MIN` · `SPEED_MAX`).
 - 이미 없는 목소리를 삭제하면 삭제된 것으로 봅니다. 그 밖의 실패에서는 삭제됐다고 답하지 않습니다(`503 VOICE_DELETE_FAILED`, 다시 요청하면 다시 시도).

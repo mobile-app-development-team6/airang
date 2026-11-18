@@ -69,7 +69,7 @@
 WARN [Bootstrap] AUDIO_PUBLIC_BASE_URL is not https: the backend will refuse story audio links (INVALID_RESPONSE). See docs/backend-integration.md
 ```
 
-해결은 팀 결정이 필요합니다. 어느 쪽이든 **오디오 주소는 휴대폰에서 직접 닿아야 합니다**(백엔드가 대신 받아 주지 않습니다).
+해결은 팀 결정이 필요합니다. 어느 쪽이든 **오디오 주소는 휴대폰에서 직접 닿아야 합니다**(백엔드가 대신 받아 주지 않습니다). 표의 첫 번째 방법(HTTPS 주소로 배포)에 필요한 파일과 절차는 AI-14에서 준비했고 [배포 문서](deployment.md)에 있습니다. 실제로 올리지는 않았습니다.
 
 | 방법 | 바꿀 곳 | 비고 |
 | --- | --- | --- |
