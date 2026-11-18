@@ -1,0 +1,100 @@
+package com.airang.app.hosted
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+internal data class AccountUi(val signedIn: Boolean = false, val busy: Boolean = false, val needsLoad: Boolean = true,
+    val data: AccountData? = null, val error: String? = null, val form: String? = null)
+
+internal class HostedAccountModel(app: Application) : AndroidViewModel(app) {
+    private val api = HostedApi(RenderTransport(), SessionVault(app))
+    private val repository = AccountRepository(app, api)
+    private val mutable = MutableStateFlow(AccountUi())
+    val state = mutable.asStateFlow()
+    private var selected: String? = null
+    init { reload() }
+
+    private fun run(action: suspend () -> Unit) {
+        if (mutable.value.busy) return
+        mutable.value = mutable.value.copy(busy = true, error = null)
+        viewModelScope.launch {
+            try { action() }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                if (e is ApiError && e.code == "SESSION_EXPIRED") {
+                    selected = null
+                    repository.forgetInviteToken()
+                    mutable.value = AccountUi(needsLoad = false)
+                }
+                mutable.value = mutable.value.copy(error = errorText(e))
+            } finally { mutable.value = mutable.value.copy(busy = false) }
+        }
+    }
+    private suspend fun read() {
+        mutable.value = mutable.value.copy(signedIn = true, needsLoad = true)
+        val result = repository.load(selected)
+        selected = result.selected?.family?.id
+        mutable.value = mutable.value.copy(data = result, needsLoad = false)
+    }
+    fun reload() = run {
+        if (api.signedIn()) read() else mutable.value = AccountUi(needsLoad = false)
+    }
+    fun authenticate(email: String, password: String, name: String?) = run {
+        api.authenticate(email, password, name)
+        mutable.value = AccountUi(signedIn = true, busy = true)
+        read()
+    }
+    fun logout() = run {
+        api.logout()
+        repository.forgetInviteToken()
+        selected = null
+        mutable.value = AccountUi(needsLoad = false)
+    }
+    fun form(value: String?) {
+        if (!state.value.busy) mutable.value = state.value.copy(form = value, error = null)
+    }
+    fun select(id: String) = run { selected = id; read() }
+    private fun update(returnTo: String? = null, action: suspend (AccountData) -> Unit) = run {
+        val data = checkNotNull(state.value.data)
+        action(data)
+        mutable.value = state.value.copy(form = returnTo)
+        read()
+    }
+    fun family(name: String) = update { selected = repository.createFamily(it.me.id, name) }
+    fun join(token: String) = update { selected = repository.join(token) }
+    fun invite() = update("family") { repository.invite(it.me.id, it.selected!!.family.id) }
+    fun revoke() = update("family") { val f = it.selected!!; repository.revoke(it.me.id, f.family.id, f.invite!!.id) }
+    fun member(id: String, owner: Boolean?) = update { repository.member(it.selected!!.family.id, id, owner) }
+    fun child(id: String?, name: String, date: String) = update { repository.child(it.me.id, it.selected!!.family.id, id, name, date) }
+    fun supply(id: String?, name: String, available: Boolean) = update { repository.supply(it.me.id, it.selected!!.family.id, id, name, available) }
+    fun removeChild(id: String) = update { repository.removeChild(it.selected!!.family.id, id) }
+    fun removeSupply(id: String) = update { repository.removeSupply(it.selected!!.family.id, id) }
+    fun profile(name: String) = update { repository.profile(name) }
+    fun settings(settings: Settings) = update { repository.settings(settings) }
+}
+
+private fun errorText(e: Exception): String {
+    if (e is java.io.IOException) return "서버에 연결하지 못했어요. 잠시 뒤 다시 시도해주세요."
+    if (e !is ApiError) return "데이터를 불러오거나 저장하지 못했어요. 다시 시도해주세요."
+    return when (e.code) {
+        "INVALID_CREDENTIALS" -> "이메일과 비밀번호를 확인해주세요."
+        "EMAIL_EXISTS" -> "이미 가입한 이메일이에요. 로그인해주세요."
+        "SESSION_EXPIRED" -> "세션이 만료됐어요. 다시 로그인해주세요."
+        "LAST_OWNER" -> "다른 관리자를 지정한 뒤 변경해주세요."
+        "INVITE_EXPIRED", "INVITE_USED" -> "사용할 수 없는 초대예요. 새 초대를 요청해주세요."
+        "INVITE_ALREADY_CREATED" -> "이전 발급 요청이 처리됐어요. 토큰을 받지 못했다면 새 초대를 발급해주세요."
+        else -> when (e.status) {
+            400 -> "입력 형식을 확인해주세요."
+            403 -> "이 작업을 할 권한이 없어요."
+            404 -> "가족 정보나 초대가 유효한지 확인해주세요."
+            409 -> "이미 등록됐거나 변경된 항목이에요. 정보를 다시 확인해주세요."
+            429 -> "요청이 많아요. 잠시 뒤 다시 시도해주세요."
+            else -> "서버에서 요청을 처리하지 못했어요. 다시 시도해주세요."
+        }
+    }
+}
