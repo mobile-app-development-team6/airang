@@ -302,6 +302,43 @@ describe('OpenAiStoryWriter', () => {
     });
   });
 
+  describe('answers recorded from the real service', () => {
+    // 2026-11-18, POST /v1/responses. Only the identifiers are kept.
+    it.each<
+      [string, number, Record<string, unknown>, StoryWriterErrorCode, string]
+    >([
+      [
+        'a key that does not exist',
+        401,
+        { type: 'invalid_request_error', code: 'invalid_api_key', param: null },
+        'AUTH_FAILED',
+        'http 401 invalid_api_key',
+      ],
+      [
+        'a model that does not exist',
+        404,
+        { type: 'invalid_request_error', code: 'model_not_found', param: null },
+        'UNAVAILABLE',
+        'http 404 model_not_found',
+      ],
+      [
+        'an effort the model does not take',
+        400,
+        {
+          type: 'invalid_request_error',
+          code: 'unsupported_value',
+          param: 'reasoning.effort',
+        },
+        'UNAVAILABLE',
+        'http 400 unsupported_value (reasoning.effort)',
+      ],
+    ])('%s', async (_, status, error, code, logged) => {
+      const { writer, logs } = setup([refused(status, error)]);
+      expect(await codeOf(writer.write(prompt, never()))).toBe(code);
+      expect(logs).toEqual([`openai write failed: ${logged} -> ${code}`]);
+    });
+  });
+
   describe('a refused request', () => {
     it.each<[number, Record<string, unknown>, StoryWriterErrorCode, string]>([
       [
