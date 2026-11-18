@@ -5,10 +5,12 @@ export class CatalogItem {
   @Column({ type: 'varchar', length: 10 }) kind: 'play' | 'story' | 'place';
   @Column({ type: 'varchar', length: 120 }) title: string;
   @Column({ type: 'text' }) description: string;
-  @Column({ name: 'min_age_months', type: 'smallint' }) minAgeMonths: number;
-  @Column({ name: 'max_age_months', type: 'smallint' }) maxAgeMonths: number;
-  @Column({ name: 'duration_minutes', type: 'smallint' })
-  durationMinutes: number;
+  @Column({ name: 'min_age_months', type: 'smallint', nullable: true })
+  minAgeMonths: number | null;
+  @Column({ name: 'max_age_months', type: 'smallint', nullable: true })
+  maxAgeMonths: number | null;
+  @Column({ name: 'duration_minutes', type: 'smallint', nullable: true })
+  durationMinutes: number | null;
   @Column({ name: 'required_supplies', type: 'text', array: true })
   requiredSupplies: string[];
   @Column({ type: 'varchar', length: 80, nullable: true }) neighborhood:

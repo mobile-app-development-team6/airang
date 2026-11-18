@@ -44,6 +44,8 @@ try {
     '-d',
     'dist/database/data-source.js',
   ]);
+  // User-approved real research snapshot; checksum makes restarts replay-safe.
+  await run(['dist/content/import-places.js']);
   // This database is dedicated to AIRANG. Browser/mobile clients use Nest auth,
   // never Supabase Data API grants. Keep new and existing app tables inaccessible.
   const { rows } = await client.query(
