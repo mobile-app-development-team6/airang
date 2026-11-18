@@ -1,0 +1,544 @@
+export type OperationContract = readonly [
+  summary: string,
+  description: string,
+  response?: string,
+  errors?: Record<number, string>,
+];
+const conflict = {
+  409: 'IDEMPOTENCY_CONFLICT 등: 같은 요청 키로 다른 내용을 보내거나 현재 상태와 충돌했습니다.',
+};
+const version = {
+  409: 'VERSION_CONFLICT 등: 현재 버전·상태와 충돌했습니다. 최신 데이터를 조회한 후 다시 시도하세요.',
+};
+const ai = {
+  503: 'AI_DISABLED 또는 외부 AI 요청 실패. AI_ADAPTER=disabled인 서버에서는 사용할 수 없습니다.',
+};
+const sharing = {
+  503: 'PUBLIC_SHARING_DISABLED: 공개 공유 기능이 비활성화되어 있습니다. PUBLIC_SHARING_ENABLED=true인 서버에서만 사용할 수 있습니다.',
+};
+const upload =
+  'multipart/form-data로 file, purpose, idempotencyKey를 보냅니다. 이미지: JPEG/PNG/WebP, 최대 10 MiB·2천만 픽셀, EXIF 제거 후 WebP 변환. 음성: mono PCM 16-bit WAV, 16/22.05/24/44.1/48 kHz, 1~120초, 최대 12 MiB. 업로드 후 반환된 id를 사진·음성 API에 사용하세요.';
+const activity =
+  'play/story는 종류에 맞는 contentId가 필수이며 title은 보내지 않습니다. outing은 장소 contentId 또는 직접 입력한 title 중 하나를 사용합니다. memory는 title이 필수입니다. neighborhood는 outing에서만 허용됩니다. durationSeconds는 초 단위입니다. photoMediaIds는 같은 가족의 준비된 이미지 최대 5개입니다.';
+export const operationContracts: Record<string, OperationContract> = {
+  AuthController_register: [
+    '회원가입',
+    '이메일·비밀번호·표시 이름으로 가입하고 바로 로그인 토큰을 받습니다. 이메일은 공백 제거 후 소문자로 저장됩니다.',
+    'TokenResponse',
+    {
+      409: 'EMAIL_EXISTS: 이미 가입된 이메일입니다.',
+      429: '인증 요청 횟수 초과',
+    },
+  ],
+  AuthController_login: [
+    '로그인',
+    '성공 시 accessToken과 refreshToken을 받습니다. accessToken을 우측 Authorize에 입력하면 잠금 표시 API를 실행할 수 있습니다.',
+    'TokenResponse',
+    {
+      401: 'INVALID_CREDENTIALS: 이메일 또는 비밀번호가 올바르지 않습니다.',
+      429: '인증 요청 횟수 초과',
+    },
+  ],
+  AuthController_refresh: [
+    '로그인 토큰 갱신',
+    '현재 refreshToken을 보내 새 토큰 쌍을 받습니다. 갱신 시 기존 토큰 쌍은 폐기되므로 새 토큰 둘 다 저장하세요.',
+    'TokenResponse',
+    {
+      401: '유효하지 않거나 이미 사용된 refreshToken',
+      429: '인증 요청 횟수 초과',
+    },
+  ],
+  AuthController_logout: [
+    '로그아웃',
+    '현재 세션의 accessToken과 refreshToken을 폐기합니다. 성공 응답 본문은 없습니다.',
+    undefined,
+    { 429: '인증 요청 횟수 초과' },
+  ],
+  UsersController_me: [
+    '내 프로필 조회',
+    '현재 Bearer 토큰으로 로그인한 사용자 정보를 조회합니다.',
+    'UserResponse',
+  ],
+  ProfileController_profile: [
+    '표시 이름 변경',
+    '내 프로필의 displayName을 변경하고 변경된 사용자 정보를 반환합니다.',
+    'UserResponse',
+  ],
+  ProfileController_settings: [
+    '내 설정 조회',
+    '알림·주간 리포트·언어 설정을 조회합니다. 저장된 설정이 없으면 기본값을 반환합니다.',
+    'UserSettings',
+  ],
+  ProfileController_updateSettings: [
+    '내 설정 변경',
+    '변경할 필드만 보냅니다. 최소 하나의 필드가 필요하며 null은 허용하지 않습니다.',
+    'UserSettings',
+  ],
+  ProfileController_favorites: [
+    '즐겨찾기 목록',
+    '공개 상태인 즐겨찾기 콘텐츠를 UUID 오름차순으로 조회합니다. kind는 play/story/place입니다.',
+    'CatalogPage',
+  ],
+  ProfileController_add: [
+    '즐겨찾기 추가',
+    '콘텐츠 UUID를 경로에 넣습니다. 이미 등록된 경우에도 성공하며 응답 본문은 없습니다. 요청 body는 필요하지 않습니다.',
+  ],
+  ProfileController_remove: [
+    '즐겨찾기 해제',
+    '이미 해제된 경우에도 성공하며 응답 본문은 없습니다.',
+  ],
+  FamilyController_create: [
+    '가족 생성',
+    '새 가족을 만들고 생성자를 owner로 등록합니다. 같은 idempotencyKey와 같은 이름을 재전송하면 기존 가족을 반환합니다.',
+    'Family',
+    conflict,
+  ],
+  FamilyController_list: [
+    '내 가족 목록',
+    '내가 속한 가족과 각 가족에서의 내 권한을 반환합니다. 가족이 없으면 []입니다.',
+    'FamilyMembership[]',
+  ],
+  FamilyController_get: [
+    '가족 상세 조회',
+    '해당 가족 구성원만 가족 이름과 구성원·권한을 조회할 수 있습니다.',
+    'FamilyDetail',
+  ],
+  FamilyController_invite: [
+    '가족 초대 생성',
+    'owner만 초대할 수 있습니다. 반환된 token을 초대받을 사용자에게 전달하세요. 같은 키로 token을 재조회할 수 없으므로 생성 응답을 보관하세요.',
+    'FamilyInvite',
+    {
+      403: 'OWNER_REQUIRED: owner 권한 필요',
+      409: 'INVITE_ALREADY_CREATED: 이 키로 이미 생성된 초대',
+    },
+  ],
+  FamilyController_revoke: [
+    '가족 초대 취소',
+    'owner만 해당 가족의 초대를 취소할 수 있습니다. 성공 응답 본문은 없습니다.',
+    undefined,
+    { 403: 'OWNER_REQUIRED' },
+  ],
+  FamilyController_role: [
+    '가족 구성원 권한 변경',
+    'owner가 다른 구성원을 owner/member로 변경합니다. 마지막 owner의 권한을 내릴 수 없습니다.',
+    undefined,
+    { 403: 'OWNER_REQUIRED', ...version },
+  ],
+  FamilyController_remove: [
+    '가족 구성원 제거',
+    'owner가 구성원을 제거합니다. 마지막 owner는 제거할 수 없습니다. 제거된 구성원의 음성 사용 권한도 철회됩니다.',
+    undefined,
+    { 403: 'OWNER_REQUIRED', ...version },
+  ],
+  InviteController_accept: [
+    '가족 초대 수락',
+    '로그인 후 받은 초대 token을 보냅니다. 만료·취소·다른 사용자에게 사용된 초대는 수락할 수 없습니다.',
+    'AcceptedInvite',
+    conflict,
+  ],
+  ChildrenController_children: [
+    '아이 목록',
+    '해당 가족의 삭제되지 않은 아이 목록입니다.',
+    'Child[]',
+  ],
+  ChildrenController_child: [
+    '아이 상세 조회',
+    '가족 구성원이 아이 프로필을 조회합니다.',
+    'Child',
+  ],
+  ChildrenController_create: [
+    '아이 등록',
+    'owner만 등록할 수 있습니다. birthDate는 1900-01-01부터 한국 시간 오늘까지의 실제 날짜입니다.',
+    'Child',
+    { 403: 'OWNER_REQUIRED', ...conflict },
+  ],
+  ChildrenController_update: [
+    '아이 정보 변경',
+    'owner가 별명·생년월일 중 변경할 필드만 보냅니다. null은 허용하지 않습니다.',
+    'Child',
+    { 403: 'OWNER_REQUIRED' },
+  ],
+  ChildrenController_remove: [
+    '아이 삭제',
+    'owner가 아이를 삭제합니다. 이후 목록과 새 활동 대상에서 제외됩니다.',
+    undefined,
+    { 403: 'OWNER_REQUIRED' },
+  ],
+  ChildrenController_supplies: [
+    '가족 준비물 목록',
+    '가족 구성원이 등록된 준비물과 사용 가능 여부를 조회합니다.',
+    'Supply[]',
+  ],
+  ChildrenController_supplyCreate: [
+    '준비물 등록',
+    '가족 구성원이 준비물을 등록합니다. 사용 가능한 준비물은 놀이 추천에 반영됩니다.',
+    'Supply',
+    conflict,
+  ],
+  ChildrenController_supplyUpdate: [
+    '준비물 변경',
+    '이름 또는 available 중 변경할 필드만 보냅니다. null은 허용하지 않습니다.',
+    'Supply',
+  ],
+  ChildrenController_supplyRemove: [
+    '준비물 삭제',
+    '가족 구성원이 준비물을 삭제합니다. 성공 응답 본문은 없습니다.',
+  ],
+  ContentController_list: [
+    '공개 콘텐츠 목록',
+    '로그인 없이 조회합니다. kind 경로는 plays/stories/places입니다. UUID 오름차순 페이지이며 ageMonths/maxDurationMinutes 필터는 미확인·추천 보류 장소를 제외합니다.',
+    'CatalogPage',
+  ],
+  ContentController_get: [
+    '공개 콘텐츠 상세',
+    '로그인 없이 공개된 콘텐츠를 조회합니다. kind 경로는 plays/stories/places입니다. 동화 연동에는 정규화된 /stories/{id} 사용을 권장합니다.',
+    'CatalogItem',
+  ],
+  MediaController_upload: [
+    '가족 파일 업로드',
+    upload,
+    'Media',
+    {
+      ...conflict,
+      413: '파일 또는 multipart 크기 제한 초과',
+      429: '업로드 요청은 분당 10회로 제한됩니다.',
+    },
+  ],
+  MediaController_metadata: [
+    '파일 정보 조회',
+    '가족 구성원이 파일 목적·타입·크기를 조회합니다. 실제 파일 바이트는 /media/{id}/content를 사용하세요.',
+    'Media',
+  ],
+  MediaController_content: [
+    '비공개 파일 다운로드',
+    'Bearer 인증이 필요한 바이너리 응답입니다. image 목적은 image/webp, voice/recording은 audio/wav입니다. JSON으로 파싱하지 말고 Blob/바이트로 처리하세요.',
+    'binary',
+  ],
+  MediaController_remove: [
+    '파일 삭제',
+    '업로드한 사용자 또는 가족 owner가 삭제합니다. 관련 음성 권한과 동화 합성 결과가 무효화될 수 있습니다.',
+    undefined,
+    { 503: '파일 물리 삭제 실패; 접근 차단 후 재처리 필요' },
+  ],
+  PlayController_recommend: [
+    '아이 맞춤 놀이 추천',
+    '아이 월령·시간·공간·준비물에 맞는 규칙 기반 추천을 최대 3개 생성합니다. materials를 생략하면 가족의 available 준비물을 사용하며 []는 준비물 없음을 뜻합니다. AI 연동 없이 동작합니다.',
+    'PlayRecommendation',
+    conflict,
+  ],
+  PlayController_get: [
+    '저장된 놀이 추천 조회',
+    '이전에 생성한 추천 조건·콘텐츠·점수·이유를 조회합니다.',
+    'PlayRecommendation',
+  ],
+  PlayController_detail: [
+    '놀이 상세 조회',
+    '공개된 놀이 콘텐츠와 준비물·상세 정보를 조회합니다.',
+    'CatalogItem',
+  ],
+  ActivitiesController_create: [
+    '가족 활동 기록',
+    activity,
+    'Activity',
+    conflict,
+  ],
+  ActivitiesController_list: [
+    '가족 활동 목록',
+    '발생 시각 최신순으로 조회합니다. from은 포함, to는 미포함입니다. 다음 페이지는 응답의 불투명 nextCursor를 그대로 전달하세요.',
+    'ActivityPage',
+  ],
+  ActivitiesController_get: [
+    '활동 상세 조회',
+    '가족 구성원이 활동 본문·사진 UUID·현재 버전을 조회합니다.',
+    'Activity',
+  ],
+  ActivitiesController_update: [
+    '활동 수정',
+    '작성자 또는 owner가 최신 version과 변경할 필드만 보냅니다. photoMediaIds를 []로 보내면 사진 연결을 모두 해제합니다.',
+    'Activity',
+    { 403: '작성자 또는 owner만 수정 가능', ...version },
+  ],
+  ActivitiesController_remove: [
+    '활동 삭제',
+    '작성자 또는 owner가 query의 version에 현재 버전을 넣어 삭제합니다. 성공 응답 본문은 없습니다.',
+    undefined,
+    { 403: '작성자 또는 owner만 삭제 가능', ...version },
+  ],
+  OutingsController_list: [
+    '나들이 장소 목록',
+    '공개 장소를 조회합니다. 미확인 연령·소요 시간은 null입니다. 필터 없이 목록을 볼 수 있으며 연령·시간 필터는 추천 검토가 끝난 장소만 포함합니다.',
+    'PlacePage',
+  ],
+  OutingsController_get: [
+    '나들이 장소 상세',
+    '좌표·예약·요금·입장 조건·출처·검토 상태를 조회합니다. details.location이 null이면 지도 핀을 만들지 마세요. 미확인 값을 무료·전연령·예약 불필요로 해석하지 마세요.',
+    'Place',
+  ],
+  OutingsController_recommend: [
+    '아이 기준 장소 추천',
+    'childId가 필수이며 월령은 저장된 생년월일로 서버에서 계산합니다. ageMonths 입력은 허용하지 않습니다. 현재 조사 장소는 입장·시간 조건 검토 중이므로 빈 items와 검토 사유가 반환될 수 있습니다.',
+    'PlaceRecommendations',
+  ],
+  OutingsController_record: [
+    '나들이 완료 기록',
+    'outing 활동으로 저장합니다. 공개 장소 contentId 또는 직접 입력한 title 중 하나를 사용하세요. 나머지 입력 규칙은 가족 활동 기록과 같습니다.',
+    'Activity',
+    conflict,
+  ],
+  ReportsController_dashboard: [
+    '가족 홈 대시보드',
+    '가족·아이·한국 시간 오늘/이번 주 집계·최근 활동 최대 3개·최근 놀이 추천을 한 번에 조회합니다.',
+    'Dashboard',
+  ],
+  ReportsController_report: [
+    '주간 리포트',
+    'Asia/Seoul 기준 월요일부터 다음 월요일 직전까지 집계합니다. weekOf를 생략하면 이번 주이며 활동이 없는 날도 daily 7개에 포함됩니다.',
+    'WeeklyReport',
+  ],
+  StoriesController_list: [
+    '동화 목록',
+    '공개된 동화 카탈로그를 페이지로 조회합니다. 역할·문장 상세는 /stories/{id}에서 받습니다.',
+    'CatalogPage',
+  ],
+  StoriesController_get: [
+    '동화 상세와 문장',
+    'roles와 position 순 sentences를 반환합니다. sentenceId/roleId는 배역·합성·녹음 API에 그대로 사용하세요. 이 API에는 legacy details 필드가 없습니다.',
+    'Story',
+  ],
+  StoriesController_casting: [
+    '동화 배역 조회',
+    '미설정 상태는 version=0, updatedAt=null, assignments=[]입니다.',
+    'StoryCasting',
+  ],
+  StoriesController_update: [
+    '동화 배역 저장',
+    '현재 version과 동화의 모든 역할을 한 번씩 배정한 assignments를 보냅니다. memberId는 같은 가족 구성원이어야 합니다. 배역 변경은 기존 합성 캐시를 무효화할 수 있습니다.',
+    'StoryCasting',
+    version,
+  ],
+  VoicesController_register: [
+    '내 목소리 등록',
+    '먼저 purpose=voice로 본인의 WAV를 업로드하세요. sampleMediaId와 consent=true, shareWithFamily=true가 필요합니다. 202는 접수 상태이며 ready가 될 때까지 조회하세요.',
+    'Voice',
+    {
+      403: '음성 소유자만 본인이 업로드한 샘플을 등록할 수 있습니다.',
+      ...conflict,
+      ...ai,
+    },
+  ],
+  VoicesController_list: [
+    '가족 음성 목록',
+    '가족 구성원이 삭제 완료되지 않은 음성 프로필 상태를 조회합니다. simulated=true는 테스트용 모의 결과입니다.',
+    'Voice[]',
+  ],
+  VoicesController_get: [
+    '음성 처리 상태 조회',
+    '비동기 등록·삭제 상태를 조회합니다. 합성에는 ready 상태의 유효한 음성만 사용할 수 있습니다.',
+    'Voice',
+  ],
+  VoicesController_retry: [
+    '음성 등록 재시도',
+    '음성 소유자가 failed 등록을 재시도합니다. 요청 body는 없으며 202로 현재 상태를 반환합니다.',
+    'Voice',
+    {
+      403: 'VOICE_OWNER_REQUIRED: 본인 음성만 등록 재시도 가능',
+      ...version,
+      ...ai,
+    },
+  ],
+  VoicesController_remove: [
+    '음성 삭제·동의 철회',
+    '소유자 또는 가족 owner가 음성 사용을 즉시 철회하고 외부 음성 삭제를 요청합니다. 200에도 JSON 상태를 반환합니다. 삭제 실패는 503이며 서버 재처리 대상입니다.',
+    'Voice',
+    {
+      503: 'VOICE_DELETE_PENDING 등: 음성 사용은 철회되었으나 물리 삭제가 완료되지 않음',
+    },
+  ],
+  StoryJobsController_create: [
+    '동화 음성 합성 요청',
+    '동화 전체 배역과 각 구성원의 ready 음성이 필요합니다. 202로 작업을 반환하며 GET /story-jobs/{id}로 상태를 조회합니다. simulated=true인 결과에는 재생 가능한 음성이 없습니다.',
+    'StoryJob',
+    { ...conflict, ...ai },
+  ],
+  StoryJobsController_get: [
+    '합성 작업 상태 조회',
+    '문장별 진행·오류·유효한 audioUrl을 조회합니다. completed만으로 재생하지 말고 audioReady를 확인하세요. 음성 철회·배역 변경·만료된 결과는 URL이 null이거나 작업이 invalidated가 됩니다.',
+    'StoryJob',
+  ],
+  StoryJobsController_retry: [
+    '실패 문장 합성 재시도',
+    '새 idempotencyKey를 보내 실패한 문장만 재시도합니다. 최대 3차 시도까지 가능하며 무효화된 작업은 새로 생성해야 합니다.',
+    'StoryJob',
+    { ...version, ...ai },
+  ],
+  StoryPlaybackController_start: [
+    '동화 읽기 시작',
+    '아이와 동화를 지정해 개인 읽기 세션을 만듭니다. 같은 요청 키는 기존 세션을 반환합니다.',
+    'ReadingSession',
+    conflict,
+  ],
+  StoryPlaybackController_get: [
+    '내 읽기 세션 조회',
+    '세션을 시작한 사용자만 진행 상태를 조회할 수 있습니다.',
+    'ReadingSession',
+  ],
+  StoryPlaybackController_progress: [
+    '읽기 진행 저장',
+    '최신 version, 문장 position, 누적 elapsedSeconds와 요청 키를 보냅니다. 위치·시간을 이전보다 줄일 수 없습니다. 진행은 클라이언트 보고값입니다.',
+    'ReadingSession',
+    version,
+  ],
+  StoryPlaybackController_complete: [
+    '동화 읽기 완료',
+    '마지막 문장까지 진행 저장하고 elapsedSeconds>0인 세션을 완료합니다. reaction과 선택 memo로 story 활동을 한 번 생성합니다. 중복 완료는 기존 결과를 반환합니다.',
+    'ReadingSession',
+    version,
+  ],
+  StoryPlaybackController_recording: [
+    '문장별 가족 녹음 등록',
+    'purpose=recording 미디어를 먼저 업로드하고 sentenceId, mediaId, shareWithFamily=true를 보냅니다. 본인이 업로드한 파일만 등록할 수 있습니다.',
+    'CreatedId',
+    conflict,
+  ],
+  StoryPlaybackController_recordings: [
+    '문장별 가족 녹음 목록',
+    '현재 문장 내용과 일치하는 공유 동의된 녹음을 조회합니다. mediaId로 비공개 파일 다운로드 API를 호출하세요.',
+    'StoryRecording[]',
+  ],
+  StoryPlaybackController_remove: [
+    '내 녹음 연결 삭제',
+    '본인이 등록한 문장 녹음 연결을 삭제합니다. 성공 응답 본문은 없습니다.',
+  ],
+  AccountsController_remove: [
+    '회원 탈퇴',
+    '현재 비밀번호와 confirm=true로 탈퇴합니다. 세션은 즉시 폐기됩니다. 다른 구성원이 있는 가족의 마지막 owner는 권한을 이전해야 합니다. 응답의 id와 receipt를 보관하여 삭제 상태를 조회하세요.',
+    'AccountDeletionReceipt',
+    {
+      409: 'TRANSFER_FAMILY_OWNERSHIP 또는 ACCOUNT_CHANGED_RETRY',
+      429: '탈퇴 요청은 분당 5회로 제한됩니다.',
+    },
+  ],
+  AccountsController_status: [
+    '탈퇴 후 삭제 상태',
+    '로그인 토큰 대신 X-Deletion-Receipt 헤더에 탈퇴 응답의 receipt를 넣으세요. 영수증은 생성 후 30일간 유효하며 completed일 때 물리 삭제가 완료되었습니다.',
+    'AccountDeletion',
+  ],
+  CommunityController_policy: [
+    '공개 후기 정책 조회',
+    '가족 구성원이 공개 공유 기능 활성 여부와 공개 범위를 확인합니다. enabled=false에서도 초안·미리보기는 사용할 수 있습니다.',
+    'ReviewPolicy',
+  ],
+  CommunityController_preview: [
+    '내 후기 공개 미리보기',
+    '작성자이면서 해당 가족 구성원인 사용자만 조회합니다. 최종 공개 전 텍스트·선택 사진 수·version을 확인하세요.',
+    'ReviewPreview',
+  ],
+  SharingController_draft: [
+    '나들이 후기 초안 생성',
+    '내가 작성한 가족 outing 활동으로 공개용 초안을 만듭니다. 제목·본문에 실명·연락처·정확한 나이·링크를 넣을 수 없습니다. 사진은 해당 활동에 연결된 내 이미지 중 최대 5개를 선택합니다.',
+    'CreatedId',
+    { ...conflict, 429: '공유 요청은 분당 20회로 제한됩니다.' },
+  ],
+  SharingController_publish: [
+    '후기 공개',
+    '미리보기의 최신 version과 consent=true를 보냅니다. 사진이 있으면 imageConsent=true도 필수입니다. 이미 공개된 글의 재요청은 현재 미리보기를 반환합니다.',
+    'ReviewPreview',
+    { ...version, ...sharing, 429: '공유 요청 횟수 초과' },
+  ],
+  ReviewFeedController_list: [
+    '공개 후기 피드',
+    '로그인 없이 공개된 후기만 최신 공개 시각순으로 조회합니다. 개인정보와 가족 내부 식별자는 반환하지 않습니다.',
+    'PublicReviewPage',
+    sharing,
+  ],
+  ReviewFeedController_get: [
+    '공개 후기 상세',
+    '로그인 없이 공개 중인 후기와 공개 이미지 상대 경로를 조회합니다. 숨김·철회·삭제된 후기는 조회할 수 없습니다.',
+    'PublicReview',
+    sharing,
+  ],
+  ReviewFeedController_image: [
+    '공개 후기 이미지 다운로드',
+    '공개 중인 후기의 정제된 WebP 바이너리를 반환합니다. JSON 응답이 아닙니다.',
+    'image',
+    sharing,
+  ],
+  ReviewInteractionsController_helpful: [
+    '후기에 도움돼요 표시',
+    '본인 글에는 표시할 수 없습니다. 이미 표시했으면 그대로 유지하며 성공 본문은 없습니다.',
+    undefined,
+    {
+      403: 'OWN_REVIEW_HELPFUL',
+      ...sharing,
+      429: '후기 상호작용 요청은 분당 60회로 제한됩니다.',
+    },
+  ],
+  ReviewInteractionsController_unhelpful: [
+    '도움돼요 해제',
+    '이미 해제된 경우에도 성공하며 본문은 없습니다.',
+    undefined,
+    { 429: '후기 상호작용 요청 횟수 초과' },
+  ],
+  ReviewInteractionsController_edit: [
+    '내 후기 수정',
+    '작성자가 최신 version과 제목·본문·동네·consent=true를 보냅니다. draft/published만 수정 가능하며 공개 글 수정에는 공유 기능 활성화가 필요합니다.',
+    'ReviewPreview',
+    { ...version, ...sharing, 429: '후기 상호작용 요청 횟수 초과' },
+  ],
+  ReviewInteractionsController_remove: [
+    '내 후기 삭제',
+    '작성자가 현재 version을 query로 전달합니다. 공개 접근은 즉시 철회됩니다. 이미지 물리 삭제 실패 시 503이며 서버에서 재처리합니다.',
+    undefined,
+    {
+      ...version,
+      503: 'PUBLIC_MEDIA_DELETE_PENDING: 공개 접근 철회 후 이미지 삭제 재처리 필요',
+      429: '후기 상호작용 요청 횟수 초과',
+    },
+  ],
+  ReviewInteractionsController_mine: [
+    '내 후기 목록',
+    '현재 소속 가족에서 내가 작성한 후기를 상태별로 확인합니다. 생성 시각 최신순이며 불투명 cursor를 사용합니다.',
+    'MyReviewPage',
+    { 429: '후기 상호작용 요청 횟수 초과' },
+  ],
+  ReviewReportController_report: [
+    '공개 후기 신고',
+    '본인 글은 신고할 수 없습니다. 한 사용자·후기당 같은 신고 내용은 기존 접수를 반환하며 내용 변경은 충돌입니다.',
+    'ReviewReport',
+    {
+      403: 'OWN_REVIEW_REPORT',
+      ...conflict,
+      ...sharing,
+      429: '신고 요청은 분당 10회로 제한됩니다.',
+    },
+  ],
+  ReviewModerationController_history: [
+    '후기 운영 이력 (관리자)',
+    'community_admins에 등록된 관리자만 감사 이력을 최신순으로 조회합니다.',
+    'ModerationEventPage',
+    { 403: 'COMMUNITY_ADMIN_REQUIRED' },
+  ],
+  ReviewModerationController_list: [
+    '신고 목록 (관리자)',
+    '관리자가 state 필터와 cursor로 신고 목록을 조회합니다.',
+    'AdminReportPage',
+    { 403: 'COMMUNITY_ADMIN_REQUIRED' },
+  ],
+  ReviewModerationController_moderate: [
+    '후기 숨김·복구 (관리자)',
+    '관리자가 최신 version과 사유로 published→hidden 또는 hidden→published 처리합니다. 복구는 공개 기능 활성화와 원본·개인정보 재검증을 통과해야 합니다.',
+    'ModerationResult',
+    { 403: 'COMMUNITY_ADMIN_REQUIRED', ...version, ...sharing },
+  ],
+  ReviewModerationController_resolve: [
+    '신고 처리 (관리자)',
+    '관리자가 open 신고의 최신 version으로 resolved/dismissed 처리하고 메모를 남깁니다.',
+    'ReportResolution',
+    { 403: 'COMMUNITY_ADMIN_REQUIRED', ...version },
+  ],
+  HealthController_check: [
+    '서버 상태 확인',
+    '인증 없이 서버의 기본 응답 상태를 확인합니다. DB·AI·스토리지 전체의 상태 점검 결과는 아닙니다.',
+    'Health',
+  ],
+};

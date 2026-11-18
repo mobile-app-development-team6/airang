@@ -52,6 +52,7 @@ npm run test:contract
 
 - Health: `GET http://localhost:3000/api/v1/health` → `{"status":"ok","service":"airang-backend"}`
 - Swagger UI: `http://localhost:3000/api/docs` (활성화된 환경에서만)
+- [Swagger 연동 가이드](docs/swagger.md): 배포 문서, 인증, 요청·응답 예시, 파일 업로드와 문서 검증 방법
 
 ## Docker
 

@@ -2,6 +2,7 @@ import { beforeAll, afterAll, describe, it, expect } from '@jest/globals';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { createApiContext } from './support/api-context.mjs';
+import { assertResponse } from './support/openapi-contract.mjs';
 import { MockAiAdapter } from '../dist/ai/mock-ai.adapter.js';
 import { AiError } from '../dist/ai/ai.contract.js';
 import { VoicesService } from '../dist/voices/voices.service.js';
@@ -56,7 +57,10 @@ describe('voice consent, persistence, compensation and family revocation', () =>
   const auth = (method, path, user = owner) =>
     request(ctx.http)
       [method](`/api/v1${path}`)
-      .set('Authorization', `Bearer ${user.token}`);
+      .set('Authorization', `Bearer ${user.token}`)
+      .expect((res) =>
+        assertResponse(ctx.swagger, method, `/api/v1${path}`, res),
+      );
   const upload = (user) =>
     auth('post', `/families/${family.id}/media`, user)
       .field('purpose', 'voice')

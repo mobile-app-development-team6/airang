@@ -41,8 +41,10 @@ export class CreateActivityDto {
   @ApiProperty({ enum: ['즐거워요', '괜찮아요', '아쉬워요'] })
   @IsIn(['즐거워요', '괜찮아요', '아쉬워요'])
   reaction: string;
-  @ApiPropertyOptional({ maxLength: 200 }) @IsString() @MaxLength(200) memo =
-    '';
+  @ApiPropertyOptional({ maxLength: 200 })
+  @IsString()
+  @MaxLength(200)
+  memo: string = '';
   @ApiPropertyOptional({ maxLength: 80 })
   @ValidateIf((_o, v) => v !== undefined)
   @IsString()
@@ -95,7 +97,7 @@ export class ActivityQueryDto {
   @IsInt()
   @Min(1)
   @Max(100)
-  limit = 20;
+  limit: number = 20;
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()

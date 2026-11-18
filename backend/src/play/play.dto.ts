@@ -18,10 +18,10 @@ export class RecommendPlayDto {
   @Min(1)
   @Max(240)
   minutes: number;
-  @ApiProperty({ enum: ['보통', '활발', '차분'], default: '보통' })
+  @ApiPropertyOptional({ enum: ['보통', '활발', '차분'], default: '보통' })
   @IsIn(['보통', '활발', '차분'])
   mood = '보통';
-  @ApiProperty({ enum: ['실내', '실외'], default: '실내' })
+  @ApiPropertyOptional({ enum: ['실내', '실외'], default: '실내' })
   @IsIn(['실내', '실외'])
   space = '실내';
   @ApiPropertyOptional({ type: [String] })
@@ -31,7 +31,10 @@ export class RecommendPlayDto {
   @IsString({ each: true })
   @MaxLength(80, { each: true })
   materials?: string[];
-  @ApiPropertyOptional({ default: 0 }) @IsInt() @Min(0) @Max(10000) variation =
-    0;
+  @ApiPropertyOptional({ default: 0 })
+  @IsInt()
+  @Min(0)
+  @Max(10000)
+  variation: number = 0;
   @ApiProperty({ format: 'uuid' }) @IsUUID() idempotencyKey: string;
 }
