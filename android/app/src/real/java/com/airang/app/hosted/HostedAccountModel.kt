@@ -55,6 +55,22 @@ internal class HostedAccountModel(app: Application) : AndroidViewModel(app) {
         selected = null
         mutable.value = AccountUi(needsLoad = false)
     }
+    var storyFlow: HostedStoryFlow? = null
+        private set
+
+    fun openStories(voices: Boolean) {
+        if (state.value.busy) return
+        val data = state.value.data ?: return
+        val family = data.selected ?: return
+        val flow = HostedStoryFlow(getApplication(), family, data.me.id, StoryServer(api, family.family.id), ::run) {
+            form(null)
+            storyFlow = null
+        }
+        storyFlow = flow
+        form("stories")
+        if (voices) flow.showVoices() else flow.shelf()
+    }
+
     var playFlow: HostedPlayFlow? = null
         private set
 
@@ -102,6 +118,13 @@ private fun errorText(e: Exception): String {
         "INVALID_CREDENTIALS" -> "이메일과 비밀번호를 확인해주세요."
         "EMAIL_EXISTS" -> "이미 가입한 이메일이에요. 로그인해주세요."
         "SESSION_EXPIRED" -> "세션이 만료됐어요. 다시 로그인해주세요."
+        "VERSION_CONFLICT" -> "다른 변경이 먼저 저장됐어요. 최신 내용을 확인한 뒤 다시 시도해주세요."
+        "READ_TOO_SHORT" -> "함께 읽은 시간이 1초 이상일 때 완독 기록을 저장할 수 있어요."
+        "VOICE_EXISTS" -> "이미 등록된 내 목소리가 있어요. 목록을 새로고침해주세요."
+        "RETRY_LIMIT" -> "이번 작업의 재시도 횟수를 모두 사용했어요."
+        "STORY_CHANGED" -> "동화 본문이 바뀌었어요. 새 읽기를 시작해주세요."
+        "READY_CAST_VOICES_REQUIRED", "VOICE_NOT_READY", "CASTING_INCOMPLETE" -> "모든 배역에 등록이 완료된 가족 목소리를 배정해주세요."
+        "AI_DISABLED", "AI_UNAVAILABLE" -> "음성 생성 서비스를 사용할 수 없어요. 직접 읽기와 문장 녹음을 이용해주세요."
         "CONTENT_NOT_FOUND" -> "게시된 놀이를 찾을 수 없어요. 다시 추천받아 주세요."
         "RECOMMENDATION_NOT_FOUND" -> "선택한 아이 정보를 확인한 뒤 다시 시도해주세요."
         "ACTIVITY_NOT_FOUND" -> "활동 기록을 찾을 수 없어요. 목록을 새로고침해주세요."

@@ -1,0 +1,233 @@
+package com.airang.app.hosted
+
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Checkbox
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleStartEffect
+import com.airang.app.domain.PlayDraft
+import com.airang.app.ui.*
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+
+@Composable internal fun HostedStoryScreens(f: HostedStoryFlow, busy: Boolean) {
+    val context = LocalContext.current
+    val player = remember { StoryPlayer(context.applicationContext) }
+    var playbackError by remember { mutableStateOf(false) }
+    val failed = { playbackError = true }
+    LifecycleStartEffect(f, f.page) {
+        player.active = true
+        f.foreground(true)
+        onStopOrDispose { player.active = false; player.stop(); f.foreground(false) }
+    }
+    BackHandler { if (!busy) f.back() }
+    if (player.playing) PrimaryButton("재생 멈추기", player::stop, secondary = true)
+    if (playbackError) Notice("재생을 시작하지 못했어요", "기기 소리 설정을 확인하고 다시 시도해주세요.")
+    when (f.page) {
+        StoryPage.SHELF -> {
+            Feature("동화 책장", "함께 읽을 이야기를 골라주세요.", "book", 72.dp, assetFile = "story_book_80")
+            if (f.books?.isEmpty() == true) Notice("아직 게시된 동화가 없어요", "새 동화가 올라오면 여기에 표시돼요.")
+            f.books.orEmpty().forEach { b ->
+                ContentRow(b.title, b.description, "동화 열기", "book", { if (!busy) f.open(b.id) }, illustrationFile = "story_book_64")
+            }
+            if (f.next != null) PrimaryButton("다음 동화 보기", { f.shelf(true) }, enabled = !busy)
+            PrimaryButton("책장 새로고침", { f.shelf() }, enabled = !busy, secondary = true)
+        }
+        StoryPage.BOOK -> BookSetup(f, busy)
+        StoryPage.READING -> Reader(f, busy, player, failed)
+        StoryPage.COMPLETE -> {
+            Feature("동화를 다 읽었어요", "가족 활동 기록에 저장했어요.", "book", 72.dp, assetFile = "story_book_80")
+            PrimaryButton("가족 화면으로", f.close)
+        }
+        StoryPage.VOICES -> {
+            Intro("가족 목소리", "본인이 녹음한 목소리를 가족 동화에 사용할 수 있어요.")
+            f.voices?.let { voices ->
+                if (voices.isEmpty()) AText("아직 등록된 목소리가 없어요.")
+                voices.forEach { v ->
+                    WhiteCard {
+                        AText(f.family.members.find { it.id == v.owner }?.name ?: "가족", 16, true)
+                        AText(stateText(v.state) + if (v.simulated) " · 서버 모의 처리" else "")
+                        PrimaryButton("상태 확인", { f.voiceAction(v, "status") }, secondary = true, enabled = !busy)
+                        if (v.owner == f.user && v.state == "failed") PrimaryButton("등록 재시도", { f.voiceAction(v, "retry") }, enabled = !busy)
+                        if (v.owner == f.user || f.family.family.owner) ConfirmStory("목소리 등록 삭제", "이 목소리 등록을 철회할까요?", busy) { f.voiceAction(v, "delete") }
+                    }
+                }
+                if (voices.none { it.owner == f.user } || f.target == "voice") CaptureForm(f, "voice", busy, player, failed)
+            }
+            PrimaryButton("목소리 목록 새로고침", f::refreshVoices, enabled = !busy, secondary = true)
+        }
+    }
+    if (f.target != null) {
+        if (f.knownUpload) ConfirmStory("전송 취소 및 원본 삭제", "서버에 업로드한 녹음 원본을 지울까요?", busy, f::cancelUpload)
+        else ConfirmStory("기기 초안 삭제", "업로드 결과를 확인하지 못했어요. 이 기기의 녹음 초안을 지울까요?", busy, f::cancelUpload)
+    }
+    if (busy) SkeletonRows()
+    PrimaryButton("돌아가기", f::back, enabled = !busy, secondary = true)
+}
+
+@Composable private fun BookSetup(f: HostedStoryFlow, busy: Boolean) {
+    val book = f.book ?: return
+    Feature(book.row.title, book.row.description, "book", 72.dp, assetFile = "story_book_80")
+    if (book.lines.isEmpty()) Notice("등록된 문장이 없어요", "다른 동화를 선택해주세요.")
+    if (f.family.children.isEmpty()) Notice("함께 읽을 아이를 등록해주세요", "가족 화면의 아이 프로필에서 등록할 수 있어요.")
+    else {
+        AText("함께 읽을 아이", 16, true)
+        f.family.children.forEach { c ->
+            PrimaryButton(c.name, { f.child = c.id }, secondary = f.child != c.id, enabled = !busy)
+        }
+        PrimaryButton("동화 읽기", f::start, enabled = !busy && book.lines.isNotEmpty() && f.child != null)
+    }
+    WhiteCard {
+        AText("가족 배역", 16, true)
+        book.roles.forEach { role ->
+            AText(role.name)
+            f.family.members.forEach { member ->
+                PrimaryButton(member.name, { f.choices = f.choices + (role.id to member.id) },
+                    enabled = !busy, secondary = f.choices[role.id] != member.id)
+            }
+        }
+        PrimaryButton("배역 저장", f::saveCast, enabled = !busy && book.roles.isNotEmpty() && book.roles.all { it.id in f.choices } && f.choices != f.casting.members)
+        PrimaryButton("배역 다시 불러오기", f::reloadCast, secondary = true, enabled = !busy)
+    }
+    PrimaryButton("가족 목소리 동화 준비", { f.prepare() }, enabled = !busy && book.roles.isNotEmpty() &&
+        book.roles.all { it.id in f.casting.members } && f.choices == f.casting.members)
+    if (f.previousJob != null && f.sound == null) PrimaryButton("이전 생성 상태 확인", f::refreshJob, enabled = !busy, secondary = true)
+    f.sound?.let { job ->
+        AText("음성 작업 · " + stateText(job.state))
+        if (job.simulated) Notice("서버 모의 처리", "음성 파일은 생성되지 않아요. 직접 읽기와 문장 녹음을 이용할 수 있어요.")
+        PrimaryButton("생성 상태 확인", f::refreshJob, secondary = true, enabled = !busy)
+        if (job.state in setOf("failed", "partial", "running", "queued"))
+            PrimaryButton("생성 재시도", { f.prepare(true) }, enabled = !busy, secondary = true)
+    }
+}
+
+@Composable private fun Reader(f: HostedStoryFlow, busy: Boolean, player: StoryPlayer, failed: () -> Unit) {
+    val book = f.book ?: return
+    val r = f.reading ?: return
+    val index = book.lines.indexOfFirst { it.position == r.position }
+    val line = book.lines.getOrNull(index)
+    if (line != null) key(line.id) {
+        DisposableEffect(line.id) { onDispose { player.stop() } }
+        Intro(book.row.title, "${index + 1} / ${book.lines.size} 문장")
+        WhiteCard {
+            AText(book.roles.find { it.id == line.role }?.name.orEmpty(), 14, true)
+            AText(line.text, 20, true)
+        }
+        val job = f.sound
+        if (job != null && line.id in job.links) PrimaryButton("가족 목소리 듣기", {
+            val token = player.token()
+            f.request {
+                val fresh = f.server.status(job.id)
+                f.sound = fresh
+                fresh.links[line.id]?.let { player.play(it, token, failed) } ?: failed()
+            }
+        }, enabled = !busy)
+        f.clips.filter { it.sentence == line.id }.forEach { clip ->
+            val who = f.family.members.find { it.id == clip.owner }?.name ?: "가족"
+            PrimaryButton("${who}의 낭독 듣기", {
+                val token = player.token()
+                f.request { player.play(f.server.audio(clip.media), token, failed) }
+            }, secondary = true, enabled = !busy)
+            if (clip.owner == f.user) ConfirmStory("낭독 삭제", "공유한 이 문장의 녹음을 지울까요?", busy) { f.removeClip(clip) }
+        }
+        CaptureForm(f, f.recordingTarget(line.id), busy, player, failed)
+        if (index > 0) PrimaryButton("이전 문장", { f.position(book.lines[index - 1].position) }, secondary = true, enabled = !busy)
+        if (index < book.lines.lastIndex) PrimaryButton("다음 문장", { f.position(book.lines[index + 1].position) }, enabled = !busy)
+        else {
+            Choices(PlayDraft.reactions, f.reaction, { if (!busy) f.reaction = it }, "아이의 반응")
+            AirangField("완독 메모", f.memo, { f.memo = it.take(200) }, "${f.memo.length} / 200자", enabled = !busy)
+            PrimaryButton("완독 기록 저장", f::complete, enabled = !busy && f.reaction in PlayDraft.reactions)
+        }
+    }
+    ConfirmStory("처음부터 새로 읽기", "이번 진행을 닫고 첫 문장부터 시작할까요?", busy, f::restart)
+}
+
+@Composable private fun ConfirmStory(label: String, prompt: String, busy: Boolean, action: () -> Unit) {
+    var opened by remember { mutableStateOf(false) }
+    PrimaryButton(label, { opened = true }, secondary = true, enabled = !busy)
+    if (opened) ConfirmDialog(prompt, "", label, { opened = false; action() }, { opened = false })
+}
+
+@Composable private fun CaptureForm(f: HostedStoryFlow, destination: String, busy: Boolean, player: StoryPlayer, failed: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val stopping = remember { AtomicBoolean(false) }
+    var capture by remember { mutableStateOf<Job?>(null) }
+    var wav by remember { mutableStateOf<ByteArray?>(null) }
+    var error by remember { mutableStateOf("") }
+    var consent by remember { mutableStateOf(false) }
+    var sharing by remember { mutableStateOf(false) }
+    var visible by remember { mutableStateOf(false) }
+    val isVoice = destination == "voice"
+    val pending = f.target == destination
+    fun startCapture() {
+        if (!visible || busy || capture != null) return
+        player.stop()
+        stopping.set(false)
+        error = ""
+        capture = scope.launch {
+            try { wav = StoryWav.capture(stopping::get) }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { error = "마이크를 확인하고 1초 이상 다시 녹음해주세요." }
+            finally { capture = null }
+        }
+    }
+    LifecycleStartEffect(destination) {
+        visible = true
+        onStopOrDispose { visible = false; capture?.cancel() }
+    }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        if (it) startCapture() else error = "녹음하려면 설정에서 마이크 권한을 허용해주세요."
+    }
+    WhiteCard {
+        AText(if (isVoice) "내 목소리 등록" else "이 문장 직접 녹음", 16, true)
+        if (!pending && f.target == null) {
+            PrimaryButton(if (capture != null) "녹음 마치기" else "녹음 시작", {
+                if (capture != null) stopping.set(true)
+                else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startCapture()
+                else permission.launch(Manifest.permission.RECORD_AUDIO)
+            }, secondary = true, enabled = !busy)
+            AText("1초에서 2분까지 녹음할 수 있어요.", 12)
+        }
+        if (wav != null && !pending && capture == null)
+            PrimaryButton("내 녹음 미리 듣기", { player.play(wav!!, player.token(), failed) }, secondary = true, enabled = !busy)
+        if (error.isNotEmpty()) AText(error)
+        if ((wav != null || pending) && capture == null && (f.target == null || pending)) {
+            if (isVoice) Agreement("제 목소리 등록에 동의합니다.", consent, !busy) { consent = it }
+            Agreement(if (isVoice) "가족 동화에 제 목소리를 사용하는 데 동의합니다." else "이 녹음을 가족과 공유합니다.", sharing, !busy) { sharing = it }
+            PrimaryButton(if (isVoice) "목소리 등록" else "문장 녹음 공유", {
+                f.publish(destination, wav) { wav = null; consent = false; sharing = false }
+            }, enabled = !busy && sharing && (!isVoice || consent))
+        }
+    }
+}
+
+@Composable private fun Agreement(label: String, value: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(value, change, enabled = enabled)
+        AText(label, 13)
+    }
+}
+
+private fun stateText(state: String) = when (state) {
+    "registering", "queued", "pending" -> "대기 중"
+    "running" -> "생성 중"
+    "ready" -> "등록 완료"
+    "completed" -> "처리 완료"
+    "failed" -> "실패"
+    "partial" -> "일부 문장 실패"
+    "invalidated" -> "새로 생성 필요"
+    "deletion_pending" -> "삭제 대기"
+    "deletion_failed" -> "삭제 실패"
+    else -> state
+}
