@@ -44,11 +44,13 @@ import java.time.LocalDate
             r.ids("photoMediaIds").forEach { ServerPhoto(it, f) }
             if (r.getString("authorId") == f.user) {
                 PrimaryButton("기록 수정", { f.editor(true) }, enabled = !busy)
+                if (r.getString("kind") == "outing") PrimaryButton("공개 후기 작성", f.outings::draft, enabled = !busy, secondary = true)
                 ConfirmWrite("기록 삭제", "이 활동 기록을 삭제할까요?", busy, f::remove)
             }
             PrimaryButton("최신 기록 다시 조회", { f.detail(r.getString("id")) }, enabled = !busy, secondary = true)
         }
         "editor" -> RecordEditor(f, busy)
+        else -> OutingScreens(f, busy)
     }
     if (busy) SkeletonRows()
     PrimaryButton("돌아가기", f::back, enabled = !busy, secondary = true)
@@ -76,13 +78,13 @@ import java.time.LocalDate
     if (ask) ConfirmDialog(message, "", label, { ask = false; action() }, { ask = false })
 }
 
-@Composable internal fun ServerPhoto(id: String, f: FamilyWorkspace) {
+@Composable internal fun ServerPhoto(id: String, f: FamilyWorkspace, public: Boolean = false) {
     var retry by remember(id) { mutableIntStateOf(0) }
     var error by remember(id) { mutableStateOf(false) }
     val bitmap by produceState<android.graphics.Bitmap?>(null, f, id, retry) {
         error = false
         try {
-            val bytes = f.api.audio(id)
+            val bytes = if (public) f.api.publicPhoto(id) else f.api.audio(id)
             value = withContext(Dispatchers.Default) {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
