@@ -141,7 +141,164 @@ describe('validateEnvironment', () => {
   it('rejects an unknown story writer', () => {
     expect(() =>
       validateEnvironment({ AI_SERVICE_KEY: KEY, STORY_WRITER: 'gpt' }),
-    ).toThrow('STORY_WRITER must be disabled or mock');
+    ).toThrow('STORY_WRITER must be disabled, mock, or openai');
+  });
+
+  describe('with STORY_WRITER=openai', () => {
+    const VENDOR_KEY = 'unit-test-only-openai-key-0001';
+    const chosen = {
+      AI_SERVICE_KEY: KEY,
+      STORY_WRITER: 'openai',
+      OPENAI_API_KEY: VENDOR_KEY,
+    };
+
+    it('applies the defaults when only the key is set', () => {
+      expect(validateEnvironment(chosen)).toMatchObject({
+        STORY_WRITER: 'openai',
+        OPENAI_API_KEY: VENDOR_KEY,
+        OPENAI_MODEL: 'gpt-6-luna',
+        OPENAI_BASE_URL: 'https://api.openai.com',
+        OPENAI_REASONING_EFFORT: 'none',
+        STORY_WRITER_TIMEOUT_MS: 3000,
+      });
+    });
+
+    it('is allowed in production', () => {
+      expect(
+        validateEnvironment({
+          ...chosen,
+          NODE_ENV: 'production',
+          AI_SERVICE_KEY: 'p'.repeat(32),
+          AUDIO_PUBLIC_BASE_URL: 'https://ai.example.test/v1',
+        }).STORY_WRITER,
+      ).toBe('openai');
+    });
+
+    it('reads the model, address, and effort', () => {
+      expect(
+        validateEnvironment({
+          ...chosen,
+          OPENAI_MODEL: 'gpt-6.2-sol',
+          OPENAI_BASE_URL: 'https://eu.api.openai.com',
+          OPENAI_REASONING_EFFORT: 'low',
+        }),
+      ).toMatchObject({
+        OPENAI_MODEL: 'gpt-6.2-sol',
+        OPENAI_BASE_URL: 'https://eu.api.openai.com',
+        OPENAI_REASONING_EFFORT: 'low',
+      });
+    });
+
+    it.each([
+      ['missing', undefined],
+      ['empty', ''],
+      ['too short', 'sk-short-key'],
+      ['written with a space', 'sk-has a space in the key value'],
+      ['too long', 'k'.repeat(513)],
+      ['a number', 12345678901234567890],
+    ])('rejects a key that is %s', (_, apiKey) => {
+      expect(() =>
+        validateEnvironment({ ...chosen, OPENAI_API_KEY: apiKey }),
+      ).toThrow('OPENAI_API_KEY is required for STORY_WRITER=openai');
+    });
+
+    it('takes a key as long as the ones OpenAI issues', () => {
+      const long = `sk-proj-${'k'.repeat(156)}`;
+      expect(
+        validateEnvironment({ ...chosen, OPENAI_API_KEY: long }).OPENAI_API_KEY,
+      ).toBe(long);
+    });
+
+    it('does not put a rejected key in the message', () => {
+      const secret = 'sk-secret with spaces that must stay out';
+      try {
+        validateEnvironment({ ...chosen, OPENAI_API_KEY: secret });
+        throw new Error('expected validation to fail');
+      } catch (error) {
+        expect((error as Error).message).not.toContain(secret);
+      }
+    });
+
+    it.each(['GPT 6 Luna', 'g', '../models', '', 'gpt_6/luna'])(
+      'rejects the model %j',
+      (model) => {
+        expect(() =>
+          validateEnvironment({ ...chosen, OPENAI_MODEL: model }),
+        ).toThrow('OPENAI_MODEL must be a model id such as gpt-6-luna');
+      },
+    );
+
+    it.each([
+      'gpt-6-luna',
+      'gpt-6.1-terra',
+      'gpt-5.4-mini-2026-03-17',
+      'ft:gpt-6-luna:team',
+    ])('takes the model %j', (model) => {
+      expect(
+        validateEnvironment({ ...chosen, OPENAI_MODEL: model }).OPENAI_MODEL,
+      ).toBe(model);
+    });
+
+    it.each([
+      'http://api.openai.com',
+      'http://192.168.0.10:8080',
+      'https://api.openai.com/v1',
+      'https://user:pass@api.openai.com',
+      'https://api.openai.com?x=1',
+      'ftp://api.openai.com',
+      'api.openai.com',
+      1,
+    ])('rejects the address %j', (baseUrl) => {
+      expect(() =>
+        validateEnvironment({ ...chosen, OPENAI_BASE_URL: baseUrl }),
+      ).toThrow('OPENAI_BASE_URL must be an https origin');
+    });
+
+    it('takes plain http only for this machine, and never in production', () => {
+      const local = 'http://127.0.0.1:4020';
+      expect(
+        validateEnvironment({ ...chosen, OPENAI_BASE_URL: local })
+          .OPENAI_BASE_URL,
+      ).toBe(local);
+      expect(() =>
+        validateEnvironment({
+          ...chosen,
+          NODE_ENV: 'production',
+          AI_SERVICE_KEY: 'p'.repeat(32),
+          AUDIO_PUBLIC_BASE_URL: 'https://ai.example.test/v1',
+          OPENAI_BASE_URL: local,
+        }),
+      ).toThrow('OPENAI_BASE_URL must be an https origin');
+    });
+
+    it.each(['None', 'max', 'fast', '', 0])(
+      'rejects the effort %j',
+      (effort) => {
+        expect(() =>
+          validateEnvironment({ ...chosen, OPENAI_REASONING_EFFORT: effort }),
+        ).toThrow(
+          'OPENAI_REASONING_EFFORT must be one of none, minimal, low, medium, high',
+        );
+      },
+    );
+  });
+
+  it('ignores OpenAI settings while another writer is chosen', () => {
+    expect(
+      validateEnvironment({
+        AI_SERVICE_KEY: KEY,
+        STORY_WRITER: 'mock',
+        OPENAI_API_KEY: 'x',
+        OPENAI_MODEL: 'not a model',
+        OPENAI_BASE_URL: 'not a url',
+        OPENAI_REASONING_EFFORT: 'soon',
+      }),
+    ).toMatchObject({
+      STORY_WRITER: 'mock',
+      OPENAI_MODEL: 'gpt-6-luna',
+      OPENAI_BASE_URL: 'https://api.openai.com',
+      OPENAI_REASONING_EFFORT: 'none',
+    });
   });
 
   it('rejects an empty audio folder', () => {
