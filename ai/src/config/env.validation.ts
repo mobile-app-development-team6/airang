@@ -1,3 +1,10 @@
+import {
+  OPENAI_DEFAULT_BASE_URL,
+  OPENAI_DEFAULT_MODEL,
+  OPENAI_DEFAULT_REASONING_EFFORT,
+  OPENAI_REASONING_EFFORTS,
+} from '../short-stories/openai-story-writer.js';
+
 type Environment = Record<string, unknown>;
 
 /**
@@ -9,6 +16,33 @@ export function audioAddressWarning(audioBaseUrl: string): string | null {
   return new URL(audioBaseUrl).protocol === 'https:'
     ? null
     : 'AUDIO_PUBLIC_BASE_URL is not https: the backend will refuse story audio links (INVALID_RESPONSE). See docs/backend-integration.md';
+}
+
+/**
+ * True for the address of an outside service we send a key to: an https origin
+ * with nothing after the host. Plain http is for a stand-in server on this
+ * machine only, and never in production, because the key travels in a header.
+ */
+function isVendorOrigin(baseUrl: unknown, nodeEnv: unknown): boolean {
+  if (typeof baseUrl !== 'string') return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(baseUrl);
+  } catch {
+    return false;
+  }
+  const local =
+    parsed.protocol === 'http:' &&
+    ['localhost', '127.0.0.1'].includes(parsed.hostname) &&
+    nodeEnv !== 'production';
+  return (
+    (parsed.protocol === 'https:' || local) &&
+    !parsed.username &&
+    !parsed.password &&
+    !parsed.search &&
+    !parsed.hash &&
+    parsed.pathname === '/'
+  );
 }
 
 export const SERVICE_KEY_MIN_LENGTH = 16;
@@ -84,27 +118,7 @@ export function validateEnvironment(env: Environment): Environment {
       );
     }
     const baseUrl = env.ELEVENLABS_BASE_URL ?? elevenLabs.ELEVENLABS_BASE_URL;
-    let parsed: URL | null = null;
-    try {
-      parsed = new URL(String(baseUrl));
-    } catch {
-      // reported below
-    }
-    // Plain http is for a stand-in server on this machine only: the key travels in a header.
-    const local =
-      parsed?.protocol === 'http:' &&
-      ['localhost', '127.0.0.1'].includes(parsed.hostname) &&
-      nodeEnv !== 'production';
-    if (
-      typeof baseUrl !== 'string' ||
-      !parsed ||
-      (parsed.protocol !== 'https:' && !local) ||
-      parsed.username ||
-      parsed.password ||
-      parsed.search ||
-      parsed.hash ||
-      parsed.pathname !== '/'
-    ) {
+    if (typeof baseUrl !== 'string' || !isVendorOrigin(baseUrl, nodeEnv)) {
       throw new Error(
         'ELEVENLABS_BASE_URL must be an https origin without a path, such as https://api.elevenlabs.io',
       );
@@ -127,12 +141,60 @@ export function validateEnvironment(env: Environment): Environment {
   }
 
   const storyWriter = env.STORY_WRITER ?? 'disabled';
-  if (storyWriter !== 'disabled' && storyWriter !== 'mock') {
-    throw new Error('STORY_WRITER must be disabled or mock');
+  if (
+    storyWriter !== 'disabled' &&
+    storyWriter !== 'mock' &&
+    storyWriter !== 'openai'
+  ) {
+    throw new Error('STORY_WRITER must be disabled, mock, or openai');
   }
   // The mock repeats one fixed story and must never pass for a real model.
   if (storyWriter === 'mock' && nodeEnv === 'production') {
     throw new Error('STORY_WRITER=mock is not allowed in production');
+  }
+
+  // Read only when OpenAI is chosen, so a leftover value cannot break another setup.
+  const openAi = {
+    OPENAI_MODEL: OPENAI_DEFAULT_MODEL,
+    OPENAI_BASE_URL: OPENAI_DEFAULT_BASE_URL,
+    OPENAI_REASONING_EFFORT: OPENAI_DEFAULT_REASONING_EFFORT as string,
+  };
+  if (storyWriter === 'openai') {
+    // The key value itself must never appear in an error message.
+    const apiKey = env.OPENAI_API_KEY;
+    if (typeof apiKey !== 'string' || !/^[\x21-\x7e]{20,512}$/.test(apiKey)) {
+      throw new Error(
+        'OPENAI_API_KEY is required for STORY_WRITER=openai: 20-512 printable ASCII characters without spaces',
+      );
+    }
+    const model = env.OPENAI_MODEL ?? openAi.OPENAI_MODEL;
+    if (
+      typeof model !== 'string' ||
+      !/^[a-z0-9][a-z0-9._:-]{1,63}$/.test(model)
+    ) {
+      throw new Error(
+        `OPENAI_MODEL must be a model id such as ${OPENAI_DEFAULT_MODEL}`,
+      );
+    }
+    const baseUrl = env.OPENAI_BASE_URL ?? openAi.OPENAI_BASE_URL;
+    if (typeof baseUrl !== 'string' || !isVendorOrigin(baseUrl, nodeEnv)) {
+      throw new Error(
+        'OPENAI_BASE_URL must be an https origin without a path, such as https://api.openai.com',
+      );
+    }
+    const effort =
+      env.OPENAI_REASONING_EFFORT ?? openAi.OPENAI_REASONING_EFFORT;
+    if (
+      typeof effort !== 'string' ||
+      !(OPENAI_REASONING_EFFORTS as readonly string[]).includes(effort)
+    ) {
+      throw new Error(
+        `OPENAI_REASONING_EFFORT must be one of ${OPENAI_REASONING_EFFORTS.join(', ')}`,
+      );
+    }
+    openAi.OPENAI_MODEL = model;
+    openAi.OPENAI_BASE_URL = baseUrl;
+    openAi.OPENAI_REASONING_EFFORT = effort;
   }
 
   const databasePath = env.AI_DATABASE_PATH ?? '.data/ai.sqlite';
@@ -217,6 +279,7 @@ export function validateEnvironment(env: Environment): Environment {
     ...elevenLabs,
     MOCK_SYNTHESIS_DELAY_MS: mockSynthesisDelayMs,
     STORY_WRITER: storyWriter,
+    ...openAi,
     STORY_WRITER_TIMEOUT_MS: storyWriterTimeoutMs,
     AI_AUDIO_DIR: audioDirectory,
     AUDIO_PUBLIC_BASE_URL: audioBaseUrl,
