@@ -111,7 +111,7 @@ describe('ElevenLabsVoiceProvider', () => {
     const { provider } = setup([]);
     expect(provider.name).toBe('elevenlabs');
     expect(provider.simulated).toBe(false);
-    expect(provider.model).toBe('eleven_multilingual_v2/pcm_24000');
+    expect(provider.model).toBe('eleven_v4_turbo/pcm_24000');
     expect(setup([], { modelId: 'eleven_flash_v2_5' }).provider.model).toBe(
       'eleven_flash_v2_5/pcm_24000',
     );
@@ -268,7 +268,7 @@ describe('ElevenLabsVoiceProvider', () => {
       });
       expect(JSON.parse(calls[0].body as string)).toEqual({
         text: '옛날 옛날에 호랑이가 살았어요.',
-        model_id: 'eleven_multilingual_v2',
+        model_id: 'eleven_v4_turbo',
       });
 
       expect(result.contentType).toBe('audio/wav');

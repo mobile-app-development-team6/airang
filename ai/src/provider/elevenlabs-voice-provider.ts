@@ -8,7 +8,9 @@ import type {
 } from './voice-provider.js';
 
 export const ELEVENLABS_DEFAULT_BASE_URL = 'https://api.elevenlabs.io';
-export const ELEVENLABS_DEFAULT_MODEL = 'eleven_multilingual_v2';
+// Chosen by ear among five models reading in a cloned voice: it counted half
+// the characters of the vendor's default and read at the slowest pace.
+export const ELEVENLABS_DEFAULT_MODEL = 'eleven_v4_turbo';
 
 // Raw 16-bit mono samples, which every plan can ask for. We add the WAV header
 // ourselves, so the length of a clip is exact.

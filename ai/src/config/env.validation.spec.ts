@@ -203,7 +203,7 @@ describe('validateEnvironment', () => {
       expect(validateEnvironment(chosen)).toMatchObject({
         VOICE_PROVIDER: 'elevenlabs',
         ELEVENLABS_API_KEY: VENDOR_KEY,
-        ELEVENLABS_MODEL: 'eleven_multilingual_v2',
+        ELEVENLABS_MODEL: 'eleven_v4_turbo',
         ELEVENLABS_BASE_URL: 'https://api.elevenlabs.io',
         ELEVENLABS_TIMEOUT_MS: 30000,
       });
@@ -325,7 +325,7 @@ describe('validateEnvironment', () => {
       }),
     ).toMatchObject({
       VOICE_PROVIDER: 'mock',
-      ELEVENLABS_MODEL: 'eleven_multilingual_v2',
+      ELEVENLABS_MODEL: 'eleven_v4_turbo',
       ELEVENLABS_BASE_URL: 'https://api.elevenlabs.io',
       ELEVENLABS_TIMEOUT_MS: 30000,
     });
