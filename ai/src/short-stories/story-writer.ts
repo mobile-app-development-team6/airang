@@ -1,6 +1,6 @@
 export const STORY_WRITER = Symbol('STORY_WRITER');
 
-export type StoryWriterName = 'disabled' | 'mock';
+export type StoryWriterName = 'disabled' | 'mock' | 'openai';
 
 export interface StoryPrompt {
   /** The rules of the task. */
@@ -26,7 +26,13 @@ export interface StoryWriter {
 }
 
 export type StoryWriterErrorCode =
-  'UNAVAILABLE' | 'TIMEOUT' | 'RATE_LIMITED' | 'AUTH_FAILED' | 'REFUSED';
+  | 'UNAVAILABLE'
+  | 'TIMEOUT'
+  | 'RATE_LIMITED'
+  // The account behind the key cannot pay for the request.
+  | 'QUOTA_EXCEEDED'
+  | 'AUTH_FAILED'
+  | 'REFUSED';
 
 /** The message is the code alone, so that no model answer or key can leak through it. */
 export class StoryWriterError extends Error {
