@@ -9,36 +9,59 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
+internal const val HOSTED_API_BASE = "https://airang-backend-7m7p.onrender.com/api/v1"
+
 internal fun json(vararg fields: Pair<String, Any>) = JSONObject().apply { fields.forEach { (name, value) -> put(name, value) } }
 internal fun JSONArray.rows() = List(length(), ::getJSONObject)
 internal class ApiError(val status: Int, val code: String) : Exception(code)
 internal fun interface Transport {
     fun send(method: String, path: String, body: JSONObject?, bearer: String?): String
 }
-internal class RenderTransport : Transport {
-    override fun send(method: String, path: String, body: JSONObject?, bearer: String?): String {
-        val connection = URL("https://airang-backend-7m7p.onrender.com/api/v1/$path").openConnection() as HttpURLConnection
+internal interface MediaTransport {
+    fun upload(path: String, key: String, purpose: String, wav: ByteArray, bearer: String): String
+    fun audio(id: String, bearer: String): ByteArray
+}
+
+internal class RenderTransport : Transport, MediaTransport {
+    override fun send(method: String, path: String, body: JSONObject?, bearer: String?): String =
+        exchange(method, path, bearer, body?.toString()?.toByteArray(), "application/json; charset=utf-8").toString(Charsets.UTF_8)
+
+    override fun upload(path: String, key: String, purpose: String, wav: ByteArray, bearer: String): String {
+        require(purpose == "voice" || purpose == "recording")
+        val boundary = "airang-" + java.util.UUID.randomUUID()
+        val prefix = buildString {
+            for ((name, value) in listOf("purpose" to purpose, "idempotencyKey" to key)) {
+                append("--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$value\r\n")
+            }
+            append("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"sample.wav\"\r\nContent-Type: audio/wav\r\n\r\n")
+        }
+        val body = prefix.toByteArray() + wav + "\r\n--$boundary--\r\n".toByteArray()
+        return exchange("POST", path, bearer, body, "multipart/form-data; boundary=$boundary").toString(Charsets.UTF_8)
+    }
+
+    override fun audio(id: String, bearer: String) = exchange("GET", "media/$id/content", bearer, null, null)
+
+    private fun exchange(method: String, path: String, bearer: String?, body: ByteArray?, type: String?): ByteArray {
+        val connection = URL("$HOSTED_API_BASE/$path").openConnection() as HttpURLConnection
         try {
             connection.instanceFollowRedirects = false
             connection.useCaches = false
             connection.connectTimeout = 20_000
             connection.readTimeout = 90_000
             connection.requestMethod = method
-            connection.setRequestProperty("Accept", "application/json")
             if (bearer != null) connection.setRequestProperty("Authorization", "Bearer $bearer")
             if (body != null) {
-                val bytes = body.toString().toByteArray(Charsets.UTF_8)
                 connection.doOutput = true
-                connection.setFixedLengthStreamingMode(bytes.size)
-                connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                connection.outputStream.use { it.write(bytes) }
+                connection.setFixedLengthStreamingMode(body.size)
+                connection.setRequestProperty("Content-Type", type)
+                connection.outputStream.use { it.write(body) }
             }
             val status = connection.responseCode
             if (status !in 200..299) {
                 val raw = connection.errorStream?.bufferedReader()?.use { it.readText() }
                 throw ApiError(status, runCatching { JSONObject(raw.orEmpty()).optString("code") }.getOrDefault(""))
             }
-            return if (status == 204) "" else connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            return if (status == 204) byteArrayOf() else connection.inputStream.use { it.readBytes() }
         } finally { connection.disconnect() }
     }
 }
@@ -68,14 +91,14 @@ internal class HostedApi(private val transport: Transport, private val store: Se
         if (e.status == 401) { store.clear(); throw ApiError(401, "SESSION_EXPIRED") }
         throw e
     }
-    private fun authorized(method: String, path: String, body: JSONObject?): String {
+    private fun <T> authorized(send: (String) -> T): T {
         var tokens = store.load() ?: throw ApiError(401, "SESSION_EXPIRED")
         if (tokens.expiresAt <= now() + 30_000) tokens = rotate(tokens)
-        return try { transport.send(method, path, body, tokens.access) }
+        return try { send(tokens.access) }
         catch (e: ApiError) {
             if (e.status != 401) throw e
             val renewed = rotate(tokens)
-            try { transport.send(method, path, body, renewed.access) }
+            try { send(renewed.access) }
             catch (retry: ApiError) {
                 if (retry.status != 401) throw retry
                 store.clear()
@@ -83,6 +106,11 @@ internal class HostedApi(private val transport: Transport, private val store: Se
             }
         }
     }
-    suspend fun request(method: String, path: String, body: JSONObject? = null) = locked { authorized(method, path, body) }
-    suspend fun logout() = locked { authorized("POST", "auth/logout", null); store.clear() }
+    suspend fun request(method: String, path: String, body: JSONObject? = null) = locked { authorized { transport.send(method, path, body, it) } }
+    suspend fun upload(family: String, key: String, purpose: String, wav: ByteArray) = locked {
+        authorized { media.upload("families/$family/media", key, purpose, wav, it) }
+    }
+    private val media: MediaTransport get() = checkNotNull(transport as? MediaTransport)
+    suspend fun audio(id: String) = locked { authorized { media.audio(id, it) } }
+    suspend fun logout() = locked { authorized { transport.send("POST", "auth/logout", null, it) }; store.clear() }
 }

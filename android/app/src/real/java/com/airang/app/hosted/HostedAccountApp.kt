@@ -32,7 +32,7 @@ import java.time.ZoneId
                 AText("AIRANG", 20, true, modifier = Modifier.weight(1f))
                 AText("실제 서버", 12, color = AirangColors.Primary)
             }
-            key(s.signedIn, s.form, s.data?.selected?.family?.id, if (s.form == "play") vm.playFlow?.screen else null) {
+            key(s.signedIn, s.form, s.data?.selected?.family?.id, if (s.form == "play") vm.playFlow?.screen else vm.storyFlow?.takeIf { s.form == "stories" }?.page) {
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     s.error?.let { Notice("확인해주세요", it) }
                     when {
@@ -77,6 +77,10 @@ import java.time.ZoneId
     val form = s.form
     val family = data.selected
     val enabled = !s.busy
+    if (form == "stories") {
+        vm.storyFlow?.let { HostedStoryScreens(it, s.busy) }
+        return
+    }
     if (form == "play") {
         vm.playFlow?.let { HostedPlayScreens(it, s.busy) }
         return
@@ -108,6 +112,8 @@ import java.time.ZoneId
                 Feature(family.family.name, "구성원 ${family.members.size}명 · ${if (family.family.owner) "가족 관리자" else "가족 구성원"}", "user", 64.dp, assetFile = "auth_user_64")
                 PrimaryButton("함께 놀이", { vm.openPlay(false) }, enabled = enabled && family.children.isNotEmpty())
                 if (family.children.isEmpty()) AText("아이 프로필을 등록하면 놀이를 추천받을 수 있어요.", 12)
+                PrimaryButton("동화 책장", { vm.openStories(false) }, enabled = enabled, secondary = true)
+                PrimaryButton("가족 목소리", { vm.openStories(true) }, enabled = enabled, secondary = true)
                 PrimaryButton("활동 기록", { vm.openPlay(true) }, enabled = enabled, secondary = true)
                 PrimaryButton("구성원·초대 관리", { vm.form("family") }, enabled = enabled, secondary = true)
                 WhiteCard {
