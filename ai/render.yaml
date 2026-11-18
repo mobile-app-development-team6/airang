@@ -1,0 +1,27 @@
+# Render Blueprint for the AI service. See docs/deployment.md before using it:
+# the free plan keeps nothing on disk between starts.
+services:
+  - type: web
+    name: airang-ai
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: develop
+    rootDir: ai
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /v1/health
+    autoDeployTrigger: off
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: VOICE_PROVIDER
+        value: elevenlabs
+      - key: STORY_WRITER
+        value: disabled
+      # Shared with the backend's AI_API_KEY. Render makes one on first creation.
+      - key: AI_SERVICE_KEY
+        generateValue: true
+      # Typed into the Render dashboard, never committed.
+      - key: ELEVENLABS_API_KEY
+        sync: false
