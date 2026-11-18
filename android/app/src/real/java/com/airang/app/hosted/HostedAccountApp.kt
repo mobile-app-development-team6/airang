@@ -119,6 +119,7 @@ import java.time.ZoneId
                 if (family.children.isEmpty()) AText("아이 프로필을 등록하면 놀이를 추천받을 수 있어요.", 12)
                 PrimaryButton("동화 책장", { vm.openStories(false) }, enabled = enabled, secondary = true)
                 PrimaryButton("가족 목소리", { vm.openStories(true) }, enabled = enabled, secondary = true)
+                PrimaryButton("나들이 장소", { vm.openDesk { it.screen = "places"; it.outings.search(false) } }, enabled = enabled, secondary = true)
                 PrimaryButton("활동 기록", { vm.openPlay(true) }, enabled = enabled, secondary = true)
                 PrimaryButton("구성원·초대 관리", { vm.form("family") }, enabled = enabled, secondary = true)
                 WhiteCard {

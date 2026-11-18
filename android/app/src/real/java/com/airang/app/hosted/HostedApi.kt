@@ -41,6 +41,7 @@ internal class RenderTransport : Transport, MediaTransport {
 
     override fun audio(id: String, bearer: String) = exchange("GET", "media/$id/content", bearer, null, null)
 
+    fun publicPhoto(id: String) = exchange("GET", "public/review-images/$id", null, null, null)
     private fun exchange(method: String, path: String, bearer: String?, body: ByteArray?, type: String?): ByteArray {
         val connection = URL("$HOSTED_API_BASE/$path").openConnection() as HttpURLConnection
         try {
@@ -112,5 +113,6 @@ internal class HostedApi(private val transport: Transport, private val store: Se
     }
     private val media: MediaTransport get() = checkNotNull(transport as? MediaTransport)
     suspend fun audio(id: String) = locked { authorized { media.audio(id, it) } }
+    suspend fun publicPhoto(id: String) = withContext(Dispatchers.IO) { RenderTransport().publicPhoto(id) }
     suspend fun logout() = locked { authorized { transport.send("POST", "auth/logout", null, it) }; store.clear() }
 }

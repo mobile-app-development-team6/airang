@@ -19,6 +19,7 @@ internal fun elapsedLabel(seconds: Long) = "${seconds / 60}ë¶„ ${seconds % 60}ì´
 
 internal class FamilyWorkspace(val context: Context, val family: FamilyDetails, val user: String,
     val api: HostedApi, val request: (suspend () -> Unit) -> Unit, val close: () -> Unit) {
+    val outings = OutingWorkspace(this)
     val familyPath = "families/${family.family.id}"
     var screen by mutableStateOf("home")
     var dashboard by mutableStateOf<JSONObject?>(null)
@@ -73,7 +74,18 @@ internal class FamilyWorkspace(val context: Context, val family: FamilyDetails, 
         screen = "home"
     }
     fun back() {
-        if (screen == "editor" && editing) screen = "detail" else close()
+        when (screen) {
+            "editor" -> if (editing) screen = "detail" else close()
+            "place" -> screen = "places"
+            "visit" -> screen = if (outings.place == null) "places" else "place"
+            "community" -> screen = "places"
+            "draft" -> screen = "detail"
+            "reviewEdit" -> screen = "preview"
+            "preview" -> outings.mine()
+            "mine", "public" -> outings.community()
+            "reported", "reportReview" -> screen = "public"
+            else -> close()
+        }
     }
 }
 private fun digest(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
