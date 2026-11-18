@@ -1,4 +1,5 @@
 import type { DataSourceOptions } from 'typeorm';
+import { readFileSync } from 'node:fs';
 import { User } from './entities/user.entity.js';
 import { InitialUsers1794480000000 } from './migrations/1794480000000-initial-users.js';
 import { AuthSessions1794480100000 } from './migrations/1794480100000-auth-sessions.js';
@@ -55,10 +56,19 @@ export function databaseOptions(
     throw new Error('DATABASE_SSL must be true or false');
   if (env.NODE_ENV === 'production' && ssl !== 'true')
     throw new Error('Production database requires TLS');
+  const caFile = env.DATABASE_CA_FILE;
+  if (caFile !== undefined && (typeof caFile !== 'string' || !caFile))
+    throw new Error('DATABASE_CA_FILE must be a nonempty certificate path');
   return {
     type: 'postgres',
     url,
-    ssl: ssl === 'true' ? { rejectUnauthorized: true } : false,
+    ssl:
+      ssl === 'true'
+        ? {
+            rejectUnauthorized: true,
+            ...(caFile ? { ca: readFileSync(caFile as string, 'utf8') } : {}),
+          }
+        : false,
     uuidExtension: 'pgcrypto',
     installExtensions: false,
     entities: [User, CatalogItem],

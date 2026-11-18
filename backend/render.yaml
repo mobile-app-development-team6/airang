@@ -1,0 +1,42 @@
+services:
+  - type: web
+    name: airang-backend
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: develop
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    dockerCommand: node scripts/start-hosted.mjs
+    healthCheckPath: /api/v1/health
+    autoDeployTrigger: off
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_SSL
+        value: 'true'
+      - key: DATABASE_CA_FILE
+        value: certs/supabase-prod-ca-2021.crt
+      - key: MEDIA_STORAGE
+        value: supabase
+      - key: HOSTED_CLEANUP_ENABLED
+        value: 'true'
+      - key: UV_THREADPOOL_SIZE
+        value: '1'
+      - key: NODE_OPTIONS
+        value: --max-old-space-size=192
+      - key: SUPABASE_MEDIA_BUCKET
+        value: airang-media
+      - key: AI_ADAPTER
+        value: disabled
+      - key: PUBLIC_SHARING_ENABLED
+        value: 'false'
+      - key: SWAGGER_ENABLED
+        value: 'false'
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_STORAGE_KEY
+        sync: false
