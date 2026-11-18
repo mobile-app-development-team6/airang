@@ -57,7 +57,11 @@ Windows PowerShell에서는 `Copy-Item .env.example .env`를 사용합니다. `.
 | `TTS_RETRY_BASE_MS` | `1000` | 첫 재시도 전 대기(ms). 이후 두 배씩 늘려 3번 재시도. 0~10000 |
 | `JOB_SUBMIT_WAIT_MS` | `1000` | 동화 작업 요청이 응답 전에 기다리는 시간(ms). 0~4500 |
 | `VOICE_REGISTER_WAIT_MS` | `3000` | 등록 요청이 공급자를 기다리는 시간(ms). 넘으면 `pending`으로 응답합니다. 0~4500 |
-| `STORY_WRITER` | `disabled` | 세 문장 이야기 작성기. `disabled`는 템플릿으로 답합니다. `mock`은 개발/테스트 전용이며 운영에서는 서버가 뜨지 않습니다. |
+| `STORY_WRITER` | `disabled` | 세 문장 이야기 작성기. `disabled`는 템플릿으로 답합니다. `mock`은 개발/테스트 전용이며 운영에서는 서버가 뜨지 않습니다. `openai`는 OpenAI 모델이 쓰고 키가 필요합니다. |
+| `OPENAI_API_KEY` | 없음 | `STORY_WRITER=openai`일 때 필수. `ai/.env`에만 두고 커밋하지 않습니다. |
+| `OPENAI_MODEL` | `gpt-6-luna` | 이야기를 쓰는 OpenAI 모델 |
+| `OPENAI_REASONING_EFFORT` | `none` | 모델이 쓰기 전에 생각하는 정도. `none`/`minimal`/`low`/`medium`/`high` |
+| `OPENAI_BASE_URL` | `https://api.openai.com` | OpenAI API 주소. https만 받습니다. |
 | `STORY_WRITER_TIMEOUT_MS` | `3000` | 작성기를 기다리는 시간(ms). 넘으면 템플릿으로 답합니다. 100~4500 |
 
 키는 아래 명령으로 만들 수 있습니다.
@@ -84,12 +88,13 @@ Mock은 실제 공급자가 실패했을 때의 대체로 쓰지 않으며, `GET
 
 ## 이야기 작성기
 
-LLM 호출은 `src/short-stories/`의 `StoryWriter` 인터페이스 뒤에만 둡니다. 규칙과 기록을 받아 글을 돌려주는 `write()` 하나이며, 실제 모델을 붙이려면 이 인터페이스의 구현을 하나 추가합니다. 아직 실제 구현은 없습니다.
+LLM 호출은 `src/short-stories/`의 `StoryWriter` 인터페이스 뒤에만 둡니다. 규칙과 기록을 받아 글을 돌려주는 `write()` 하나이며, 실제 구현은 OpenAI 작성기 하나이고, 다른 모델을 붙이려면 이 인터페이스의 구현을 하나 추가합니다.
 
 | `STORY_WRITER` | 동작 |
 | --- | --- |
 | `disabled` | 작성기를 부르지 않고 팀이 쓴 템플릿 12종으로 답합니다. |
 | `mock` | 키 없이 동작합니다. **글을 쓰지 않고** 아이 이름만 넣은 같은 세 문장을 돌려줍니다. |
+| `openai` | OpenAI 모델이 씁니다. `OPENAI_API_KEY`가 필요하고 요청마다 요금이 나갑니다. 아이 별명 · 나이 · 놀이 이름 · 반응 · 부모의 한 줄이 OpenAI로 전송됩니다. 실제 서비스로는 아직 확인하지 못했습니다. [OpenAI 문서](docs/openai.md) |
 
 음성 공급자와 달리, 작성기가 꺼져 있거나 늦거나 답이 규칙에 맞지 않아도 요청은 실패하지 않고 템플릿으로 답합니다. 응답의 `source`가 `llm`인지 `template`인지로 구분합니다. 템플릿, 답 검사 규칙, 저장 방식은 [세 문장 이야기 문서](docs/short-stories.md)에 있습니다.
 
