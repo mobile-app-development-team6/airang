@@ -131,7 +131,7 @@ AI_ALLOW_LOCAL_HTTP=true
 목소리와 동화 작업 경로는 두 가지로 검증합니다.
 
 - `test/backend-adapter.e2e-spec.ts`: 백엔드의 `HttpAiAdapter` 코드로 직접 호출합니다. `npm run test:e2e`에 포함됩니다.
-- `npm run integration:backend`: 백엔드 전체(NestJS + PostgreSQL)와 이 서비스를 실제로 띄우고 백엔드의 공개 API로 가입부터 동화 생성까지 실행합니다. PostgreSQL과 백엔드 빌드가 필요하며, 준비 방법과 결과는 [백엔드 연동 문서](docs/backend-integration.md)에 있습니다.
+- `npm run integration:backend`: 백엔드 전체(NestJS + PostgreSQL)와 이 서비스를 실제로 띄우고 백엔드의 공개 API로 가입부터 동화 생성까지 실행합니다. PostgreSQL과 백엔드 빌드가 필요하며, 준비 방법과 결과는 [백엔드 연동 문서](docs/backend-integration.md)에 있습니다. 음성 공급자는 Mock입니다. ElevenLabs를 켜고 같은 경로를 도는 상황(`real`)은 글자를 쓰므로 따로 이름을 적어 실행하며, 방법은 같은 문서에 있습니다.
 
 백엔드는 오디오 주소가 HTTPS이고 `AI_AUDIO_HOSTS`에 있는 호스트일 때만 받습니다. 위 설정(로컬 HTTP)으로는 목소리 등록까지만 되고 동화 생성은 `INVALID_RESPONSE`로 실패합니다. 이 서비스는 시작할 때 주소가 HTTPS가 아니면 경고를 남깁니다. 해결 방법은 [백엔드 연동 문서](docs/backend-integration.md)에 정리했습니다.
 
