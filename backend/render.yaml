@@ -33,7 +33,7 @@ services:
       - key: PUBLIC_SHARING_ENABLED
         value: 'false'
       - key: SWAGGER_ENABLED
-        value: 'false'
+        value: 'true'
       - key: DATABASE_URL
         sync: false
       - key: SUPABASE_URL
