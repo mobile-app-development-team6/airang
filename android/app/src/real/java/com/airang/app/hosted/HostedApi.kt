@@ -27,13 +27,13 @@ internal class RenderTransport : Transport, MediaTransport {
         exchange(method, path, bearer, body?.toString()?.toByteArray(), "application/json; charset=utf-8").toString(Charsets.UTF_8)
 
     override fun upload(path: String, key: String, purpose: String, wav: ByteArray, bearer: String): String {
-        require(purpose == "voice" || purpose == "recording")
+        val mime = if (purpose == "image") photoType(wav) else { require(purpose in setOf("voice", "recording")); "audio/wav" }
         val boundary = "airang-" + java.util.UUID.randomUUID()
         val prefix = buildString {
             for ((name, value) in listOf("purpose" to purpose, "idempotencyKey" to key)) {
                 append("--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$value\r\n")
             }
-            append("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"sample.wav\"\r\nContent-Type: audio/wav\r\n\r\n")
+            append("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"upload\"\r\nContent-Type: $mime\r\n\r\n")
         }
         val body = prefix.toByteArray() + wav + "\r\n--$boundary--\r\n".toByteArray()
         return exchange("POST", path, bearer, body, "multipart/form-data; boundary=$boundary").toString(Charsets.UTF_8)

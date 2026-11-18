@@ -20,7 +20,7 @@ import java.time.format.DateTimeFormatter
 private val activityDate = DateTimeFormatter.ofPattern("yyyy.MM.dd HH:mm").withZone(ZoneId.systemDefault())
 private fun duration(seconds: Int) = "${seconds / 60}분 ${seconds % 60}초"
 
-@Composable internal fun HostedPlayScreens(flow: HostedPlayFlow, busy: Boolean) {
+@Composable internal fun HostedPlayScreens(flow: HostedPlayFlow, busy: Boolean, manage: (String) -> Unit) {
     BackHandler { if (!busy) flow.back() }
     when (flow.screen) {
         Screen.CONDITIONS -> Filters(flow, busy)
@@ -86,6 +86,7 @@ private fun duration(seconds: Int) = "${seconds / 60}분 ${seconds % 60}초"
             PrimaryButton("목록 새로고침", { flow.loadPage(false) }, enabled = !busy, secondary = true)
         }
         Screen.RECORD_DETAIL -> flow.record?.let { r ->
+            PrimaryButton("사진·기록 관리", { manage(r.id) }, enabled = !busy, secondary = true)
             Intro(r.title, activityDate.format(r.happenedAt))
             WhiteCard {
                 AText("${r.child} · ${r.author}와 함께", 16, true)
