@@ -65,7 +65,7 @@ export function validateEnvironment(env: Environment): Environment {
 
   // Read only when ElevenLabs is chosen, so a leftover value cannot break another setup.
   const elevenLabs = {
-    ELEVENLABS_MODEL: 'eleven_multilingual_v2',
+    ELEVENLABS_MODEL: 'eleven_v4_turbo',
     ELEVENLABS_BASE_URL: 'https://api.elevenlabs.io',
     ELEVENLABS_TIMEOUT_MS: 30000,
   };
@@ -80,7 +80,7 @@ export function validateEnvironment(env: Environment): Environment {
     const model = env.ELEVENLABS_MODEL ?? elevenLabs.ELEVENLABS_MODEL;
     if (typeof model !== 'string' || !/^[a-z0-9_]{3,64}$/.test(model)) {
       throw new Error(
-        'ELEVENLABS_MODEL must be a model id such as eleven_multilingual_v2',
+        'ELEVENLABS_MODEL must be a model id such as eleven_v4_turbo',
       );
     }
     const baseUrl = env.ELEVENLABS_BASE_URL ?? elevenLabs.ELEVENLABS_BASE_URL;

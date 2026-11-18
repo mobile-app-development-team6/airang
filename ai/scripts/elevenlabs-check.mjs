@@ -73,7 +73,7 @@ function readSettings() {
   const read = (name) => process.env[name] ?? fromFile[name];
   return {
     apiKey: read('ELEVENLABS_API_KEY'),
-    modelId: read('ELEVENLABS_MODEL') || 'eleven_multilingual_v2',
+    modelId: read('ELEVENLABS_MODEL') || 'eleven_v4_turbo',
     baseUrl: (
       read('ELEVENLABS_BASE_URL') || 'https://api.elevenlabs.io'
     ).replace(/\/+$/, ''),
