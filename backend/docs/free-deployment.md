@@ -6,6 +6,8 @@
 
 - API 기준 주소: **https://airang-backend-7m7p.onrender.com/api/v1**
 - 상태 확인: https://airang-backend-7m7p.onrender.com/api/v1/health
+- Swagger UI: https://airang-backend-7m7p.onrender.com/api/docs
+- OpenAPI JSON: https://airang-backend-7m7p.onrender.com/api/docs-json
 - Render: `airang-backend`, Free **$0/month · 0.1 CPU · 512MB**, Singapore, Docker, 자동 배포 Off.
 - [서비스 관리](https://dashboard.render.com/web/srv-dbukgs4ipgvc7397491g), [최초 배포 로그](https://dashboard.render.com/web/srv-dbukgs4ipgvc7397491g/deploys/dep-dbukgssipgvc73974b4g).
 - 최초 배포 커밋: `1c0098a706e64de5dca3bf3bc4229f424c756140` (`develop`, PR #94 rebase merge). 2026-11-18 15:42 KST에 Live 확인.
@@ -47,7 +49,8 @@ Supabase 프로젝트 생성 시 Data API를 끕니다. Nest만 DB에 직접 접
 | `SUPABASE_MEDIA_BUCKET` | `airang-media` |
 | `HOSTED_CLEANUP_ENABLED` | `true` |
 | `AI_ADAPTER` | `disabled` |
-| `PUBLIC_SHARING_ENABLED` / `SWAGGER_ENABLED` | `false` |
+| `PUBLIC_SHARING_ENABLED` | `false` |
+| `SWAGGER_ENABLED` | `true`; 팀 API 문서 조회 및 Bearer 토큰을 이용한 요청 확인 |
 | `UV_THREADPOOL_SIZE` | `1`; 무료 인스턴스에서 scrypt 작업 동시 실행 메모리를 제한 |
 | `NODE_OPTIONS` | `--max-old-space-size=192` |
 
