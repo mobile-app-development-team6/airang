@@ -2,12 +2,25 @@
 // family from sign-up to a generated story, using the backend's public API only.
 // See docs/backend-integration.md for what it needs and what it proves.
 //
-//   node scripts/backend-integration.mjs            every scenario
+//   node scripts/backend-integration.mjs            the three mock scenarios
 //   node scripts/backend-integration.mjs https      one scenario: https, restart, or local
+//   node scripts/backend-integration.mjs real --spend --sample <file.wav>
+//       The same walk with ElevenLabs as the voice provider. It clones the
+//       sample, reads the story in that voice, and deletes the voice again.
+//       Spends characters and holds one voice slot while it runs. Never part
+//       of a run without a scenario name.
+//       --max-characters <n>   refuse to spend more than this (default 200)
 //   add --verbose to print every response body
 import { spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,10 +41,32 @@ const HTTPS_AUDIO_HOST = 'audio.airang.test';
 /** The seeded story "작은 곰의 노란 우산" (backend/src/content/catalog-seed.ts). */
 const STORY_ID = '20000000-0000-4000-8000-000000000001';
 const STORY_ROLES = ['narrator', 'bear', 'rabbit'];
+/** Its four sentences, as seeded. A real provider charges by these characters. */
+const STORY_SENTENCES = [
+  '작은 곰이 노란 우산을 들고 길을 나섰어요.',
+  '나도 함께 걸어도 될까?',
+  '물론이지. 우리 천천히 같이 가자.',
+  '우산 아래 두 친구의 발걸음이 나란해졌어요.',
+];
+// The AI service reads the same variable, so a stand-in server serves both.
+const ELEVENLABS = (
+  process.env.ELEVENLABS_BASE_URL ?? 'https://api.elevenlabs.io'
+).replace(/\/+$/, '');
 
 const args = process.argv.slice(2);
 const verbose = args.includes('--verbose');
-const wanted = args.filter((arg) => !arg.startsWith('--'));
+const spend = args.includes('--spend');
+const VALUE_OPTIONS = ['--sample', '--max-characters'];
+const option = (name) => {
+  const at = args.indexOf(name);
+  return at >= 0 ? args[at + 1] : undefined;
+};
+const samplePath = option('--sample');
+const maxCharacters = Number(option('--max-characters') ?? 200);
+const wanted = args.filter(
+  (arg, at) =>
+    !arg.startsWith('--') && !VALUE_OPTIONS.includes(args[at - 1] ?? ''),
+);
 
 const results = [];
 function report(ok, name, detail = '') {
@@ -65,6 +100,71 @@ function toneWav(seconds, sampleRate = 16000) {
     buffer.writeInt16LE(Math.round(value), 44 + index * 2);
   }
   return buffer;
+}
+
+/** Length and format of a PCM WAV file, or null when it is not one. */
+function wavInfo(bytes) {
+  if (
+    bytes.length < 44 ||
+    bytes.subarray(0, 4).toString() !== 'RIFF' ||
+    bytes.subarray(8, 12).toString() !== 'WAVE'
+  ) {
+    return null;
+  }
+  let at = 12;
+  let byteRate = 0;
+  let sampleRate = 0;
+  while (at + 8 <= bytes.length) {
+    const id = bytes.subarray(at, at + 4).toString();
+    const size = bytes.readUInt32LE(at + 4);
+    if (id === 'fmt ') {
+      sampleRate = bytes.readUInt32LE(at + 12);
+      byteRate = bytes.readUInt32LE(at + 16);
+    }
+    if (id === 'data' && byteRate > 0) {
+      const length = Math.min(size, bytes.length - at - 8);
+      return { seconds: length / byteRate, sampleRate };
+    }
+    at += 8 + size + (size % 2);
+  }
+  return null;
+}
+
+/** ELEVENLABS_API_KEY from the process or ai/.env. Never printed. */
+function elevenLabsKey() {
+  if (process.env.ELEVENLABS_API_KEY) return process.env.ELEVENLABS_API_KEY;
+  const file = join(AI_DIR, '.env');
+  if (!existsSync(file)) return undefined;
+  for (const line of readFileSync(file, 'utf8').split(/\r?\n/)) {
+    const match = /^\s*ELEVENLABS_API_KEY\s*=\s*(.*?)\s*$/.exec(line);
+    if (match) return match[1].replace(/^(['"])(.*)\1$/, '$2');
+  }
+  return undefined;
+}
+
+/** What the ElevenLabs account holds right now. Reading it costs nothing. */
+async function elevenLabsAccount(apiKey) {
+  const get = async (path) => {
+    const response = await fetch(`${ELEVENLABS}${path}`, {
+      headers: { 'xi-api-key': apiKey },
+      signal: AbortSignal.timeout(30000),
+    });
+    return response.ok ? response.json() : null;
+  };
+  const plan = await get('/v1/user/subscription');
+  const voices = await get('/v1/voices');
+  if (!plan || !voices) return null;
+  return {
+    tier: plan.tier,
+    canClone: plan.can_use_instant_voice_cloning === true,
+    used: plan.character_count,
+    left: plan.character_limit - plan.character_count,
+    slotsUsed: plan.voice_slots_used,
+    slotLimit: plan.voice_limit,
+    cloned: (voices.voices ?? [])
+      .filter((voice) => voice.category === 'cloned')
+      .map((voice) => voice.voice_id),
+  };
 }
 
 function start(label, cwd, env, lines) {
@@ -110,7 +210,13 @@ async function stop(child) {
  * Both servers plus one signed-up parent whose voice is ready and cast in
  * every role of the story. Each scenario starts from here.
  */
-async function openSession({ audioBaseUrl, audioHosts, aiEnv = {} }) {
+async function openSession({
+  audioBaseUrl,
+  audioHosts,
+  aiEnv = {},
+  sample,
+  patience = 1,
+}) {
   const serviceKey = randomBytes(24).toString('hex');
   const password = randomBytes(12).toString('hex');
   const run = randomBytes(4).toString('hex');
@@ -137,6 +243,13 @@ async function openSession({ audioBaseUrl, audioHosts, aiEnv = {} }) {
     await waitFor(session.ai, `${AI_ORIGIN}/v1/health`, session.aiLog);
   };
   session.stopAi = () => stop(session.ai);
+  /** What the AI service says about itself, asked with the key the backend uses. */
+  session.aiStatus = async () => {
+    const response = await fetch(`${AI_ORIGIN}/v1/status`, {
+      headers: { authorization: `Bearer ${serviceKey}` },
+    });
+    return response.ok ? response.json() : null;
+  };
 
   session.api = async (method, path, body) => {
     const response = await fetch(`${API}${path}`, {
@@ -167,15 +280,16 @@ async function openSession({ audioBaseUrl, audioHosts, aiEnv = {} }) {
   };
   const { api } = session;
 
-  session.registerVoice = async (seconds) => {
+  /** Takes a length in seconds for a tone, or the bytes of a recording. */
+  session.registerVoice = async (secondsOrSample) => {
+    const bytes = Buffer.isBuffer(secondsOrSample)
+      ? secondsOrSample
+      : toneWav(secondsOrSample);
     const form = new FormData();
     form.set('purpose', 'voice');
     form.set('idempotencyKey', randomUUID());
-    form.set(
-      'file',
-      new Blob([toneWav(seconds)], { type: 'audio/wav' }),
-      'voice.wav',
-    );
+    form.set('file', new Blob([bytes], { type: 'audio/wav' }), 'voice.wav');
+    const startedAt = Date.now();
     const uploaded = await api(
       'POST',
       `/families/${session.familyId}/media`,
@@ -193,12 +307,12 @@ async function openSession({ audioBaseUrl, audioHosts, aiEnv = {} }) {
     );
     // Ask again while the backend is still waiting for the AI service, as the app would.
     let voice = registered;
-    for (let attempt = 0; attempt < 40; attempt += 1) {
+    for (let attempt = 0; attempt < 40 * patience; attempt += 1) {
       if (!['registering', 'pending'].includes(voice.body?.state)) break;
       await sleep(300);
       voice = await api('GET', `/voices/${registered.body.id}`);
     }
-    return { uploaded, registered, voice };
+    return { uploaded, registered, voice, ms: Date.now() - startedAt };
   };
 
   session.createJob = () =>
@@ -211,12 +325,16 @@ async function openSession({ audioBaseUrl, audioHosts, aiEnv = {} }) {
    * soon as some sentences are ready, also while others are still being made,
    * so only the sentences tell when the job is done.
    */
-  session.followJob = async (first, seen = []) => {
+  session.followJob = async (first, seen = [], times = {}) => {
     let job = first;
-    for (let attempt = 0; attempt < 60; attempt += 1) {
+    const startedAt = Date.now();
+    for (let attempt = 0; attempt < 60 * patience; attempt += 1) {
       const all = job.body?.sentences ?? [];
-      const text = `${job.body?.state} ${all.filter((s) => s.audioUrl).length}/${all.length}`;
+      const ready = all.filter((s) => s.audioUrl).length;
+      const text = `${job.body?.state} ${ready}/${all.length}`;
       if (seen.at(-1) !== text) seen.push(text);
+      if (ready > 0) times.firstLinkMs ??= Date.now() - startedAt;
+      times.doneMs = Date.now() - startedAt;
       const pending = all.some((s) => s.state === 'pending');
       const waiting = ['queued', 'running'].includes(job.body?.state);
       if (job.status >= 300 || job.body?.state === 'failed') break;
@@ -237,6 +355,7 @@ async function openSession({ audioBaseUrl, audioHosts, aiEnv = {} }) {
       wav:
         response.headers.get('content-type') === 'audio/wav' &&
         bytes.subarray(0, 4).toString() === 'RIFF',
+      bytes,
     };
   };
 
@@ -315,19 +434,27 @@ async function openSession({ audioBaseUrl, audioHosts, aiEnv = {} }) {
     });
     report(result.status === 201, 'add a child', `status ${result.status}`);
 
-    // The shortest sample the Android app records.
-    const { uploaded, registered, voice } = await session.registerVoice(5);
+    // Without a recording: a tone of the shortest length the Android app records.
+    const { uploaded, registered, voice, ms } = await session.registerVoice(
+      sample ?? 5,
+    );
+    // Known before anything can fail, so that the voice can always be deleted.
+    session.voiceId = registered.body?.id;
     report(
       uploaded.status === 201 && registered.status === 202,
-      'upload a 5 second sample and register the voice',
+      sample
+        ? 'upload the sample and register the voice'
+        : 'upload a 5 second sample and register the voice',
       `upload ${uploaded.status}, register ${registered.status}, state ${registered.body?.state}`,
     );
     report(
       voice.body?.state === 'ready',
       'the voice becomes ready',
-      `state ${voice.body?.state}, adapterMode ${voice.body?.adapterMode}`,
+      `state ${voice.body?.state}, adapterMode ${voice.body?.adapterMode}` +
+        (sample ? `, ${ms} ms after the upload began` : '') +
+        (voice.body?.errorCode ? `, errorCode ${voice.body.errorCode}` : ''),
     );
-    session.voiceId = voice.body.id;
+    session.voiceReady = voice.body?.state === 'ready';
 
     result = await api(
       'PUT',
@@ -586,6 +713,222 @@ const SCENARIOS = {
       }
     },
   },
+
+  real: {
+    title: 'ElevenLabs as the voice provider (spends characters)',
+    explicit: true,
+    async run() {
+      const apiKey = elevenLabsKey();
+      if (!spend) {
+        note(
+          'skipped: add --spend to run it. It clones a voice and spends characters.',
+        );
+        return;
+      }
+      if (!apiKey) {
+        report(false, 'ELEVENLABS_API_KEY is set', 'put it in ai/.env');
+        return;
+      }
+      if (!samplePath || !existsSync(samplePath)) {
+        report(
+          false,
+          'a sample is given',
+          '--sample <file.wav>, 5 to 60 seconds of speech',
+        );
+        return;
+      }
+      const sample = readFileSync(samplePath);
+      const recording = wavInfo(sample);
+      if (!recording || recording.seconds < 5 || recording.seconds > 60) {
+        report(
+          false,
+          'the sample is a PCM WAV of 5 to 60 seconds',
+          recording ? `${recording.seconds.toFixed(1)} s` : 'not a WAV file',
+        );
+        return;
+      }
+      const planned = STORY_SENTENCES.join('').length;
+      const before = await elevenLabsAccount(apiKey);
+      if (!before) {
+        report(false, 'the ElevenLabs account can be read');
+        return;
+      }
+      note(
+        `ElevenLabs plan ${before.tier}: ${before.left} characters left, voice slots ${before.slotsUsed} of ${before.slotLimit}`,
+      );
+      note(
+        `plan: ${planned} characters for ${STORY_SENTENCES.length} sentences, limit ${maxCharacters}; sample ${recording.seconds.toFixed(1)} s`,
+      );
+      const refusal = !before.canClone
+        ? 'the plan cannot clone a voice'
+        : before.slotsUsed >= before.slotLimit
+          ? 'no voice slot is free'
+          : planned > maxCharacters
+            ? `${planned} characters is over --max-characters ${maxCharacters}`
+            : planned > before.left
+              ? 'not enough characters left'
+              : null;
+      if (refusal) {
+        report(false, 'the account can run this', refusal);
+        return;
+      }
+
+      let session;
+      try {
+        session = await openSession({
+          audioBaseUrl: `https://${HTTPS_AUDIO_HOST}/v1`,
+          audioHosts: HTTPS_AUDIO_HOST,
+          aiEnv: { VOICE_PROVIDER: 'elevenlabs', ELEVENLABS_API_KEY: apiKey },
+          sample,
+          patience: 5,
+        });
+        const { api } = session;
+        const status = await session.aiStatus();
+        report(
+          status?.voiceProvider === 'elevenlabs' && status.simulated === false,
+          'the AI service runs with the real provider',
+          `voiceProvider ${status?.voiceProvider}, simulated ${status?.simulated}`,
+        );
+        if (!session.voiceReady) return;
+
+        const created = await session.createJob();
+        report(
+          created.status === 202,
+          'create the story job',
+          `status ${created.status}, state ${created.body?.state}`,
+        );
+        const seen = [];
+        const times = {};
+        const job = await session.followJob(created, seen, times);
+        report(
+          job.body?.state === 'completed' && job.body?.audioReady === true,
+          'the story job completes with a link for every sentence',
+          `${summarize(job)}; ${seen.join(' -> ')}`,
+        );
+        note(
+          `first link after ${times.firstLinkMs ?? '-'} ms, all sentences after ${times.doneMs} ms`,
+        );
+
+        const directory = join(
+          AI_DIR,
+          '.data',
+          'backend-integration',
+          new Date().toISOString().replace(/[:.]/g, '-'),
+        );
+        mkdirSync(directory, { recursive: true });
+        writeFileSync(join(directory, '0-sample.wav'), sample);
+        const links = linksOf(job);
+        let spoken = 0;
+        for (const [at, link] of links.entries()) {
+          const audio = await session.play(link);
+          const clip = audio.wav ? wavInfo(audio.bytes) : null;
+          if (!clip) continue;
+          const text = STORY_SENTENCES[at] ?? '';
+          writeFileSync(join(directory, `${at + 1}.wav`), audio.bytes);
+          const rate = text.length / clip.seconds;
+          // Spoken Korean runs at roughly 3 to 9 characters a second.
+          if (rate > 1.5 && rate < 14) spoken += 1;
+          note(
+            `sentence ${at + 1}: ${clip.seconds.toFixed(1)} s for ${text.length} characters, ${clip.sampleRate} Hz`,
+          );
+        }
+        report(
+          spoken === STORY_SENTENCES.length,
+          'every link returns a clip as long as its sentence would take to say',
+          `${spoken}/${links.length}`,
+        );
+        note(`listen to the clips in ${directory}`);
+
+        const again = await session.createJob();
+        report(
+          again.body?.id === job.body?.id && session.jobLines().length === 1,
+          'asking for the same story again reuses the job, and pays nothing',
+          `same job ${again.body?.id === job.body?.id}, jobs the AI service ran: ${session.jobLines().length}`,
+        );
+
+        let result = await api('DELETE', `/voices/${session.voiceId}`);
+        session.voiceDeleted = result.status === 200;
+        report(
+          result.status === 200 && result.body?.state === 'deleted',
+          'delete the voice',
+          `status ${result.status}, state ${result.body?.state}`,
+        );
+        result = await api('GET', `/story-jobs/${job.body.id}`);
+        report(
+          result.body?.state === 'invalidated' &&
+            (result.body?.sentences ?? []).every((s) => !s.audioUrl),
+          'the backend withdraws the job and its links',
+          `state ${result.body?.state}, errorCode ${result.body?.errorCode}`,
+        );
+        if (links[0]) {
+          const gone = await session.play(links[0]);
+          report(
+            gone.status === 404,
+            'the AI service no longer serves the old link',
+            `status ${gone.status}`,
+          );
+        }
+        await session.deleteAccount();
+        for (const line of session.jobLines()) note(`AI log: job ${line}`);
+      } finally {
+        if (session) {
+          // The voice costs a slot for as long as it exists, so it goes even
+          // when a step above failed.
+          if (session.voiceId && !session.voiceDeleted) {
+            await session
+              .api('DELETE', `/voices/${session.voiceId}`)
+              .catch(() => null);
+          }
+          for (const line of session.aiLog) {
+            if (line.includes('elevenlabs ')) {
+              note(`AI log: ${line.replace(/^.*?(elevenlabs )/, '$1')}`);
+            }
+          }
+          await session.close();
+        }
+        // Whatever the servers did, no voice of this run may stay behind.
+        let after = await elevenLabsAccount(apiKey);
+        const left = (after?.cloned ?? []).filter(
+          (id) => !before.cloned.includes(id),
+        );
+        for (const id of left) {
+          await fetch(`${ELEVENLABS}/v1/voices/${id}`, {
+            method: 'DELETE',
+            headers: { 'xi-api-key': apiKey },
+          }).catch(() => null);
+        }
+        report(
+          left.length === 0,
+          'no voice of this run is left at ElevenLabs',
+          left.length ? `${left.length} left behind, now deleted here` : '',
+        );
+        // The account count moves about a minute late and in steps.
+        let held = 0;
+        for (let attempt = 0; attempt < 18 && held < 3; attempt += 1) {
+          await sleep(10000);
+          const next = await elevenLabsAccount(apiKey);
+          held =
+            next &&
+            after &&
+            next.used === after.used &&
+            next.used !== before.used
+              ? held + 1
+              : 0;
+          after = next ?? after;
+        }
+        if (after) {
+          note(
+            `characters the account counted for this run: ${after.used - before.used}; voice slots ${after.slotsUsed} of ${after.slotLimit}`,
+          );
+          report(
+            after.slotsUsed === before.slotsUsed,
+            'the voice slot is free again',
+            `${after.slotsUsed} of ${after.slotLimit}`,
+          );
+        }
+      }
+    },
+  },
 };
 
 for (const [name, directory] of [
@@ -597,12 +940,21 @@ for (const [name, directory] of [
     process.exit(2);
   }
 }
-const chosen = wanted.length ? wanted : Object.keys(SCENARIOS);
+// A scenario that costs money runs only when it is asked for by name.
+const chosen = wanted.length
+  ? wanted
+  : Object.keys(SCENARIOS).filter((key) => !SCENARIOS[key].explicit);
 for (const key of chosen) {
   if (!SCENARIOS[key]) {
-    console.error(`unknown scenario "${key}": use https, restart, or local`);
+    console.error(
+      `unknown scenario "${key}": use ${Object.keys(SCENARIOS).join(', ')}`,
+    );
     process.exit(2);
   }
+}
+if (!Number.isInteger(maxCharacters) || maxCharacters < 1) {
+  console.error('--max-characters must be a positive whole number');
+  process.exit(2);
 }
 for (const key of chosen) {
   console.log(`\n== ${key}: ${SCENARIOS[key].title}`);
