@@ -72,6 +72,8 @@ import java.time.format.DateTimeFormatter
             if(screen in listOf(OutingScreen.RESULTS,OutingScreen.FEED)) BottomTabs(Screen.TOGETHER) { vm.show(null);navigateTab(it) }
         }
     }
+    if (s.dialog == "discardMemory") ConfirmDialog("작성 중인 기억을 나갈까요?", "나가면 입력한 방문 기억을 지워요.",
+        "저장하지 않고 나가기", vm::discardMemory, vm::dismiss, "계속 작성하기")
     if(s.dialog=="report") AlertDialog(onDismissRequest=vm::dismiss,title={AText("신고 사유 선택 · 데모",18,true)},
         text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             AText("실제 신고는 전송되지 않아요. 선택한 사유는 이 기기에만 남아요.",12)

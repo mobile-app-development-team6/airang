@@ -30,6 +30,10 @@ private fun dateOf(epoch: Long): LocalDate = Instant.ofEpochMilli(epoch).atZone(
 
 @Composable fun RecordsScreen(s: AppState, vm: AirangViewModel) {
     if (s.recordsLoading && s.records.isEmpty()) { Intro("기억을 불러오고 있어요", "함께한 순간을 잠시만 기다려 주세요."); SkeletonRows(); return }
+    if (s.recordsLoading) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+        AText("새 기록을 확인하고 있어요", 12)
+    }
     s.recordsError?.let { ErrorNotice(it, vm::loadRecords) }
     if (s.recordsError != null && s.records.isEmpty()) return
     if (s.records.isEmpty() && s.recordFilter == "전체") {
@@ -55,7 +59,7 @@ private fun dateOf(epoch: Long): LocalDate = Instant.ofEpochMilli(epoch).atZone(
         records.forEach { r ->
             key(r.id) {
                 ContentRow(r.title, if (r.memo.isBlank()) "함께한 순간을 남겼어요." else "“${r.memo}”",
-                    if (r.kind == "기억") "${r.authorName} · 가족 기억" else "${r.authorName} · ${if (r.kind == "나들이") "방문 기록" else "${r.minutes}분"} · ${r.reaction} · 기기 저장", if (r.kind == "동화") "book" else if (r.kind == "나들이") "pin" else PlayCatalog.find(r.playId)?.icon ?: "play", { vm.openRecord(r.id) })
+                    if (r.kind == "기억") "${r.authorName} · 가족 기억" else "${r.authorName} · ${if (r.kind == "나들이") "방문 기록" else "${r.minutes}분"} · ${r.reaction} · 기기 저장", if (r.kind == "동화") "book" else if (r.kind == "나들이") "pin" else PlayCatalog.find(r.playId)?.icon ?: "play", if (s.recordsLoading) null else ({ vm.openRecord(r.id) }))
             }
         }
     }

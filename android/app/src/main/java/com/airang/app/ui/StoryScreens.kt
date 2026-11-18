@@ -13,6 +13,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,9 +39,19 @@ import java.time.format.DateTimeFormatter
 @Composable fun StoryHost(vm: StoryViewModel, navigateTab: (Screen) -> Unit, viewRecord: (String) -> Unit) {
     val s by vm.state.collectAsStateWithLifecycle()
     val screen = s.screen ?: return
+    var denied by rememberSaveable(screen) { mutableStateOf(false) }
     val holder = rememberSaveableStateHolder()
     BackHandler { if (s.dialog != null) vm.dismiss() else vm.back() }
     Box(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), contentAlignment = Alignment.TopCenter) {
+        if (denied) {
+            MicrophoneRecovery(vm) { denied = false }
+            return@Box
+        }
+        val reading = s.session
+        if (screen == StoryScreen.PREPARE && reading != null && !reading.preparing && reading.prepared.values.any { it.error != null }) {
+            FailedSentences(s, vm)
+            return@Box
+        }
         Column(Modifier.widthIn(max = 600.dp).fillMaxSize().background(AirangColors.Canvas).testTag("screen_${screen.specId}")) {
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = vm::back, Modifier.testTag("story_back")) { SvgAsset("pl01_icon_back", 24.dp, description = "뒤로") }
@@ -51,7 +65,7 @@ import java.time.format.DateTimeFormatter
                         else {
                             if (s.error != null) ErrorNotice(s.error!!, vm::retry)
                             s.message?.let { AText(it, 12, color = AirangColors.Primary, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
-                            StoryContent(s, vm)
+                            StoryContent(s, vm) { denied = true }
                         }
                     }
                 }
@@ -68,7 +82,7 @@ import java.time.format.DateTimeFormatter
     }
 }
 
-@Composable private fun ColumnScope.StoryContent(s: StoryState, vm: StoryViewModel) {
+@Composable private fun ColumnScope.StoryContent(s: StoryState, vm: StoryViewModel, onDenied: () -> Unit) {
     val b = s.book; val reading = s.session
     when (s.screen) {
         StoryScreen.SHELF -> {
@@ -124,11 +138,6 @@ import java.time.format.DateTimeFormatter
             LinearProgressIndicator(progress = { (reading?.prepared?.values?.count { it.file.isNotBlank() } ?: 0).toFloat() / (b?.sentences?.size ?: 1) }, modifier = Modifier.fillMaxWidth().height(8.dp), color = AirangColors.Primary)
             Notice("첫 페이지부터 들을 수 있어요", "다른 화면에 다녀와도 같은 작업을 이어가요. 준비되지 않은 문장은 자동으로 건너뛰지 않아요.")
             ContentRow("이번 동화의 가족 캐스팅", vm.castingText(), "기기에 저장되는 데모 음성", "record", illustrationFile = "story_record_40")
-            if (reading?.prepared?.values?.any { it.error != null } == true && !reading.preparing) {
-                Notice("일부 문장을 준비하지 못했어요", reading.prepared.values.firstNotNullOf { it.error })
-                PrimaryButton("준비하지 못한 문장은 기본 음성으로 듣기", vm::fallback, secondary = true, enabled = !s.busy)
-                PrimaryButton("내 문장 녹음하러 가기", vm::openLines, secondary = true)
-            }
             PrimaryButton("책장으로 돌아가기", { vm.show(StoryScreen.SHELF) }, secondary = true)
         }
         StoryScreen.PLAYER -> if (b != null && reading != null) {
@@ -187,7 +196,7 @@ import java.time.format.DateTimeFormatter
             Intro("이 문장을 읽어주세요", "평소 아이에게 말하듯 다정하게.", b?.roles?.find { it.id == s.line?.role }?.name)
             Feature("“${s.line?.text.orEmpty()}”", b?.title.orEmpty(), "book", 64.dp, assetFile = "story_book_64")
             RecordingPanel(s)
-            RecordButton(s, vm)
+            RecordButton(s, vm, onDenied)
             if (!s.recording && s.clip != null) {
                 PrimaryButton("녹음 미리듣기", vm::previewDraft, secondary = true)
                 s.clip?.issue(1_000)?.let { Notice("다시 읽어주세요", it) }
@@ -205,7 +214,7 @@ import java.time.format.DateTimeFormatter
         StoryScreen.VOICE_RECORD -> {
             Intro("평소처럼 읽어주세요", "로컬 데모는 5초 이상, 최대 1분까지 녹음해요.", "조용한 곳에서 자연스럽게")
             Notice("읽을 문장", "오늘도 함께해서 참 반가워.\n창문 밖에는 따뜻한 햇살이 비치고,\n우리의 작은 이야기가 시작돼.\n지금 이 순간을 오래 기억하고 싶어.")
-            RecordingPanel(s); RecordButton(s, vm)
+            RecordingPanel(s); RecordButton(s, vm, onDenied)
             if (!s.recording && s.ownVoice.draft != null) PrimaryButton("이전 녹음 확인하기", { vm.show(StoryScreen.REVIEW) }, secondary = true)
             AText("잠시 멈춰야 한다면 녹음을 끝내고 확인해주세요.", 12, color = AirangColors.Secondary)
         }
@@ -315,20 +324,61 @@ private fun voiceStatus(p: VoiceProfile) = when(p.status) {
         AText(if (s.recording) "녹음 중" else if (s.clip != null) "녹음한 길이" else "녹음 준비", 12, color = AirangColors.Secondary)
     }
 }
-@Composable private fun RecordButton(s: StoryState, vm: StoryViewModel) {
+@Composable private fun RecordButton(s: StoryState, vm: StoryViewModel, onDenied: () -> Unit) {
     val context = LocalContext.current
-    var denied by remember { mutableStateOf(false) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        denied = !granted; if (granted) vm.startRecording()
+        if (granted) vm.startRecording() else onDenied()
     }
     PrimaryButton(if (s.recording) "녹음 끝내기 · 확인" else if (s.clip != null) "처음부터 다시 녹음" else "녹음 시작", {
         if (s.recording) vm.stopRecording()
-        else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { denied = false; vm.startRecording() }
+        else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) vm.startRecording()
         else permission.launch(Manifest.permission.RECORD_AUDIO)
     }, secondary = true, enabled = !s.busy)
-    if (denied) {
-        Notice("마이크 권한이 필요해요", "녹음할 때만 마이크를 사용해요. 설정에서 권한을 허용하거나 나중에 녹음할 수 있어요.")
-        PrimaryButton("앱 권한 설정 열기", { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))) }, secondary = true)
-        PrimaryButton("나중에 녹음", vm::back, secondary = true)
+}
+
+@Composable private fun MicrophoneRecovery(vm: StoryViewModel, resumeForm: () -> Unit) {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val onGranted by rememberUpdatedState(resumeForm)
+    DisposableEffect(lifecycle, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) onGranted()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    var error by rememberSaveable { mutableStateOf(false) }
+    ScreenFrame("ER-05", "마이크 권한 거부", resumeForm, {
+        PrimaryButton("앱 권한 설정 열기", {
+            error = runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))) }.isFailure
+        })
+    }) {
+        Feature("목소리를 담으려면\n마이크가 필요해요", "녹음할 때만 마이크를 사용해요.", "sound", 112.dp, assetFile = "story_sound_112")
+        Notice("설정에서 허용해주세요", "마이크 권한을 켠 뒤 돌아오면 바로 녹음을 시작할 수 있어요.")
+        PrimaryButton("지금은 나중에", { vm.openShelf() }, secondary = true)
+        AText("녹음 없이도 기본 목소리로 동화를 들을 수 있어요.", 12)
+        if (error) Notice("기기의 설정을 열어주세요", "설정 → 앱 → AIRANG → 권한에서 마이크를 허용할 수 있어요.")
+    }
+}
+
+@Composable private fun FailedSentences(s: StoryState, vm: StoryViewModel) {
+    val book = s.book ?: return
+    val prepared = s.session?.prepared.orEmpty()
+    val ready = prepared.values.count { it.file.isNotBlank() }
+    ScreenFrame("ER-04", "동화 일부 생성 실패", vm::back, {
+        PrimaryButton("기본 음성으로 계속 듣기", vm::fallbackAndListen, enabled = !s.busy)
+    }) {
+        Intro("일부 목소리를\n다시 준비해야 해요", if (ready > 0) "준비된 문장은 그대로 보관해요." else "다시 준비하거나 기본 음성으로 들을 수 있어요.")
+        AText("$ready / ${book.sentences.size}문장 준비됨", 13, true, AirangColors.Primary)
+        LinearProgressIndicator(progress = { ready.toFloat() / book.sentences.size }, modifier = Modifier.fillMaxWidth())
+        book.sentences.filter { prepared[it.id]?.error != null }.forEach { line ->
+            ContentRow("${line.page + 1}쪽 · ${book.roles.find { it.id == line.role }?.name.orEmpty()}", line.text,
+                prepared[line.id]?.error.orEmpty(), "book", illustrationFile = "story_book_40")
+        }
+        PrimaryButton("실패한 문장 다시 시도", vm::retryFailedSentences, secondary = true, enabled = !s.busy)
+        if (vm.firstPageReady()) PrimaryButton("준비된 페이지부터 듣기", { vm.show(StoryScreen.PLAYER) }, secondary = true, enabled = !s.busy)
+        Notice("어떤 목소리인지 보여드려요", "기본 음성으로 바뀐 문장은 듣는 화면에서도 표시해요.")
+        PrimaryButton("내 문장 녹음하러 가기", vm::openLines, secondary = true, enabled = !s.busy)
+        s.error?.let { ErrorNotice(it, vm::retry) }
     }
 }

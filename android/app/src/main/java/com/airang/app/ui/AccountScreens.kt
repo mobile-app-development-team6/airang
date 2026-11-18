@@ -52,6 +52,7 @@ import com.airang.app.domain.*
         }
         if (!ai) Notice("새 AI 음성 생성이 꺼져 있어요", "기본 음성과 직접 녹음을 이용할 수 있어요. 기존 목소리는 내 목소리에서 관리해요.")
         WhiteCard(padding = 0.dp) {
+            if (vm.connection != null) MyRow("로컬 연결 상태", "확인하기 ›") { vm.openExtra(Screen.CONNECTION) }
             MyRow("선택한 동네", account.district.ifEmpty { "선택하기" }) { districtOpen = true }
             MyRow("권한 안내", "마이크·사진 ›") {
                 permissionError = runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))) }.isFailure
@@ -71,7 +72,7 @@ import com.airang.app.domain.*
         districtOpen = false
         identity.saveProfile(account.name, member.name, it) {}
     }
-    IdentityDialogs(s, identity)
+    IdentityDialogs(s, identity, vm.connection?.state?.collectAsStateWithLifecycle()?.value?.count ?: 0)
 }
 
 @Composable private fun DistrictPicker(cancel: () -> Unit, choose: (String) -> Unit) {

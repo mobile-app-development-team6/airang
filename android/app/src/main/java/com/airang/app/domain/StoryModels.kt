@@ -77,7 +77,7 @@ data class ReadingSession(val id: String = UUID.randomUUID().toString(), val boo
 data class ReaderLibrary(val selectedBook: String = "moon", val filter: String = "전체", val favorites: Set<String> = emptySet(),
     val readings: Map<String, ReadingSession> = emptyMap(), val directDraft: RecordedClip? = null, val draftSentence: String = "",
     val screen: StoryScreen? = null, val selectedRole: String = "", val selectedLine: String = "", val voiceReturn: StoryScreen? = null,
-    val linesReturn: StoryScreen = StoryScreen.DETAIL)
+    val linesReturn: StoryScreen = StoryScreen.DETAIL, val lastPlayedBook: String = "")
 data class StoryLibrary(val voices: Map<String, VoiceProfile> = emptyMap(), val readers: Map<String, ReaderLibrary> = emptyMap(),
     val recordings: Map<String, RecordedClip> = emptyMap())
 

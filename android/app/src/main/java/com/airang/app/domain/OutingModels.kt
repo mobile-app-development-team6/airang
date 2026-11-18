@@ -28,7 +28,9 @@ data class OutingPlace(val id: String, val title: String, val type: String, val 
 
 data class OutingDraft(val id: String = UUID.randomUUID().toString(), val placeId: String,
     val visitedOn: String = LocalDate.now().toString(), val reaction: String = "", val memo: String = "",
-    val stroller: String = "해당 없음", val photoUri: String = "", val saved: Boolean = false) {
+    val stroller: String = "해당 없음", val photoUri: String = "", val saved: Boolean = false,
+    val initialDay: String = visitedOn) {
+    val dirty get() = !saved && (visitedOn != initialDay || reaction.isNotEmpty() || memo.isNotEmpty() || photoUri.isNotEmpty() || stroller != "해당 없음")
     fun error(today: LocalDate = LocalDate.now()): String? = when {
         runCatching { LocalDate.parse(visitedOn) }.getOrNull() == null -> "방문일을 YYYY-MM-DD 형식으로 입력해주세요."
         LocalDate.parse(visitedOn) > today -> "실제로 다녀온 날을 선택해주세요. 미래 날짜는 저장할 수 없어요."

@@ -242,7 +242,7 @@ import java.time.format.DateTimeFormatter
     Notice("목소리는 각자 등록해요", "가족도 다른 사람의 목소리를 대신\n등록하거나 삭제할 수 없어요.")
 }
 
-@Composable fun MyScreen(s: IdentityState, vm: IdentityViewModel, onVoice: (() -> Unit)? = null, voiceLabel: String = "준비 중", openExtra: (Screen) -> Unit = {}) {
+@Composable fun MyScreen(s: IdentityState, vm: IdentityViewModel, onVoice: (() -> Unit)? = null, voiceLabel: String = "준비 중", openExtra: (Screen) -> Unit = {}, pending: Int = 0) {
     val f = s.data.family ?: return
     Feature(s.data.account?.name.orEmpty(), "${f.name} 가족 · ${s.data.member?.name}", "user", 64.dp, assetFile = "auth_user_64")
     WhiteCard(padding = 0.dp) {
@@ -260,7 +260,7 @@ import java.time.format.DateTimeFormatter
     PrimaryButton("로컬 계정 전환", { vm.dialog("logout") }, enabled = s.ready, secondary = true)
     s.error?.let { Notice("다시 확인해주세요", it) }
     s.message?.let { AText(it, 12, color = AirangColors.Primary, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
-    IdentityDialogs(s, vm)
+    IdentityDialogs(s, vm, pending)
 }
 
 @Composable internal fun MyRow(title: String, value: String, onClick: () -> Unit) {
@@ -280,7 +280,7 @@ private fun shareInvite(context: Context, s: IdentityState, vm: IdentityViewMode
     }.onFailure { vm.message("공유할 앱을 열지 못했어요. 코드 복사를 이용해주세요.") }
 }
 
-@Composable fun IdentityDialogs(s: IdentityState, vm: IdentityViewModel) {
+@Composable fun IdentityDialogs(s: IdentityState, vm: IdentityViewModel, pending: Int = 0) {
     val kind = s.dialog ?: return
     val title = when(kind) { "terms" -> "이용약관"; "privacy" -> "개인정보 처리 안내"; "google" -> "Google 로그인 · 로컬 체험"; "age" -> "대상 연령을 확인해주세요"; "discard" -> "변경한 내용을 나갈까요?"; "logout" -> "로컬 계정을 전환할까요?"; else -> "로컬 상태 확인" }
     AlertDialog(onDismissRequest = { vm.dialog(null) }, title = { AText(title, 20, true) },
@@ -291,7 +291,7 @@ private fun shareInvite(context: Context, s: IdentityState, vm: IdentityViewMode
                     "google" -> "Google 계정을 열지 않고 개발용 계정으로 진행해요. 취소하면 시작 화면에 머물러요."
                     "age" -> "AIRANG은 2–6세 아이를 기준으로 만들었어요. 입력한 연월이 맞으면 계속할 수 있어요."
                     "discard" -> "저장하지 않은 변경사항을 버리고 이전 화면으로 돌아가요."
-                    "logout" -> "로컬 체험 기록은 기기에 보관돼요. 서버로 동기화할 대기 기록은 없어요. 로그아웃하면 시작 화면으로 돌아가요."
+                    "logout" -> if (pending > 0) "로컬 연결 체험에서 ${pending}건이 대기 중이에요. 로그아웃해도 이 가족의 대기 항목은 기기에 보관돼요." else "로컬 체험 기록은 기기에 보관돼요. 서버로 동기화할 대기 기록은 없어요. 로그아웃하면 시작 화면으로 돌아가요."
                     else -> "체험 계정: caregiver@example.com\n비밀번호: 임의의 12~128자 (검증·저장 안 함)\n초대: AIR240(조부모), AIR241(부모), AIR000(만료)\n선택한 실패는 다음 요청에 한 번 적용돼요."
                 }, 14)
                 s.error?.let { AText(it, 12, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }

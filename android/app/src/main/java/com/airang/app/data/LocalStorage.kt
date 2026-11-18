@@ -7,12 +7,14 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-class LocalRecordStorage(context: Context, preferenceName: String = "airang_records_v1") : RecordStorage {
+class LocalRecordStorage(context: Context, preferenceName: String = "airang_records_v1", private val connection: MockConnection? = null) : RecordStorage {
     private val prefs = context.getSharedPreferences(preferenceName, Context.MODE_PRIVATE)
-    override suspend fun read(): List<ActivityRecord> = withContext(Dispatchers.IO) {
+    override suspend fun read(): List<ActivityRecord> = withContext(Dispatchers.IO) { readRecords() }
+
+    private fun readRecords(): List<ActivityRecord> {
         // Parse errors propagate: a damaged store must never be mistaken for an empty family.
         val array = JSONArray(prefs.getString("records", "[]"))
-        List(array.length()) { i ->
+        return List(array.length()) { i ->
             val o = array.getJSONObject(i)
             ActivityRecord(o.getString("id"), o.getString("playId"), o.getString("title"),
                 o.getLong("createdAt"), o.getLong("durationSeconds"), o.getString("reaction"),
@@ -32,7 +34,12 @@ class LocalRecordStorage(context: Context, preferenceName: String = "airang_reco
             put("voiceOwners", JSONArray(r.voiceOwnerIds.toList()))
             put("placeId", r.placeId); put("visitedOn", r.visitedOn); put("strollerExperience", r.strollerExperience)
         }) }
-        check(prefs.edit().putString("records", array.toString()).commit()) { "기기에 저장하지 못했어요. 저장 공간을 확인하고 다시 시도해 주세요." }
+        val editor = prefs.edit().putString("records", array.toString())
+        check(connection?.commit(prefs, editor) {
+            val before = readRecords().associateBy(ActivityRecord::id)
+            val after = records.associateBy(ActivityRecord::id)
+            (before.keys + after.keys).filterTo(mutableSetOf()) { before[it] != after[it] }
+        } ?: editor.commit()) { "기기에 저장하지 못했어요. 저장 공간을 확인하고 다시 시도해 주세요." }
     }
 }
 

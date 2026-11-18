@@ -40,10 +40,12 @@ class AirangViewModel @JvmOverloads constructor(
     private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
     private val boot: Int = Settings.Global.getInt(application.contentResolver, Settings.Global.BOOT_COUNT, 0),
     private var familyContext: FamilyPlayContext? = null,
+    val connection: MockConnection? = null,
 ) : AndroidViewModel(application) {
     val favorites = FamilyFavorites(application, familyContext?.familyId ?: "demo-family")
     val preferences = application.getSharedPreferences("airang_settings_${familyContext?.userId ?: "mock-parent"}", 0)
     val authorName get() = familyContext?.authorName ?: "아빠"
+    private var connectionOrigin = Screen.SETTINGS
     private var reportOrigin = Screen.RECORDS
     private var favoriteOrigin = Screen.MY
     private var fromFavorites = false
@@ -108,7 +110,7 @@ class AirangViewModel @JvmOverloads constructor(
     private fun navigate(screen: Screen) {
         if (_state.value.saving) { showMessage("저장 중이에요. 잠시만 기다려 주세요."); return }
         change { it.copy(screen = screen, dialog = null, message = null) }
-        if (screen == Screen.RECORDS || screen == Screen.HOME) loadRecords()
+        if ((screen == Screen.RECORDS || screen == Screen.HOME) && recordsJob?.isActive != true) loadRecords()
     }
     fun tab(screen: Screen) {
         if (screen in RootScreens) navigate(screen)
@@ -129,6 +131,7 @@ class AirangViewModel @JvmOverloads constructor(
     fun toggleBookmark() = openExtra(Screen.FAVORITES)
     fun openExtra(screen: Screen) {
         val current = state.value.screen
+        if (screen == Screen.CONNECTION) connectionOrigin = current
         if (screen == Screen.REPORT) reportOrigin = current
         if (screen == Screen.FAVORITES) favoriteOrigin = current
         if (screen == Screen.MEMORY) change { it.copy(selectedRecordId = if (current == Screen.RECORD_DETAIL) it.selectedRecordId else null, saveError = null) }
@@ -159,6 +162,7 @@ class AirangViewModel @JvmOverloads constructor(
 
     fun recommend(refresh: Boolean = false) {
         if (!BuildConfig.MOCK_MODE || _state.value.saving) return
+        if (state.value.screen == Screen.RECOMMENDATIONS && recommendationJob?.isActive == true) return
         recommendationJob?.cancel()
         val version = ++recommendationVersion
         val s = _state.value
@@ -305,6 +309,7 @@ class AirangViewModel @JvmOverloads constructor(
             }
             Screen.RECOMMENDATIONS -> navigate(Screen.CONDITIONS)
             Screen.MEMORY -> navigate(if (s.selectedRecordId == null) Screen.RECORDS else Screen.RECORD_DETAIL)
+            Screen.CONNECTION -> navigate(connectionOrigin)
             Screen.REPORT -> navigate(reportOrigin)
             Screen.PROFILE, Screen.SETTINGS -> navigate(Screen.MY)
             Screen.WITHDRAW -> navigate(Screen.SETTINGS)

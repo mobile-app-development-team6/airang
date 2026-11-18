@@ -7,11 +7,15 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-class LocalStoryStorage(context: Context, name: String) : StoryStorage {
+class LocalStoryStorage(context: Context, name: String, private val connection: MockConnection? = null) : StoryStorage {
     private val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
     override suspend fun read() = withContext(Dispatchers.IO) { StoryJson.decode(prefs.getString("library", "{}")!!) }
     override suspend fun write(value: StoryLibrary) = withContext(Dispatchers.IO) {
-        check(prefs.edit().putString("library", StoryJson.encode(value)).commit()) { "저장 공간을 확인해주세요. 기존 파일은 그대로 보관하고 있어요." }
+        val editor = prefs.edit().putString("library", StoryJson.encode(value))
+        check(connection?.commit(prefs, editor) {
+            val before = StoryJson.decode(prefs.getString("library", "{}")!!).recordings
+            (before.keys + value.recordings.keys).filterTo(mutableSetOf()) { before[it] != value.recordings[it] }
+        } ?: editor.commit()) { "저장 공간을 확인해주세요. 기존 파일은 그대로 보관하고 있어요." }
     }
 }
 
@@ -55,13 +59,13 @@ internal object StoryJson {
         put("book", v.selectedBook); put("filter", v.filter); put("favorites", JSONArray(v.favorites.toList())); put("readings", obj(v.readings, ::session))
         v.directDraft?.let { put("draft", clip(it)) }; put("sentence", v.draftSentence)
         put("screen", v.screen?.name); put("selectedRole", v.selectedRole); put("selectedLine", v.selectedLine)
-        put("voiceReturn", v.voiceReturn?.name); put("linesReturn", v.linesReturn.name)
+        put("voiceReturn", v.voiceReturn?.name); put("linesReturn", v.linesReturn.name); put("lastPlayedBook", v.lastPlayedBook)
     }
     private fun reader(o: JSONObject) = ReaderLibrary(o.optString("book", "moon"), o.optString("filter", "전체"),
         o.optJSONArray("favorites")?.let { a -> List(a.length()) { a.getString(it) }.toSet() } ?: emptySet(),
         map(o.optJSONObject("readings"), ::session), o.optJSONObject("draft")?.let(::clip), o.optString("sentence"),
         o.optString("screen").takeIf { it.isNotBlank() }?.let(StoryScreen::valueOf), o.optString("selectedRole"), o.optString("selectedLine"),
-        o.optString("voiceReturn").takeIf { it.isNotBlank() }?.let(StoryScreen::valueOf), StoryScreen.valueOf(o.optString("linesReturn", "DETAIL")))
+        o.optString("voiceReturn").takeIf { it.isNotBlank() }?.let(StoryScreen::valueOf), StoryScreen.valueOf(o.optString("linesReturn", "DETAIL")), o.optString("lastPlayedBook"))
     fun encode(v: StoryLibrary) = JSONObject().apply {
         put("schema", 1); put("voices", obj(v.voices, ::voice)); put("readers", obj(v.readers, ::reader)); put("recordings", obj(v.recordings, ::clip))
     }.toString()

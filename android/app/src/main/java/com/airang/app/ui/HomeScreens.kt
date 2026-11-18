@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.airang.app.*
 import com.airang.app.domain.*
 import java.time.*
@@ -21,7 +22,7 @@ fun weeklyRecords(records: List<ActivityRecord>): List<ActivityRecord> {
     return RecordReport.forWeek(records, LocalDate.now()).week
 }
 
-@Composable fun HomeScreen(s: AppState, vm: AirangViewModel, onStories: ((Boolean) -> Unit)? = null, onOutings: (() -> Unit)? = null) {
+@Composable fun HomeScreen(s: AppState, vm: AirangViewModel, onStories: ((Boolean) -> Unit)? = null, onOutings: (() -> Unit)? = null, story: StoryViewModel? = null) {
     RevealOnScroll {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             AText("${s.childName}와 함께하는 오늘", 12, color = AirangColors.Muted)
@@ -41,6 +42,13 @@ fun weeklyRecords(records: List<ActivityRecord>): List<ActivityRecord> {
                 }
             }
             PrimaryButton("우리에게 맞는 놀이 찾기", vm::openConditions)
+        }
+    }
+    val connection = vm.connection?.state?.collectAsStateWithLifecycle()?.value
+    if (connection != null && (connection.offline || connection.count > 0)) {
+        WhiteCard(onClick = { vm.openExtra(Screen.CONNECTION) }) {
+            AText("로컬 연결 상태 · 대기 ${connection.count}건", 14, true)
+            AText("기기에 보관한 작업 확인하기 ›", 12)
         }
     }
     s.draft?.let {
@@ -84,15 +92,20 @@ fun weeklyRecords(records: List<ActivityRecord>): List<ActivityRecord> {
             }
         }
     }
-    WhiteCard(onClick = { onStories?.invoke(false) ?: vm.comingSoon("가족 목소리 동화") }, padding = 12.dp) {
+    val library = story?.state?.collectAsStateWithLifecycle()?.value
+    val lastPlayed = library?.reader?.let { reader ->
+        reader.lastPlayedBook.ifBlank { reader.readings.values.filter { it.elapsedMs > 0 || it.complete }.maxByOrNull { it.startedAt }?.bookId.orEmpty() }
+    }
+    val recentBook = library?.books?.find { it.id == lastPlayed }
+    WhiteCard(onClick = { if (recentBook != null) story.openBook(recentBook.id) else onStories?.invoke(false) ?: vm.comingSoon("가족 목소리 동화") }, padding = 12.dp) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(52.dp, 60.dp).clip(RoundedCornerShape(12.dp)).background(AirangColors.Peach), contentAlignment = Alignment.Center) {
                 SvgAsset("hm01_icon_book1", 36.dp)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 AText("잠들기 전, 우리 가족 목소리", 10, color = AirangColors.Muted)
-                AText(if (onStories == null) "엄마 목소리로 듣는 동화" else "함께 듣는 포근한 동화", 14, true)
-                AText(if (onStories == null) "달님 이야기 · 8분 · 준비 중" else "달님 이야기 · 로컬 데모", 11, color = AirangColors.Muted)
+                AText(if (recentBook != null) "최근에 들은 동화" else "함께 듣는 포근한 동화", 14, true)
+                AText(recentBook?.title ?: "책장에서 첫 동화를 골라보세요.", 11, color = AirangColors.Muted)
             }
             SvgAsset("hm01_icon_chevron", 14.dp)
         }

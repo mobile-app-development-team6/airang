@@ -10,6 +10,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -17,10 +19,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.airang.app.*
 import com.airang.app.domain.*
 
-internal val extraScreens = setOf(Screen.MEMORY, Screen.REPORT, Screen.SETTINGS, Screen.PROFILE, Screen.WITHDRAW, Screen.FAVORITES)
+internal val extraScreens = setOf(Screen.CONNECTION, Screen.MEMORY, Screen.REPORT, Screen.SETTINGS, Screen.PROFILE, Screen.WITHDRAW, Screen.FAVORITES)
 
 @Composable internal fun ExtraScreen(s: AppState, vm: AirangViewModel, identity: IdentityViewModel?, story: StoryViewModel?, outing: OutingViewModel?) {
     when (s.screen) {
+        Screen.CONNECTION -> ConnectionScreen(vm, story)
         Screen.MEMORY -> if (s.selectedRecordId != null && s.record == null) ScreenFrame(s.screen, vm::back) {
             when {
                 s.recordsLoading -> SkeletonRows()
@@ -37,14 +40,18 @@ internal val extraScreens = setOf(Screen.MEMORY, Screen.REPORT, Screen.SETTINGS,
 }
 
 @Composable internal fun ScreenFrame(screen: Screen, back: () -> Unit, footer: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    ScreenFrame(screen.specId, screen.title, back, footer, content)
+}
+
+@Composable internal fun ScreenFrame(specId: String, title: String, back: () -> Unit, footer: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     BackHandler(onBack = back)
-    Column(Modifier.widthIn(max = 600.dp).fillMaxSize().background(AirangColors.Background).testTag("screen_${screen.specId}")) {
+    Column(Modifier.widthIn(max = 600.dp).fillMaxSize().background(AirangColors.Background).testTag("screen_$specId")) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).background(Color.White), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = back, modifier = Modifier.testTag("back")) { SvgAsset("pl01_icon_back", 24.dp, description = "뒤로") }
-            AText(screen.title, 18, true)
+            AText(title, 18, true)
         }
         RevealViewport(Modifier.weight(1f).fillMaxWidth()) {
-            Column(Modifier.fillMaxSize().screenEntrance(screen).verticalScroll(rememberScrollState()).padding(24.dp),
+            Column(Modifier.fillMaxSize().screenEntrance(specId).verticalScroll(rememberScrollState()).padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp), content = content)
         }
         if (footer != null) Column(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 24.dp, vertical = 12.dp),
@@ -53,9 +60,13 @@ internal val extraScreens = setOf(Screen.MEMORY, Screen.REPORT, Screen.SETTINGS,
 }
 
 @Composable internal fun ConfirmDialog(title: String, body: String, confirmLabel: String, confirm: () -> Unit, cancel: () -> Unit, cancelLabel: String = "취소") {
+    val safeFocus = remember { FocusRequester() }
     AlertDialog(onDismissRequest = cancel, title = { AText(title, 20, true) }, text = { AText(body) },
         confirmButton = { TextButton(onClick = confirm) { AText(confirmLabel, color = AirangColors.Primary) } },
-        dismissButton = { TextButton(onClick = cancel) { AText(cancelLabel) } })
+        dismissButton = {
+            TextButton(onClick = cancel, modifier = Modifier.focusRequester(safeFocus)) { AText(cancelLabel) }
+            LaunchedEffect(Unit) { safeFocus.requestFocus() }
+        })
 }
 
 @Composable internal fun EditorFrame(screen: Screen, dirty: Boolean, busy: Boolean, back: () -> Unit, footer: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit) {
