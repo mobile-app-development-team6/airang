@@ -9,14 +9,16 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 internal data class AccountUi(val signedIn: Boolean = false, val busy: Boolean = false, val needsLoad: Boolean = true,
-    val data: AccountData? = null, val error: String? = null, val form: String? = null)
+    val data: AccountData? = null, val error: String? = null, val form: String? = null, val deletion: String? = null)
 
 internal class HostedAccountModel(app: Application) : AndroidViewModel(app) {
-    private val api = HostedApi(RenderTransport(), SessionVault(app))
+    private val vault = SessionVault(app)
+    private val api = HostedApi(RenderTransport(), vault)
     private val repository = AccountRepository(app, api)
     private val mutable = MutableStateFlow(AccountUi())
     val state = mutable.asStateFlow()
     private var selected: String? = null
+    val my = MyServices(api, ::run)
     init { reload() }
 
     private fun run(action: suspend () -> Unit) {
@@ -47,22 +49,55 @@ internal class HostedAccountModel(app: Application) : AndroidViewModel(app) {
     private suspend fun read() {
         mutable.value = mutable.value.copy(signedIn = true, needsLoad = true)
         val result = repository.load(selected)
-        desk = result.selected?.let { FamilyWorkspace(getApplication(), it, result.me.id, api, ::run) { form(null) } }
+        desk = result.selected?.let { FamilyWorkspace(getApplication(), it, result.me.id, api, my, ::run) { form(null) } }
         selected = result.selected?.family?.id
         mutable.value = mutable.value.copy(data = result, needsLoad = false)
     }
     fun reload() = run {
-        if (api.signedIn()) read() else mutable.value = AccountUi(needsLoad = false)
+        val receipt = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { vault.deletion() }
+        if (receipt != null) mutable.value = AccountUi(needsLoad = false, deletion = receipt.getString("state"))
+        else if (api.signedIn()) read() else mutable.value = AccountUi(needsLoad = false)
     }
     fun authenticate(email: String, password: String, name: String?) = run {
+        my.clear()
         api.authenticate(email, password, name)
         mutable.value = AccountUi(signedIn = true, busy = true)
         read()
     }
     fun logout() = run {
         api.logout()
+        my.clear()
+        desk = null
         repository.forgetInviteToken()
         selected = null
+        mutable.value = AccountUi(needsLoad = false)
+    }
+    fun withdraw(password: String) = run {
+        val user = checkNotNull(state.value.data).me.id
+        val receipt = org.json.JSONObject(api.request("DELETE", "users/me", json("password" to password, "confirm" to true)))
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { vault.saveDeletion(receipt) }
+        mutable.value = AccountUi(needsLoad = false, deletion = receipt.getString("state"), busy = true)
+        desk = null
+        storyFlow = null
+        playFlow = null
+        selected = null
+        repository.forgetInviteToken()
+        my.clear()
+        clearUserFiles(getApplication(), user)
+    }
+    fun deletionStatus() = run {
+        val status = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val receipt = checkNotNull(vault.deletion())
+            val result = RenderTransport().deletionStatus(receipt.getString("id"), receipt.getString("receipt"))
+            receipt.put("state", result.getString("state"))
+            vault.saveDeletion(receipt)
+            result.getString("state")
+        }
+        mutable.value = AccountUi(needsLoad = false, deletion = status, busy = true)
+    }
+    fun finishDeletion() = run {
+        check(state.value.deletion != null)
+        vault.clear()
         mutable.value = AccountUi(needsLoad = false)
     }
     var storyFlow: HostedStoryFlow? = null
@@ -125,6 +160,7 @@ private fun errorText(e: Exception): String {
     if (e is java.io.IOException) return "서버에 연결하지 못했어요. 잠시 뒤 다시 시도해주세요."
     if (e !is ApiError) return "데이터를 불러오거나 저장하지 못했어요. 다시 시도해주세요."
     return when (e.code) {
+        "TRANSFER_FAMILY_OWNERSHIP" -> "다른 가족 구성원을 관리자로 지정한 후 탈퇴해주세요."
         "INVALID_CREDENTIALS" -> "이메일과 비밀번호를 확인해주세요."
         "EMAIL_EXISTS" -> "이미 가입한 이메일이에요. 로그인해주세요."
         "SESSION_EXPIRED" -> "세션이 만료됐어요. 다시 로그인해주세요."

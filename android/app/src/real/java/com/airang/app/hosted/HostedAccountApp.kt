@@ -17,6 +17,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.airang.app.domain.Screen
 import com.airang.app.domain.IdentityRules
 import com.airang.app.ui.*
 import java.time.LocalDate
@@ -36,6 +37,7 @@ import java.time.ZoneId
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     s.error?.let { Notice("확인해주세요", it) }
                     when {
+                        s.deletion != null -> DeletionStatus(vm, s)
                         s.needsLoad -> {
                             Intro("내 정보를 확인하고 있어요", "서버의 계정과 가족 정보를 불러옵니다.")
                             if (s.busy) SkeletonRows() else PrimaryButton("다시 불러오기", vm::reload)
@@ -45,6 +47,25 @@ import java.time.ZoneId
                         s.data != null -> SignedIn(s, s.data!!, vm)
                     }
                 }
+            }
+            if (s.signedIn && !s.needsLoad) {
+                val current = when (s.form) {
+                    null -> Screen.HOME
+                    "together" -> Screen.TOGETHER
+                    "my" -> Screen.MY
+                    "noFamilyRecords" -> Screen.RECORDS
+                    "play" -> vm.playFlow?.screen?.takeIf { it == Screen.RECORDS }
+                    else -> null
+                }
+                current?.let { BottomTabs(it) { tab ->
+                    if (!s.busy && current != tab) when (tab) {
+                        Screen.HOME -> vm.form(null)
+                        Screen.TOGETHER -> vm.form("together")
+                        Screen.MY -> vm.form("my")
+                        Screen.RECORDS -> if (s.data?.selected == null) vm.form("noFamilyRecords") else vm.openPlay(true)
+                        else -> Unit
+                    }
+                } }
             }
         }
     }
@@ -82,11 +103,11 @@ import java.time.ZoneId
         return
     }
     if (form == "stories") {
-        vm.storyFlow?.let { HostedStoryScreens(it, s.busy) }
+        vm.storyFlow?.let { HostedStoryScreens(it, s.busy, vm.my) }
         return
     }
     if (form == "play") {
-        vm.playFlow?.let { HostedPlayScreens(it, s.busy, manage = { id -> vm.openDesk { f -> f.detail(id) } }) }
+        vm.playFlow?.let { HostedPlayScreens(it, s.busy, vm.my, manage = { id -> vm.openDesk { f -> f.detail(id) } }) }
         return
     }
     BackHandler(form != null) { vm.form(null) }
@@ -99,6 +120,27 @@ import java.time.ZoneId
                 if (join) "영문 대소문자를 그대로 입력해요." else "최대 80자", singleLine = true, enabled = enabled)
             PrimaryButton(if (join) "가족에 참여" else "가족 만들기", { if (join) vm.join(value) else vm.family(value) },
                 enabled = enabled && (if (join) Regex("[A-Za-z0-9_-]{43}").matches(value.trim()) else value.isNotBlank()), loading = s.busy)
+        }
+        form == "my" -> {
+            Intro("마이", data.me.name)
+            MyRow("내 프로필", data.me.email) { vm.form("profile") }
+            MyRow("앱 설정", "›") { vm.form("settings") }
+            MyRow("내 찜 목록", "›") { if (enabled) { vm.form("favorites"); vm.my.list() } }
+            MyRow("회원 탈퇴", "›") { vm.form("withdraw") }
+            LogoutButton(vm)
+        }
+        form == "favorites" -> Favorites(vm.my, s.busy)
+        form == "withdraw" -> Withdraw(vm, s.busy)
+        form == "noFamilyRecords" -> Notice("가족을 연결해주세요", "홈에서 가족을 만들거나 초대로 참여하면 활동 기록을 볼 수 있어요.")
+        form == "together" -> {
+            Intro("함께하기", "오늘 가족과 함께할 활동을 골라보세요.")
+            if (family == null) Notice("가족을 연결해주세요", "홈에서 가족을 만들거나 초대로 참여해주세요.")
+            else {
+                PrimaryButton("함께 놀이", { vm.openPlay(false) }, enabled = enabled && family.children.isNotEmpty(), secondary = true)
+                PrimaryButton("동화 책장", { vm.openStories(false) }, enabled = enabled, secondary = true)
+                PrimaryButton("나들이 장소", { vm.openDesk { it.screen = "places"; it.outings.search(false) } }, enabled = enabled, secondary = true)
+                if (family.children.isEmpty()) AText("홈에서 아이를 등록하면 놀이 추천을 받을 수 있어요.")
+            }
         }
         form == "profile" -> Profile(data.me, vm, enabled)
         form == "settings" -> SettingsForm(data.me.settings, vm, enabled)
@@ -114,7 +156,7 @@ import java.time.ZoneId
             if (family == null) Notice("가족을 연결해주세요", "새 가족을 만들거나 초대 토큰으로 참여할 수 있어요.")
             else {
                 Feature(family.family.name, "구성원 ${family.members.size}명 · ${if (family.family.owner) "가족 관리자" else "가족 구성원"}", "user", 64.dp, assetFile = "auth_user_64")
-                vm.desk?.let { Dashboard(it, s.busy) { vm.form("desk") } }
+                vm.desk?.let { Dashboard(it, s.busy) { vm.openDesk { } } }
                 PrimaryButton("함께 놀이", { vm.openPlay(false) }, enabled = enabled && family.children.isNotEmpty())
                 if (family.children.isEmpty()) AText("아이 프로필을 등록하면 놀이를 추천받을 수 있어요.", 12)
                 PrimaryButton("동화 책장", { vm.openStories(false) }, enabled = enabled, secondary = true)
