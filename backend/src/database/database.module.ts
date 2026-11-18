@@ -11,6 +11,7 @@ import { databaseOptions } from './database.options.js';
         ...databaseOptions({
           DATABASE_URL: config.get('DATABASE_URL'),
           DATABASE_SSL: config.get('DATABASE_SSL'),
+          DATABASE_CA_FILE: config.get('DATABASE_CA_FILE'),
           NODE_ENV: config.get('NODE_ENV'),
         }),
         retryAttempts: 1,

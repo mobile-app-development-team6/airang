@@ -44,6 +44,7 @@ export async function createApiContext(prefix = 'api', options = {}) {
     process.env.NODE_ENV = 'test';
     process.env.AI_ADAPTER = options.aiMode ?? 'disabled';
     process.env.MEDIA_ROOT = `.data/${schema}`;
+    process.env.MEDIA_STORAGE = 'local';
     process.env.PUBLIC_SHARING_ENABLED =
       options.publicSharing === true ? 'true' : 'false';
     source = new DataSource({ ...databaseOptions(process.env), schema });

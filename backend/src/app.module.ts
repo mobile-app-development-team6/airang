@@ -21,9 +21,13 @@ import { StoryJobsModule } from './story-jobs/story-jobs.module.js';
 import { StoryPlaybackModule } from './story-playback/story-playback.module.js';
 import { AccountsModule } from './accounts/accounts.module.js';
 import { CommunityModule } from './community/community.module.js';
+import { HostedCleanupService } from './hosted-cleanup.service.js';
 
 @Module({
-  providers: [{ provide: APP_FILTER, useClass: ApiExceptionFilter }],
+  providers: [
+    { provide: APP_FILTER, useClass: ApiExceptionFilter },
+    HostedCleanupService,
+  ],
   imports: [
     ConfigModule.forRoot({ isGlobal: true, validate: validateEnvironment }),
     DatabaseModule,

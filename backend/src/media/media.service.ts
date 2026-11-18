@@ -7,21 +7,10 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { createHash, randomUUID } from 'node:crypto';
-import {
-  mkdir,
-  readFile,
-  realpath,
-  rename,
-  rm,
-  stat,
-  writeFile,
-} from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
-import { isAbsolute, join, resolve, sep } from 'node:path';
+import { MediaStorage } from './media.storage.js';
 import { FamilyService } from '../family/family.service.js';
 import { sanitizeMedia } from './media.sanitizer.js';
 import type { UploadMediaDto } from './media.dto.js';
@@ -50,32 +39,11 @@ interface MediaRow {
 }
 @Injectable()
 export class MediaService {
-  private readonly root: string;
-  private readonly backendRoot = fileURLToPath(
-    new URL('../../', import.meta.url),
-  );
-  private readonly dataRoot = resolve(this.backendRoot, '.data');
   constructor(
     @InjectDataSource() private readonly db: DataSource,
     @Inject(FamilyService) private readonly families: FamilyService,
-    @Inject(ConfigService) config: ConfigService,
-  ) {
-    const configured = config.get<string>('MEDIA_ROOT') ?? '.data/media';
-    if (isAbsolute(configured))
-      throw new Error('MEDIA_ROOT must be relative to backend');
-    this.root = resolve(this.backendRoot, configured);
-    if (!this.root.startsWith(this.dataRoot + sep))
-      throw new Error('MEDIA_ROOT must stay within backend/.data');
-  }
-  private path(key: string) {
-    if (!/^[a-f0-9-]{36}\.(webp|wav)$/.test(key)) throw unavailable();
-    return join(this.root, key);
-  }
-  private async storage() {
-    await mkdir(this.root, { recursive: true, mode: 0o700 });
-    const physical = await realpath(this.root);
-    if (!physical.startsWith(this.dataRoot + sep)) throw unavailable();
-  }
+    @Inject(MediaStorage) private readonly files: MediaStorage,
+  ) {}
   async upload(
     familyId: string,
     userId: string,
@@ -116,8 +84,9 @@ export class MediaService {
               message: 'Media creation request changed or deleted',
             });
           try {
-            const info = await stat(this.path(existing.storage_key));
-            if (!info.isFile() || info.size !== existing.bytes)
+            if (
+              (await this.files.size(existing.storage_key)) !== existing.bytes
+            )
               throw unavailable();
           } catch {
             throw unavailable();
@@ -139,21 +108,10 @@ export class MediaService {
             code: 'MEDIA_QUOTA',
             message: 'Family media storage quota reached',
           });
-        await this.storage();
         const id = randomUUID(),
           key = id + cleaned.extension;
-        written = this.path(key);
-        const temporary = written + '.part';
-        try {
-          await writeFile(temporary, cleaned.buffer, {
-            flag: 'wx',
-            mode: 0o600,
-          });
-          await rename(temporary, written);
-        } catch (error) {
-          await rm(temporary, { force: true });
-          throw error;
-        }
+        written = key;
+        await this.files.write(key, cleaned.buffer, cleaned.contentType);
         const [media] = await manager.query(
           `INSERT INTO media(id,family_id,uploaded_by,purpose,content_type,storage_key,bytes,content_hash,creation_key,state) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'ready') RETURNING ${columns}`,
           [
@@ -171,7 +129,7 @@ export class MediaService {
         return media;
       });
     } catch (error) {
-      if (written) await rm(written, { force: true });
+      if (written) await this.files.remove(written);
       throw error;
     }
   }
@@ -201,7 +159,7 @@ export class MediaService {
     const row = await this.row(id, userId);
     try {
       return {
-        buffer: await readFile(this.path(row.storage_key)),
+        buffer: await this.files.read(row.storage_key),
         contentType: row.content_type,
       };
     } catch {
@@ -244,7 +202,7 @@ export class MediaService {
     });
     if (row.state === 'deleted') return;
     try {
-      await rm(this.path(row.storage_key), { force: true });
+      await this.files.remove(row.storage_key);
     } catch {
       throw unavailable();
     }
@@ -303,15 +261,14 @@ export class MediaService {
       .webp({ quality: 80 })
       .toBuffer();
     const key = randomUUID() + '.webp';
-    await this.storage();
-    await writeFile(this.path(key), buffer, { flag: 'wx', mode: 0o600 });
+    await this.files.write(key, buffer, 'image/webp');
     return { key, bytes: buffer.length };
   }
   async readPublicCopy(key: string) {
-    return readFile(this.path(key));
+    return this.files.read(key);
   }
   async removePublicCopy(key: string) {
-    await rm(this.path(key), { force: true });
+    await this.files.remove(key);
   }
   async cleanupAccountFiles(deletionId: string) {
     const rows: { id: string; storage_key: string }[] = await this.db.query(
@@ -319,7 +276,7 @@ export class MediaService {
       [deletionId],
     );
     for (const row of rows) {
-      await rm(this.path(row.storage_key), { force: true });
+      await this.files.remove(row.storage_key);
       await this.db.query("UPDATE media SET state='deleted' WHERE id=$1", [
         row.id,
       ]);
