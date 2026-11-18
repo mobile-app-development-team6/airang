@@ -55,6 +55,23 @@ internal class HostedAccountModel(app: Application) : AndroidViewModel(app) {
         selected = null
         mutable.value = AccountUi(needsLoad = false)
     }
+    var playFlow: HostedPlayFlow? = null
+        private set
+
+    fun openPlay(records: Boolean) {
+        if (state.value.busy) return
+        val data = state.value.data ?: return
+        val family = data.selected ?: return
+        val store = HostedPlayDraftStore(getApplication(), data.me.id, family.family.id)
+        val flow = HostedPlayFlow(family, HostedPlayRepository(api, family.family.id), store, ::run) {
+            form(null)
+            playFlow = null
+        }
+        playFlow = flow
+        form("play")
+        if (records) flow.records()
+    }
+
     fun form(value: String?) {
         if (!state.value.busy) mutable.value = state.value.copy(form = value, error = null)
     }
@@ -85,6 +102,9 @@ private fun errorText(e: Exception): String {
         "INVALID_CREDENTIALS" -> "이메일과 비밀번호를 확인해주세요."
         "EMAIL_EXISTS" -> "이미 가입한 이메일이에요. 로그인해주세요."
         "SESSION_EXPIRED" -> "세션이 만료됐어요. 다시 로그인해주세요."
+        "CONTENT_NOT_FOUND" -> "게시된 놀이를 찾을 수 없어요. 다시 추천받아 주세요."
+        "RECOMMENDATION_NOT_FOUND" -> "선택한 아이 정보를 확인한 뒤 다시 시도해주세요."
+        "ACTIVITY_NOT_FOUND" -> "활동 기록을 찾을 수 없어요. 목록을 새로고침해주세요."
         "LAST_OWNER" -> "다른 관리자를 지정한 뒤 변경해주세요."
         "INVITE_EXPIRED", "INVITE_USED" -> "사용할 수 없는 초대예요. 새 초대를 요청해주세요."
         "INVITE_ALREADY_CREATED" -> "이전 발급 요청이 처리됐어요. 토큰을 받지 못했다면 새 초대를 발급해주세요."
