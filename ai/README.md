@@ -43,7 +43,7 @@ Windows PowerShell에서는 `Copy-Item .env.example .env`를 사용합니다. `.
 | `AI_SERVICE_KEY` | 필수 | 백엔드만 호출할 수 있게 하는 공유 키. 공백 없는 ASCII 16~256자, 운영에서는 32자 이상 |
 | `VOICE_PROVIDER` | 코드 기본 `disabled`, 예제 `mock` | 음성 공급자. `disabled`, `mock`, `elevenlabs` 중 하나. `mock`은 개발/테스트 전용이며 운영에서는 서버가 뜨지 않습니다. |
 | `ELEVENLABS_API_KEY` | 없음 | `VOICE_PROVIDER=elevenlabs`일 때 필수. `ai/.env`에만 두고 커밋하지 않습니다. |
-| `ELEVENLABS_MODEL` | `eleven_multilingual_v2` | ElevenLabs에서 문장을 읽는 모델 |
+| `ELEVENLABS_MODEL` | `eleven_v4_turbo` | ElevenLabs에서 문장을 읽는 모델 |
 | `ELEVENLABS_BASE_URL` | `https://api.elevenlabs.io` | ElevenLabs API 주소. https만 받습니다. |
 | `ELEVENLABS_TIMEOUT_MS` | `30000` | ElevenLabs 요청 하나의 제한 시간(ms). 1000~120000 |
 | `AI_DATABASE_PATH` | `.data/ai.sqlite` | 목소리 · 작업 · 이야기 기록과 멱등 키를 저장하는 SQLite 파일. 없으면 만들고, `.data/`는 Git에 포함되지 않습니다. `:memory:`는 테스트용입니다. |
