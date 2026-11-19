@@ -255,6 +255,9 @@ export function validateEnvironment(env: Environment): Environment {
   if (nodeEnv === 'production' && parsedAudioBaseUrl.protocol !== 'https:') {
     throw new Error('AUDIO_PUBLIC_BASE_URL must use https in production');
   }
+  // 0 is off. A free host stops a service after 15 minutes without a request,
+  // so anything longer would not keep it awake.
+  const keepAwakeMinutes = integer('KEEP_AWAKE_MINUTES', 0, 0, 14);
   const audioUrlTtlSeconds = integer('AUDIO_URL_TTL_SECONDS', 300, 30, 3600);
   const ttsConcurrency = integer('TTS_CONCURRENCY', 3, 1, 10);
   const ttsRetryBaseMs = integer('TTS_RETRY_BASE_MS', 1000, 0, 10000);
@@ -283,6 +286,7 @@ export function validateEnvironment(env: Environment): Environment {
     STORY_WRITER_TIMEOUT_MS: storyWriterTimeoutMs,
     AI_AUDIO_DIR: audioDirectory,
     AUDIO_PUBLIC_BASE_URL: audioBaseUrl,
+    KEEP_AWAKE_MINUTES: keepAwakeMinutes,
     AUDIO_URL_TTL_SECONDS: audioUrlTtlSeconds,
     TTS_CONCURRENCY: ttsConcurrency,
     TTS_RETRY_BASE_MS: ttsRetryBaseMs,
