@@ -31,6 +31,8 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
     var place by mutableStateOf<JSONObject?>(null)
     var child by mutableStateOf(f.family.children.firstOrNull()?.id.orEmpty())
     var neighborhood by mutableStateOf("")
+    var district by mutableStateOf("")
+    var areas by mutableStateOf<List<JSONObject>?>(null)
     var recommended by mutableStateOf(false)
     var emptyReason by mutableStateOf<String?>(null)
     var policy by mutableStateOf<Boolean?>(null)
@@ -38,10 +40,12 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
     var preview by mutableStateOf<JSONObject?>(null)
     private var query = "places?limit=20"
     fun search(matches: Boolean, more: Boolean = false) = f.request {
+        if(areas == null) areas=f.get("places/areas").getJSONArray("items").rows()
         val path = if (more) query else buildString {
             if (matches) append("${f.familyPath}/place-recommendations?childId=$child&limit=20")
             else append("places?limit=20")
             if (neighborhood.isNotBlank()) append("&neighborhood=${Uri.encode(neighborhood.trim())}")
+            if (district.isNotBlank()) append("&district=${Uri.encode(district)}")
         }
         val result = places.read(f, path, more)
         query = path
@@ -49,6 +53,9 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
         emptyReason = result.textOrNull("emptyReason")
         f.screen = "places"
     }
+    fun area(value:String){district=value;neighborhood="";search(false)}
+    fun neighborhood(value:String){neighborhood=value;search(false)}
+    fun resetArea(){district="";neighborhood="";search(false)}
     fun detail(id: String) = f.request { place = f.get("places/$id"); f.screen = "place" }
     fun visit(catalog: Boolean) {
         if (!catalog) place = null

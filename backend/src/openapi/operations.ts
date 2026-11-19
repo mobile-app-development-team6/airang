@@ -21,6 +21,11 @@ const upload =
 const activity =
   'play/story는 종류에 맞는 contentId가 필수이며 title은 보내지 않습니다. outing은 장소 contentId 또는 직접 입력한 title 중 하나를 사용합니다. memory는 title이 필수입니다. neighborhood는 outing에서만 허용됩니다. durationSeconds는 초 단위입니다. photoMediaIds는 같은 가족의 준비된 이미지 최대 5개입니다.';
 export const operationContracts: Record<string, OperationContract> = {
+  OutingsController_areas: [
+    '선택 가능한 장소 지역',
+    '현재 게시된 장소의 주소에서 확인된 구/군과 저장된 동 이름·건수를 반환합니다. 좌표·연령·시간 미확인 장소도 포함하며 이름이 확인되지 않은 지역은 추정하지 않고 건수로 구분합니다. 목록의 이름을 /places의 district/neighborhood에 정확히 전달하세요.',
+    'PlaceAreas',
+  ],
   OutingsController_favoritePlaces: [
     '가족이 함께 찜한 장소',
     '현재 가족 구성원이 공유하는 장소 목록입니다. 개인 찜과 별도로 저장되며 미게시 장소는 제외됩니다. UUID cursor를 사용합니다.',

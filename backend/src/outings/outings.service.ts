@@ -2,10 +2,50 @@ import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { FamilyService } from '../family/family.service.js';
-import { ContentService } from '../content/content.service.js';
+import {
+  ContentService,
+  placeDistrictSql,
+} from '../content/content.service.js';
 import type { PlaceRecommendationQueryDto } from './outings.dto.js';
 @Injectable()
 export class OutingsService {
+  async areas() {
+    const rows: {
+      district: string | null;
+      neighborhood: string | null;
+      n: number;
+    }[] = await this.db.query(
+      `SELECT ${placeDistrictSql} AS district,neighborhood,count(*)::int AS n FROM catalog_items WHERE kind='place' AND published=true GROUP BY district,neighborhood ORDER BY district,neighborhood`,
+    );
+    const groups = new Map<
+      string,
+      {
+        district: string;
+        placeCount: number;
+        unassignedNeighborhoodCount: number;
+        neighborhoods: { name: string; placeCount: number }[];
+      }
+    >();
+    let unassignedDistrictCount = 0;
+    for (const row of rows) {
+      if (!row.district) {
+        unassignedDistrictCount += row.n;
+        continue;
+      }
+      const group = groups.get(row.district) ?? {
+        district: row.district,
+        placeCount: 0,
+        unassignedNeighborhoodCount: 0,
+        neighborhoods: [],
+      };
+      group.placeCount += row.n;
+      if (row.neighborhood)
+        group.neighborhoods.push({ name: row.neighborhood, placeCount: row.n });
+      else group.unassignedNeighborhoodCount += row.n;
+      groups.set(row.district, group);
+    }
+    return { items: [...groups.values()], unassignedDistrictCount };
+  }
   constructor(
     @InjectDataSource() private readonly db: DataSource,
     @Inject(FamilyService) private readonly families: FamilyService,
@@ -30,6 +70,7 @@ export class OutingsService {
       limit: query.limit,
       cursor: query.cursor,
       neighborhood: query.neighborhood,
+      district: query.district,
       maxDurationMinutes: query.maxDurationMinutes,
       ageMonths: child.age,
     });

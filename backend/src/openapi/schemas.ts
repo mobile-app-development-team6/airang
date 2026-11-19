@@ -178,6 +178,34 @@ const deletion = {
 
 // Explicit wire contracts for SQL/adapter responses that Nest cannot infer from return types.
 export const responseSchemas: Record<string, SchemaObject> = {
+  PlaceAreas: object(
+    {
+      items: array(
+        object(
+          {
+            district: text('주소에서 확인된 구/군', '동작구'),
+            placeCount: integer('해당 지역 게시 장소 수', 52),
+            unassignedNeighborhoodCount: integer('동 이름 미확인 장소 수', 0),
+            neighborhoods: array(
+              object(
+                {
+                  name: text('저장된 동 이름', '상도동'),
+                  placeCount: integer('해당 동 장소 수', 1),
+                },
+                '동별 건수',
+              ),
+            ),
+          },
+          '지역별 조회 선택값',
+        ),
+      ),
+      unassignedDistrictCount: integer(
+        '구/군 주소도 확인되지 않은 게시 장소 수',
+        0,
+      ),
+    },
+    '게시 장소의 실제 지역 집계; 총 건수는 각 지역 placeCount와 unassignedDistrictCount의 합',
+  ),
   InvitePreview: object(
     {
       familyId: uuid('초대받은 가족 UUID'),
