@@ -1,3 +1,5 @@
+import { legalDocuments } from '../legal/legal-pages.js';
+
 export interface PolicyDocument {
   id: string;
   title: string;
@@ -91,6 +93,18 @@ export function authSettings(env: Record<string, unknown>) {
       !policies.some((p) => p.id === 'privacy' && p.required))
   )
     throw new Error('Published policies require terms and privacy documents');
+  for (const p of policies) {
+    if (p.id !== 'terms' && p.id !== 'privacy') continue;
+    const path = new URL(p.url).pathname;
+    if (path !== `/legal/${p.id}`) continue;
+    if (
+      p.version !== legalDocuments[p.id].version ||
+      p.version.startsWith('draft-')
+    )
+      throw new Error(
+        `Published ${p.id} version must match an approved legal page`,
+      );
+  }
   return {
     googleClientIds,
     mailEnabled: provider === 'resend',

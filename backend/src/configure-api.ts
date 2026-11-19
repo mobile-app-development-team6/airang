@@ -4,11 +4,13 @@ import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { documentApi } from './openapi/document.js';
 import { registerResetPage } from './auth/reset-page.js';
+import { registerLegalPages } from './legal/legal-pages.js';
 export function configureApi(app: INestApplication) {
   const config = app.get(ConfigService);
   const origins = config.getOrThrow<string>('CORS_ORIGINS');
   app.setGlobalPrefix('api/v1');
   registerResetPage(app);
+  registerLegalPages(app);
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
