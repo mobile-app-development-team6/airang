@@ -178,6 +178,13 @@ export function describeRequests(schemas: Record<string, SchemaObject>) {
 }
 
 const queryFields: Record<string, SchemaObject> = {
+  district: {
+    type: 'string',
+    maxLength: 80,
+    example: '동작구',
+    description:
+      '주소에서 확인된 구/군 정확 일치 필터. /places/areas 응답의 district를 사용하며 전체는 생략',
+  },
   limit: {
     type: 'integer',
     minimum: 1,

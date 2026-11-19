@@ -16,13 +16,13 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthGuard, CurrentPrincipal } from '../auth/auth.guard.js';
 import type { Principal } from '../auth/auth.service.js';
 import { ContentService } from '../content/content.service.js';
-import { CatalogQueryDto } from '../content/content.dto.js';
 import { ActivitiesService } from '../activities/activities.service.js';
 import { OutingsService } from './outings.service.js';
 import {
   CreateOutingDto,
   PlaceRecommendationQueryDto,
   FamilyFavoritesQueryDto,
+  PlaceQueryDto,
 } from './outings.dto.js';
 import { FamilyFavoritesService } from './favorites.service.js';
 @ApiTags('outings')
@@ -58,7 +58,10 @@ export class OutingsController {
   ) {
     return this.favorites.change(f, p.user.id, id, false);
   }
-  @Get('places') list(@Query() query: CatalogQueryDto) {
+  @Get('places/areas') areas() {
+    return this.service.areas();
+  }
+  @Get('places') list(@Query() query: PlaceQueryDto) {
     return this.content.list('place', query);
   }
   @Get('families/:familyId/place-recommendations') recommend(

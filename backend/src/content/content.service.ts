@@ -4,10 +4,12 @@ import { DataSource } from 'typeorm';
 import type { CatalogQueryDto } from './content.dto.js';
 export const catalogColumns =
   'id,kind,title,description,min_age_months AS "minAgeMonths",max_age_months AS "maxAgeMonths",duration_minutes AS "durationMinutes",required_supplies AS "requiredSupplies",neighborhood,details,source,development_only AS "developmentOnly",updated_at AS "updatedAt"';
+export const placeDistrictSql =
+  "substring(details->>'address' from '([가-힣]+[구군])([[:space:]]|$)')";
 @Injectable()
 export class ContentService {
   constructor(@InjectDataSource() private readonly db: DataSource) {}
-  async list(kind: string, query: CatalogQueryDto) {
+  async list(kind: string, query: CatalogQueryDto & { district?: string }) {
     const values: unknown[] = [kind];
     const where = ['kind=$1', 'published=true'];
     if (
@@ -28,6 +30,8 @@ export class ContentService {
       add('duration_minutes<=?', query.maxDurationMinutes);
     if (query.neighborhood !== undefined)
       add('neighborhood=?', query.neighborhood);
+    if (kind === 'place' && query.district !== undefined)
+      add(`${placeDistrictSql}=?`, query.district);
     values.push(query.limit + 1);
     const rows = await this.db.query(
       `SELECT ${catalogColumns} FROM catalog_items WHERE ${where.join(' AND ')} ORDER BY id LIMIT $${values.length}`,

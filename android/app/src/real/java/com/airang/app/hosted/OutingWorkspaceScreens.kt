@@ -14,11 +14,18 @@ import org.json.JSONObject
     when (f.screen) {
         "places" -> {
             Intro("나들이 장소", "동네에서 함께 갈 곳을 찾아보세요.")
-            AirangField("동네", o.neighborhood, { o.neighborhood = it.take(80) }, "전체 지역은 비워두세요.", enabled = !busy)
-            f.family.children.forEach { c -> PrimaryButton(c.name, { o.child = c.id }, enabled = !busy, secondary = c.id != o.child) }
+            o.areas?.let { areas ->
+                Choices(listOf("전체 지역")+areas.map{it.getString("district")},o.district.ifBlank{"전체 지역"},{if(!busy)o.area(if(it=="전체 지역") "" else it)},"지역 선택")
+                areas.find{it.getString("district")==o.district}?.let { area ->
+                    val names=area.getJSONArray("neighborhoods").rows().map{it.getString("name")}
+                    Choices(listOf("전체 동네")+names,o.neighborhood.ifBlank{"전체 동네"},{if(!busy)o.neighborhood(if(it=="전체 동네") "" else it)},"동네 선택")
+                    if(area.getInt("unassignedNeighborhoodCount")>0) AText("동 이름이 미확인인 ${area.getInt("unassignedNeighborhoodCount")}곳은 지역 전체 조회에 포함돼요.",12)
+                }
+            }
             PrimaryButton("장소 목록 조회", { o.search(false) }, enabled = !busy)
+            if(o.district.isNotBlank() || o.neighborhood.isNotBlank()) PrimaryButton("동네 선택 초기화",o::resetArea,enabled=!busy,secondary=true)
             PrimaryButton("가족이 찜한 장소", { f.sharedPlaces.list(); f.screen = "familyFavorites" }, enabled = !busy, secondary = true)
-            PrimaryButton("아이 맞춤 추천", { o.search(true) }, enabled = !busy && o.child.isNotBlank(), secondary = true)
+            Notice("동네를 기준으로 찾아봐요", "아이 연령·입장 조건은 장소 상세에서 확인해주세요. 이동시간과 유모차 이용 조건은 아직 제공하지 않아요.")
             PrimaryButton("직접 방문 기록", { o.visit(false) }, enabled = !busy && o.child.isNotBlank(), secondary = true)
             PrimaryButton("부모들의 후기", o::community, enabled = !busy, secondary = true)
             if (o.places.items?.isEmpty() == true) Notice("표시할 장소가 없어요", when (o.emptyReason) {
