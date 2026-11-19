@@ -236,6 +236,18 @@ describe('HTTP adapter with a real local HTTP contract fixture', () => {
     });
     expect(calls).toBe(2);
   });
+  it('preserves safe AI voice failure codes', async () => {
+    const failed = await adapter((_request, response) =>
+      json(response, { voiceId: 'voice_1', status: 'failed', errorCode: 'QUOTA_EXCEEDED' }),
+    );
+    expect(await failed.getVoice('voice_1')).toEqual({
+      voiceId: 'voice_1', status: 'failed', errorCode: 'QUOTA_EXCEEDED',
+    });
+    const short = await adapter((_request, response) =>
+      json(response, { code: 'SAMPLE_TOO_SHORT' }, 400),
+    );
+    await expect(short.registerVoice(voiceRequest)).rejects.toMatchObject({ code: 'SAMPLE_TOO_SHORT' });
+  });
   it('aborts a stalled response and keeps timeout distinct', async () => {
     const client = await adapter(() => {}, { timeoutMs: 20 });
     await expect(client.getVoice('voice_1')).rejects.toMatchObject({

@@ -29,7 +29,13 @@ services:
       - key: SUPABASE_MEDIA_BUCKET
         value: airang-media
       - key: AI_ADAPTER
-        value: disabled
+        value: http
+      - key: AI_BASE_URL
+        value: https://airang-ai.onrender.com/v1/
+      - key: AI_AUDIO_HOSTS
+        value: airang-ai.onrender.com
+      - key: AI_API_KEY
+        sync: false
       - key: PUBLIC_SHARING_ENABLED
         value: 'false'
       - key: SWAGGER_ENABLED

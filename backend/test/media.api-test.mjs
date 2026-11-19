@@ -4,8 +4,8 @@ import { readdir, stat, mkdir, rename, rmdir } from 'node:fs/promises';
 import request from 'supertest';
 import sharp from 'sharp';
 import { createApiContext } from './support/api-context.mjs';
-function wav() {
-  const buffer = Buffer.alloc(44 + 32000);
+function wav(seconds = 60) {
+  const buffer = Buffer.alloc(44 + 32000 * seconds);
   buffer.write('RIFF');
   buffer.writeUInt32LE(buffer.length - 8, 4);
   buffer.write('WAVE', 8);
@@ -18,7 +18,7 @@ function wav() {
   buffer.writeUInt16LE(2, 32);
   buffer.writeUInt16LE(16, 34);
   buffer.write('data', 36);
-  buffer.writeUInt32LE(32000, 40);
+  buffer.writeUInt32LE(32000 * seconds, 40);
   return buffer;
 }
 describe('private media upload, sanitization and deletion', () => {
@@ -122,6 +122,9 @@ describe('private media upload, sanitization and deletion', () => {
     await upload(Buffer.alloc(12 * 1024 * 1024 + 1), 'image/png').expect(413);
   });
   it('validates PCM WAV bytes and protects raw enrollment samples from other members', async () => {
+    expect((await upload(wav(1), 'audio/wav', 'voice').expect(400)).body.code).toBe('SAMPLE_TOO_SHORT');
+    const recording = (await upload(wav(1), 'audio/wav', 'recording').expect(201)).body;
+    await auth('delete', `/media/${recording.id}`).expect(204);
     const sample = wav();
     voice = (await upload(sample, 'audio/wav', 'voice').expect(201)).body;
     expect(voice.contentType).toBe('audio/wav');

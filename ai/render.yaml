@@ -19,6 +19,8 @@ services:
         value: elevenlabs
       - key: STORY_WRITER
         value: disabled
+      - key: VOICE_SAMPLE_MIN_SECONDS
+        value: '60'
       # Shared with the backend's AI_API_KEY. Render makes one on first creation.
       - key: AI_SERVICE_KEY
         generateValue: true

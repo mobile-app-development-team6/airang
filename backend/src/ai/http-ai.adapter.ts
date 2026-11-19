@@ -80,7 +80,35 @@ export class HttpAiAdapter implements AiAdapter {
           ...(body ? { body: JSON.stringify(body) } : {}),
         });
         if (!response.ok) {
-          await response.body?.cancel();
+          let upstreamCode: unknown;
+          if ([400, 402, 429].includes(response.status)) {
+            try {
+              if (response.body && response.headers.get('content-type')?.includes('application/json')) {
+                const reader = response.body.getReader();
+                const chunks: Uint8Array[] = [];
+                let length = 0;
+                try {
+                  for (;;) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    length += value.length;
+                    if (length > 4096) break;
+                    chunks.push(value);
+                  }
+                  if (length <= 4096)
+                    upstreamCode = (JSON.parse(Buffer.concat(chunks).toString('utf8')) as { code?: unknown })?.code;
+                } finally {
+                  await reader.cancel();
+                }
+              } else await response.body?.cancel();
+            } catch {
+              // The status still determines the generic error below.
+            }
+          } else await response.body?.cancel();
+          if (upstreamCode === 'SAMPLE_TOO_SHORT')
+            throw new AiError('SAMPLE_TOO_SHORT');
+          if (upstreamCode === 'QUOTA_EXCEEDED')
+            throw new AiError('QUOTA_EXCEEDED');
           if (response.status === 401 || response.status === 403)
             throw new AiError('AUTH_FAILED');
           if (response.status === 404) throw new AiError('NOT_FOUND');
@@ -135,7 +163,18 @@ export class HttpAiAdapter implements AiAdapter {
       !['pending', 'ready', 'failed', 'deleted'].includes(result.status ?? '')
     )
       throw new AiError('INVALID_RESPONSE');
-    return { voiceId: result.voiceId, status: result.status! };
+    if (
+      result.errorCode !== undefined &&
+      (result.status !== 'failed' ||
+        typeof result.errorCode !== 'string' ||
+        !/^[A-Z0-9_]{1,80}$/.test(result.errorCode))
+    )
+      throw new AiError('INVALID_RESPONSE');
+    return {
+      voiceId: result.voiceId,
+      status: result.status!,
+      ...(result.errorCode ? { errorCode: result.errorCode } : {}),
+    };
   }
   private job(value: unknown): JobResult {
     const result = value as JobResult | null;

@@ -11,7 +11,7 @@ internal data class Role(val id: String, val name: String)
 internal data class Line(val id: String, val role: String, val position: Int, val text: String)
 internal data class Book(val row: BookRow, val roles: List<Role>, val lines: List<Line>)
 internal data class Cast(val version: Int, val members: Map<String, String>)
-internal data class Voice(val id: String, val owner: String, val state: String, val simulated: Boolean)
+internal data class Voice(val id: String, val owner: String, val state: String, val simulated: Boolean, val errorCode: String?)
 internal data class Clip(val id: String, val sentence: String, val media: String, val owner: String)
 internal data class Reading(val id: String, val position: Int, val seconds: Int, val version: Int, val completed: Boolean)
 internal data class SoundJob(val id: String, val state: String, val simulated: Boolean, val links: Map<String, String>)
@@ -23,7 +23,7 @@ private fun reading(raw: String) = JSONObject(raw).let {
 private fun cast(raw: String) = JSONObject(raw).let {
     Cast(it.getInt("version"), it.getJSONArray("assignments").rows().associate { row -> row.getString("roleId") to row.getString("memberId") })
 }
-private fun voice(o: JSONObject) = Voice(o.getString("id"), o.getString("ownerId"), o.getString("state"), o.getBoolean("simulated"))
+private fun voice(o: JSONObject) = Voice(o.getString("id"), o.getString("ownerId"), o.getString("state"), o.getBoolean("simulated"), o.optString("errorCode").takeIf { it.isNotBlank() })
 private fun job(raw: String) = JSONObject(raw).let { o ->
     val links = if (o.getBoolean("simulated") || !o.getBoolean("audioReady")) emptyMap() else
         o.getJSONArray("sentences").rows().filter { !it.isNull("audioUrl") && Uri.parse(it.getString("audioUrl")).scheme == "https" }

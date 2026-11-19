@@ -10,7 +10,7 @@ describe('validateEnvironment', () => {
       AI_SERVICE_KEY: KEY,
       VOICE_PROVIDER: 'disabled',
       AI_DATABASE_PATH: '.data/ai.sqlite',
-      VOICE_SAMPLE_MIN_SECONDS: 5,
+      VOICE_SAMPLE_MIN_SECONDS: 60,
       VOICE_SAMPLE_MAX_SECONDS: 120,
       VOICE_REGISTER_WAIT_MS: 3000,
     });

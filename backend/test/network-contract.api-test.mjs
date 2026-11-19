@@ -9,9 +9,9 @@ import { createApiContext } from './support/api-context.mjs';
 import { HttpAiAdapter } from '../dist/ai/http-ai.adapter.js';
 import { seedCatalog } from '../dist/content/catalog-seed.js';
 function wav() {
-  const b = Buffer.alloc(32044);
+  const b = Buffer.alloc(44 + 32000 * 60);
   b.write('RIFF');
-  b.writeUInt32LE(32036, 4);
+  b.writeUInt32LE(b.length - 8, 4);
   b.write('WAVE', 8);
   b.write('fmt ', 12);
   b.writeUInt32LE(16, 16);
@@ -22,7 +22,7 @@ function wav() {
   b.writeUInt16LE(2, 32);
   b.writeUInt16LE(16, 34);
   b.write('data', 36);
-  b.writeUInt32LE(32000, 40);
+  b.writeUInt32LE(32000 * 60, 40);
   return b;
 }
 describe('TCP API and HTTP adapter against an explicit local partner fixture', () => {

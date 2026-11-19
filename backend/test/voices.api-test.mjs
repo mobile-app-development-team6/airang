@@ -7,9 +7,9 @@ import { MockAiAdapter } from '../dist/ai/mock-ai.adapter.js';
 import { AiError } from '../dist/ai/ai.contract.js';
 import { VoicesService } from '../dist/voices/voices.service.js';
 function wav() {
-  const buffer = Buffer.alloc(32044);
+  const buffer = Buffer.alloc(44 + 32000 * 60);
   buffer.write('RIFF');
-  buffer.writeUInt32LE(32036, 4);
+  buffer.writeUInt32LE(buffer.length - 8, 4);
   buffer.write('WAVE', 8);
   buffer.write('fmt ', 12);
   buffer.writeUInt32LE(16, 16);
@@ -20,13 +20,15 @@ function wav() {
   buffer.writeUInt16LE(2, 32);
   buffer.writeUInt16LE(16, 34);
   buffer.write('data', 36);
-  buffer.writeUInt32LE(32000, 40);
+  buffer.writeUInt32LE(32000 * 60, 40);
   return buffer;
 }
 class ControlledAi extends MockAiAdapter {
   failRegistration = false;
   failDeletion = false;
   pendingRegistration = false;
+  lookupError = null;
+  failureCode = null;
   /** @type {Promise<void>|null} */
   hold = null;
   /** @type {(()=>void)|null} */
@@ -44,6 +46,12 @@ class ControlledAi extends MockAiAdapter {
   async deleteVoice(id) {
     if (this.failDeletion) throw new AiError('UNAVAILABLE', true);
     return super.deleteVoice(id);
+  }
+  async getVoice(id) {
+    if (this.lookupError) throw new AiError(this.lookupError, true);
+    if (this.failureCode)
+      return { voiceId: id, status: 'failed', errorCode: this.failureCode };
+    return super.getVoice(id);
   }
   async cancelVoiceRegistration(input) {
     if (this.failDeletion) throw new AiError('UNAVAILABLE', true);
@@ -169,9 +177,21 @@ describe('voice consent, persistence, compensation and family revocation', () =>
     ).body;
     expect(retried.id).toBe(voice.id);
     expect(retried.state).toBe('pending');
+    adapter.lookupError = 'TIMEOUT';
+    expect((await auth('get', `/voices/${voice.id}`).expect(503)).body.code).toBe('VOICE_LOOKUP_FAILED');
+    expect((await ctx.source.query('SELECT state FROM voice_profiles WHERE id=$1', [voice.id]))[0].state).toBe('pending');
+    adapter.lookupError = null;
     expect(
       (await auth('get', `/voices/${voice.id}`).expect(200)).body.state,
     ).toBe('ready');
+    adapter.lookupError = 'UNAVAILABLE';
+    await auth('get', `/voices/${voice.id}`).expect(503);
+    expect((await ctx.source.query('SELECT state FROM voice_profiles WHERE id=$1', [voice.id]))[0].state).toBe('ready');
+    adapter.lookupError = null;
+    adapter.failureCode = 'QUOTA_EXCEEDED';
+    const failed = (await auth('get', `/voices/${voice.id}`).expect(200)).body;
+    expect(failed).toMatchObject({ state: 'failed', errorCode: 'QUOTA_EXCEEDED' });
+    adapter.failureCode = null;
     expect(adapter.lastInput.sampleContentType).toBe('audio/wav');
     expect(Buffer.from(adapter.lastInput.sampleBase64, 'base64')).toEqual(
       wav(),
