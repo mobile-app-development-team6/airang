@@ -2,7 +2,7 @@
 
 AIRANG 백엔드가 호출하는 AI 서비스입니다. NestJS 12 기반 TypeScript 서버이며, 백엔드의 `AI_ADAPTER=http` 모드가 [AI 서비스 HTTP v1 계약](../backend/docs/ai-contract.md)에 따라 이 서비스를 호출합니다. 앱(Android)은 이 서비스를 직접 호출하지 않습니다.
 
-계약의 6개 경로(목소리 4개, 동화 생성 작업 2개)와 오디오 링크를 모두 구현했습니다. 음성 공급자는 Mock과 ElevenLabs 두 가지입니다. Mock의 오디오는 사람 목소리가 아니라 신호음입니다. ElevenLabs는 실제 서비스로 목소리 만들기 · 읽기 · 삭제를 확인했고, 확인한 범위는 [docs/elevenlabs.md](docs/elevenlabs.md)에 있습니다.
+계약의 6개 경로(목소리 4개, 동화 생성 작업 2개)와 오디오 링크를 모두 구현했습니다. 음성 공급자는 Mock과 ElevenLabs 두 가지입니다. Mock의 오디오는 사람 목소리가 아니라 신호음입니다. ElevenLabs는 실제 서비스로 목소리 만들기 · 읽기 · 삭제를 확인했고, 확인한 범위는 [docs/elevenlabs.md](docs/elevenlabs.md)에 있습니다. **사람의 녹음(5~60초)으로 만든 목소리는 본인이 듣기에 닮지 않았습니다.** 녹음이 길수록 나았고, ElevenLabs는 1분 이상을 요구합니다.
 
 계약에 없는 추가 경로로 놀이 기록을 세 문장 이야기로 바꾸는 `short-stories`가 있습니다. 기본값은 템플릿으로 답하고, `STORY_WRITER=openai`로 켜면 OpenAI 모델이 씁니다. 백엔드에는 이 경로를 부르는 코드가 아직 없습니다.
 
@@ -48,11 +48,12 @@ Windows PowerShell에서는 `Copy-Item .env.example .env`를 사용합니다. `.
 | `ELEVENLABS_TIMEOUT_MS` | `30000` | ElevenLabs 요청 하나의 제한 시간(ms). 1000~120000 |
 | `AI_DATABASE_PATH` | `.data/ai.sqlite` | 목소리 · 작업 · 이야기 기록과 멱등 키를 저장하는 SQLite 파일. 없으면 만들고, `.data/`는 Git에 포함되지 않습니다. `:memory:`는 테스트용입니다. |
 | `MOCK_SYNTHESIS_DELAY_MS` | `0` | `mock` 전용. 문장 하나를 만드는 데 걸리는 시간(ms)을 흉내 냅니다. 0~10000 |
-| `VOICE_SAMPLE_MIN_SECONDS` | `5` | 목소리 샘플의 최소 길이(초). Android 앱의 최소 녹음 길이와 같습니다. 1~300 |
+| `VOICE_SAMPLE_MIN_SECONDS` | `5` | 목소리 샘플의 최소 길이(초). 1~300. 받는 길이일 뿐이고, 닮은 목소리가 되려면 1분 이상이 필요합니다([docs/elevenlabs.md](docs/elevenlabs.md)). |
 | `VOICE_SAMPLE_MAX_SECONDS` | `120` | 목소리 샘플의 최대 길이(초). 1~300 |
 | `AI_AUDIO_DIR` | `.data/audio` | 생성한 문장 오디오를 저장하는 폴더 |
 | `AUDIO_PUBLIC_BASE_URL` | `http://localhost:<PORT>/v1` | 플레이어가 오디오를 받는 주소. 운영에서는 https 필수이고, 호스트를 백엔드 `AI_AUDIO_HOSTS`에 넣어야 합니다. |
 | `AUDIO_URL_TTL_SECONDS` | `300` | 오디오 링크 유효 시간(초). 30~3600 |
+| `KEEP_AWAKE_MINUTES` | `0` | 0이 아니면 그 간격(분)으로 `AUDIO_PUBLIC_BASE_URL`의 `/health`를 요청해 무료 호스트가 서비스를 재우지 않게 합니다. 0~14. [docs/deployment.md](docs/deployment.md) |
 | `TTS_CONCURRENCY` | `3` | 공급자 동시 호출 수. 1~10 |
 | `TTS_RETRY_BASE_MS` | `1000` | 첫 재시도 전 대기(ms). 이후 두 배씩 늘려 3번 재시도. 0~10000 |
 | `JOB_SUBMIT_WAIT_MS` | `1000` | 동화 작업 요청이 응답 전에 기다리는 시간(ms). 0~4500 |
@@ -137,13 +138,15 @@ AI_ALLOW_LOCAL_HTTP=true
 
 ## 배포
 
-백엔드와 같은 방식(Render 무료 서버, Docker)으로 올릴 수 있게 `Dockerfile`, `render.yaml`, 시작 스크립트(`scripts/start-hosted.mjs`)를 두었습니다. **아직 올리지는 않았습니다.** 환경 변수, 순서, 백엔드에서 바꿀 값은 [배포 문서](docs/deployment.md)에 있습니다.
+백엔드와 같은 방식(Render 무료 서버, Docker)으로 올릴 수 있게 `Dockerfile`, `render.yaml`, 시작 스크립트(`scripts/start-hosted.mjs`)를 두었습니다. **2026-11-19에 Render에 올렸고**(`https://airang-ai.onrender.com`), 백엔드와는 아직 연결하지 않았습니다. 환경 변수, 순서, 백엔드에서 바꿀 값, 올린 결과는 [배포 문서](docs/deployment.md)에 있습니다.
 
 ```bash
 docker build -t airang-ai .
 ```
 
 무료 서버는 쉬었다 깨어날 때마다 디스크를 지웁니다. 만든 오디오와 작업 기록은 사라지고, 목소리 기록은 ElevenLabs의 목소리 목록에서 다시 찾습니다. 기록에 없는 목소리를 ElevenLabs에 확인하지 못했을 때는 404가 아니라 503 `VOICE_LOOKUP_FAILED`로 답합니다.
+
+`KEEP_AWAKE_MINUTES`를 넣으면 서비스가 그 간격으로 자기 공개 주소의 상태 확인을 요청해 잠들지 않게 합니다. 기본은 꺼짐이고, 켜면 호스트의 무료 실행 시간을 한 달 내내 씁니다. Render에서의 효과는 아직 확인하지 못했습니다.
 
 ## 확인 및 빌드
 

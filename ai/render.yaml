@@ -25,3 +25,6 @@ services:
       # Typed into the Render dashboard, never committed.
       - key: ELEVENLABS_API_KEY
         sync: false
+      # KEEP_AWAKE_MINUTES is left out on purpose: staying awake uses the
+      # workspace's free hours all month, so the account owner turns it on in
+      # the dashboard. See docs/deployment.md.
