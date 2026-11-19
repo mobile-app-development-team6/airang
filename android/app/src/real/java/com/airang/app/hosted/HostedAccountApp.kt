@@ -16,6 +16,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.airang.app.domain.Screen
 import com.airang.app.domain.IdentityRules
@@ -36,6 +38,7 @@ import java.time.ZoneId
             key(s.signedIn, s.form, s.data?.selected?.family?.id, if (s.form == "desk") vm.desk?.screen else if (s.form == "play") vm.playFlow?.screen else vm.storyFlow?.takeIf { s.form == "stories" }?.page) {
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     s.error?.let { Notice("확인해주세요", it) }
+                    s.message?.let { Notice("안내",it) }
                     when {
                         s.deletion != null -> DeletionStatus(vm, s)
                         s.needsLoad -> {
@@ -73,12 +76,28 @@ import java.time.ZoneId
 
 @Composable private fun AuthForm(s: AccountUi, vm: HostedAccountModel) {
     val signup = s.form == "signup"
+    val context=LocalContext.current
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
     var adult by rememberSaveable { mutableStateOf(false) }
-    BackHandler(signup) { vm.form(null) }
+    var accepted by rememberSaveable { mutableStateOf(listOf<String>()) }
+    val documents=s.options?.optJSONArray("policies")?.rows().orEmpty()
+    val readyConsents=documents.filter{it.getBoolean("required")}.all{it.getString("id") in accepted}
+    fun consentPayload()=org.json.JSONArray(documents.map{json("policyId" to it.getString("id"),"version" to it.getString("version"),"accepted" to (it.getString("id") in accepted))})
+    BackHandler(signup || s.form=="reset") { vm.form(null) }
+    if(s.form=="reset"){
+        var until by rememberSaveable { mutableLongStateOf(0L) }
+        var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+        LaunchedEffect(until){while(now<until){kotlinx.coroutines.delay(1000);now=System.currentTimeMillis()}}
+        Intro("비밀번호 재설정","가입한 이메일로 안내를 요청합니다. 메일 링크에서 새 비밀번호를 저장한 뒤 앱으로 돌아와 로그인해주세요.")
+        AirangField("이메일",email,{email=it.take(254)},"",singleLine=true,enabled=!s.busy,keyboardType=KeyboardType.Email)
+        if(s.options?.optBoolean("passwordResetEnabled")!=true) Notice("재설정 메일을 준비 중이에요","이메일 발송 설정이 완료되면 이용할 수 있어요.")
+        PrimaryButton(if(now<until) "${((until-now+999)/1000)}초 후 다시 요청" else "재설정 안내 요청",{until=System.currentTimeMillis()+60000;now=System.currentTimeMillis();vm.requestReset(email)},enabled=!s.busy&&now>=until&&IdentityRules.validEmail(email)&&s.options?.optBoolean("passwordResetEnabled")==true,loading=s.busy)
+        PrimaryButton("로그인으로 돌아가기",{vm.form(null)},enabled=!s.busy,secondary=true)
+        return
+    }
     Feature(if (signup) "우리 가족의 첫걸음" else "다시 만나 반가워요", if (signup) "보호자 계정을 만들어주세요." else "이메일로 우리 가족의 하루를 이어가요.", "smile", 72.dp, assetFile = "auth_smile_72")
     AirangField("이메일", email, { email = it.take(254) }, "", singleLine = true, enabled = !s.busy, keyboardType = KeyboardType.Email)
     if (signup) AirangField("닉네임", name, { name = it.take(80) }, "가족에게 보이는 이름이에요.", singleLine = true, enabled = !s.busy)
@@ -87,10 +106,14 @@ import java.time.ZoneId
         AirangField("비밀번호 확인", confirmation, { confirmation = it.take(128) }, "", singleLine = true,
             keyboardType = KeyboardType.Password, transformation = PasswordVisualTransformation(), enabled = !s.busy)
         Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(adult, { adult = it }, enabled = !s.busy); AText("성인 보호자입니다.") }
+        if(s.options?.optBoolean("registrationEnabled")!=true) Notice("신규 가입을 준비 중이에요","정식 이용약관과 개인정보 안내 등록 후 가입할 수 있어요.")
+        PolicyChoices(documents,accepted,!s.busy){id->accepted=if(id in accepted)accepted-id else accepted+id}
     }
-    PrimaryButton(if (signup) "계정 만들기" else "로그인", { vm.authenticate(email, password, if (signup) name else null) },
+    PrimaryButton(if (signup) "계정 만들기" else "로그인", { vm.authenticate(email, password, if (signup) name else null,if(signup)consentPayload() else null) },
         enabled = !s.busy && IdentityRules.validEmail(email) && IdentityRules.validPassword(password) &&
-            (!signup || (adult && name.isNotBlank() && password == confirmation)), loading = s.busy)
+            (!signup || (adult && name.isNotBlank() && password == confirmation && readyConsents && s.options?.optBoolean("registrationEnabled")==true)), loading = s.busy)
+    PrimaryButton("Google로 계속하기",{vm.google(context,consents=if(signup)consentPayload() else null)},enabled=!s.busy&&s.options?.optBoolean("googleEnabled")==true&&(!signup||(adult&&readyConsents&&s.options.optBoolean("registrationEnabled"))),secondary=true)
+    if(!signup) PrimaryButton("비밀번호를 잊었어요",{vm.form("reset")},enabled=!s.busy,secondary=true)
     PrimaryButton(if (signup) "로그인으로 돌아가기" else "회원가입", { vm.form(if (signup) null else "signup") }, enabled = !s.busy, secondary = true)
 }
 
@@ -113,7 +136,7 @@ import java.time.ZoneId
         }, manage = { id -> vm.openDesk { f -> f.detail(id) } }) }
         return
     }
-    val back = { vm.form(if (form in setOf("withdraw", "favorites", "familyFavorites")) "my" else null) }
+    val back = { vm.form(if (form in setOf("withdraw", "favorites", "familyFavorites","consents")) "my" else null) }
     BackHandler(form != null) { if (enabled) back() }
     when {
         form == "newFamily" || form == "join" -> {
@@ -139,6 +162,7 @@ import java.time.ZoneId
             Intro("마이", data.me.name)
             MyRow("내 프로필", data.me.email) { vm.form("profile") }
             MyRow("앱 설정", "›") { vm.form("settings") }
+            MyRow("약관 문서·동의 내역","›") {if(enabled)vm.policies()}
             MyRow("내 찜 목록", "›") { if (enabled) { vm.form("favorites"); vm.my.list() } }
             if (family != null) MyRow("가족이 찜한 장소",family.family.name) { if(enabled){vm.form("familyFavorites");vm.desk?.sharedPlaces?.list()} }
             MyRow("회원 탈퇴", "›") { vm.form("withdraw") }
@@ -146,6 +170,15 @@ import java.time.ZoneId
         }
         form == "favorites" -> Favorites(vm.my, s.busy)
         form == "familyFavorites" -> vm.desk?.let { Favorites(it.sharedPlaces,s.busy) }
+        form == "consents" -> {
+            Intro("약관 문서·동의 내역","동의한 문서 버전과 저장 시각을 확인할 수 있어요.")
+            vm.consentHistory.orEmpty().forEach { r -> WhiteCard { AText("${r.getString("policyId")} · ${r.getString("version")}",16,true);AText(if(r.getBoolean("accepted")) "동의" else "동의하지 않음");AText(r.getString("recordedAt"),12) } }
+            if(vm.consentHistory?.isEmpty()==true)AText("저장된 동의 내역이 없어요. 과거 동의를 임의로 생성하지 않아요.")
+            val docs=s.options?.optJSONArray("policies")?.rows().orEmpty()
+            var selected by rememberSaveable { mutableStateOf(listOf<String>()) }
+            PolicyChoices(docs,selected,enabled){id->selected=if(id in selected)selected-id else selected+id}
+            if(docs.isNotEmpty()) PrimaryButton("현재 문서 동의 저장",{vm.saveConsents(org.json.JSONArray(docs.map{json("policyId" to it.getString("id"),"version" to it.getString("version"),"accepted" to (it.getString("id") in selected))}))},enabled=enabled&&docs.filter{it.getBoolean("required")}.all{it.getString("id") in selected})
+        }
         form == "withdraw" -> Withdraw(vm, s.busy)
         form == "noFamilyRecords" -> Notice("가족을 연결해주세요", "홈에서 가족을 만들거나 초대로 참여하면 활동 기록을 볼 수 있어요.")
         form == "together" -> {
@@ -206,6 +239,8 @@ import java.time.ZoneId
 }
 
 @Composable private fun Profile(me: Account, vm: HostedAccountModel, enabled: Boolean) {
+    val context=LocalContext.current
+    var password by remember {mutableStateOf("")}
     var name by rememberSaveable { mutableStateOf(me.name) }
     var addressAs by rememberSaveable { mutableStateOf(me.addressAs) }
     var neighborhood by rememberSaveable { mutableStateOf(me.neighborhood) }
@@ -214,6 +249,19 @@ import java.time.ZoneId
     AirangField("가족 안 호칭",addressAs,{addressAs=it.take(20)},"엄마·아빠·할머니 등 (선택)",singleLine=true,enabled=enabled)
     AirangField("선택한 동네",neighborhood,{neighborhood=it.take(80)},"구·동 단위로 입력해주세요. (선택)",singleLine=true,enabled=enabled)
     PrimaryButton("프로필 저장", { vm.profile(name,addressAs,neighborhood) }, enabled = enabled && name.isNotBlank() && (name.trim() != me.name || addressAs.trim() != me.addressAs || neighborhood.trim() != me.neighborhood))
+    if(me.googleLinked)AText("Google 계정이 연결되어 있어요.") else if(me.passwordEnabled){
+        AirangField("Google 연결용 현재 비밀번호",password,{password=it.take(128)},"현재 계정과 같은 이메일의 Google 계정을 선택해주세요.",singleLine=true,enabled=enabled,keyboardType=KeyboardType.Password,transformation=PasswordVisualTransformation())
+        PrimaryButton("Google 계정 연결",{vm.google(context,"link",password);password=""},enabled=enabled&&IdentityRules.validPassword(password),secondary=true)
+    }
+}
+
+@Composable private fun PolicyChoices(documents:List<org.json.JSONObject>,selected:List<String>,enabled:Boolean,toggle:(String)->Unit){
+    val uri=LocalUriHandler.current
+    documents.forEach { d ->
+        val id=d.getString("id")
+        Row(verticalAlignment=Alignment.CenterVertically){Checkbox(id in selected,{toggle(id)},enabled=enabled);AText("${d.getString("title")} (${if(d.getBoolean("required")) "필수" else "선택"}) · ${d.getString("version")}")}
+        PrimaryButton("${d.getString("title")} 문서 보기",{uri.openUri(d.getString("url"))},enabled=enabled,secondary=true)
+    }
 }
 
 @Composable private fun SettingsForm(current: Settings, vm: HostedAccountModel, enabled: Boolean) {

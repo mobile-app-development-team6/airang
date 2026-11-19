@@ -54,11 +54,25 @@ export async function createApiContext(prefix = 'api', options = {}) {
     const builder = Test.createTestingModule({
       imports: [AppModule],
     });
-    const config = new ConfigService(validateEnvironment({ ...process.env }));
+    const config = new ConfigService(
+      validateEnvironment({ ...process.env, ...options.config }),
+    );
     config.skipProcessEnv = true;
     builder.overrideProvider(ConfigService).useValue(config);
     if (options.aiAdapter)
       builder.overrideProvider(AI_ADAPTER).useValue(options.aiAdapter);
+    if (options.googleIdentity)
+      builder
+        .overrideProvider(
+          (await import('../../dist/auth/google.identity.js')).GOOGLE_IDENTITY,
+        )
+        .useValue(options.googleIdentity);
+    if (options.resetMailer)
+      builder
+        .overrideProvider(
+          (await import('../../dist/auth/reset.mailer.js')).RESET_MAILER,
+        )
+        .useValue(options.resetMailer);
     const module = await builder.compile();
     app = module.createNestApplication();
     const swagger = configureApi(app);
@@ -72,12 +86,24 @@ export async function createApiContext(prefix = 'api', options = {}) {
       swagger,
       close,
       async user(name) {
+        const policyDocuments = JSON.parse(
+          String(options.config?.AUTH_POLICY_DOCUMENTS || '[]'),
+        );
         const response = await request(http)
           .post('/api/v1/auth/register')
           .send({
             email: `${name}@example.test`,
             password: 'test-password-only-123',
             displayName: name,
+            ...(policyDocuments.length
+              ? {
+                  consents: policyDocuments.map((p) => ({
+                    policyId: p.id,
+                    version: p.version,
+                    accepted: true,
+                  })),
+                }
+              : {}),
           });
         if (response.status !== 201)
           throw new Error(`Registration failed ${response.status}`);

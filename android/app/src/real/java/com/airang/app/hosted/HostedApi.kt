@@ -83,12 +83,15 @@ internal class HostedApi(private val transport: Transport, private val store: Se
         return Tokens(response.getString("accessToken"), response.getString("refreshToken"),
             now() + response.getLong("expiresIn") * 1000).also(store::save)
     }
-    suspend fun authenticate(email: String, password: String, name: String?) = locked {
+    suspend fun authenticate(email: String, password: String, name: String?, consents: JSONArray? = null) = locked {
         val body = json("email" to email.trim(), "password" to password)
         if (name != null) body.put("displayName", name.trim())
+        if (name != null && consents != null) body.put("consents",consents)
         persist(transport.send("POST", if (name == null) "auth/login" else "auth/register", body, null))
         Unit
     }
+    suspend fun publicRequest(method:String,path:String,body:JSONObject?=null)=withContext(Dispatchers.IO){transport.send(method,path,body,null)}
+    suspend fun googleLogin(body:JSONObject)=locked{persist(transport.send("POST","auth/google",body,null));Unit}
     private fun rotate(tokens: Tokens): Tokens = try {
         persist(transport.send("POST", "auth/refresh", json("refreshToken" to tokens.refresh), null))
     } catch (e: ApiError) {

@@ -178,6 +178,81 @@ const deletion = {
 
 // Explicit wire contracts for SQL/adapter responses that Nest cannot infer from return types.
 export const responseSchemas: Record<string, SchemaObject> = {
+  AuthOptions: object(
+    {
+      googleEnabled: boolean('Google 로그인 사용 가능 여부'),
+      googleClientId: nullable(
+        text(
+          'Credential Manager에 사용할 Google web client ID',
+          '123-example.apps.googleusercontent.com',
+        ),
+      ),
+      passwordResetEnabled: boolean('메일 재설정 사용 가능 여부'),
+      registrationEnabled: boolean('현재 문서로 신규 가입 가능 여부'),
+      policies: array(
+        object(
+          {
+            id: choice('약관 식별자', ['terms', 'privacy', 'marketing']),
+            title: text('문서 제목', '이용약관'),
+            version: text('문서 버전', '2026-11-19'),
+            url: text('정식 문서 HTTPS URL', 'https://example.com/terms'),
+            required: boolean('필수 동의 여부', true),
+          },
+          '현재 게시된 문서',
+        ),
+      ),
+    },
+    '로그인 전 서버 기능·정식 정책 메타데이터',
+  ),
+  GoogleChallenge: object(
+    {
+      id: uuid('challengeId로 전달'),
+      nonce: text(
+        'Credential Manager setNonce에 전달할 일회용 값',
+        'N'.repeat(43),
+      ),
+      expiresAt: timestamp('5분 후 만료'),
+    },
+    'Google 로그인 nonce',
+  ),
+  GoogleLinked: object(
+    { linked: { ...boolean('연결 성공', true), enum: [true] } },
+    'Google 연결 결과',
+  ),
+  AuthMethods: object(
+    {
+      passwordEnabled: boolean('비밀번호 사용 가능 여부', true),
+      googleLinked: boolean('Google 연결 여부'),
+    },
+    '내 인증 수단',
+  ),
+  ResetAccepted: object(
+    {
+      accepted: { ...boolean('요청 접수', true), enum: [true] },
+      message: text(
+        '계정 유무와 관계없는 동일 안내',
+        '가입된 이메일이라면 재설정 안내를 요청했습니다. 도착하지 않으면 잠시 후 다시 시도해주세요.',
+      ),
+    },
+    '메일 발송 완료나 계정 존재를 의미하지 않습니다.',
+  ),
+  PolicyHistory: object(
+    {
+      items: array(
+        object(
+          {
+            policyId: choice('문서 id', ['terms', 'privacy', 'marketing']),
+            version: text('제출한 문서 버전', '2026-11-19'),
+            accepted: boolean('실제 동의 여부', true),
+            url: text('동의 당시 문서 URL', 'https://example.com/terms'),
+            recordedAt: timestamp('서버가 기록한 동의 시각'),
+          },
+          '변경되지 않는 약관 동의 이력',
+        ),
+      ),
+    },
+    '내 약관 동의 이력',
+  ),
   PlaceAreas: object(
     {
       items: array(

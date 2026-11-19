@@ -54,6 +54,9 @@ kotlin {
 }
 
 dependencies {
+    add("realImplementation", "androidx.credentials:credentials:1.6.0")
+    add("realImplementation", "androidx.credentials:credentials-play-services-auth:1.6.0")
+    add("realImplementation", "com.google.android.libraries.identity.googleid:googleid:1.2.0")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.compose.ui:ui:1.10.4")
     implementation("androidx.compose.animation:animation:1.10.4")

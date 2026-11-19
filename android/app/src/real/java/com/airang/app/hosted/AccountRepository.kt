@@ -14,7 +14,7 @@ internal data class Member(val id: String, val name: String, val owner: Boolean)
 internal data class Child(val id: String, val name: String, val birthDate: String)
 internal data class Supply(val id: String, val name: String, val available: Boolean)
 internal data class Settings(val notifications: Boolean, val weekly: Boolean, val locale: String)
-internal data class Account(val id: String, val name: String, val email: String, val settings: Settings, val addressAs: String = "", val neighborhood: String = "")
+internal data class Account(val id: String, val name: String, val email: String, val settings: Settings, val addressAs: String = "", val neighborhood: String = "",val passwordEnabled:Boolean=true,val googleLinked:Boolean=false)
 internal class Invite(val id: String, val expiry: String, val token: String? = null)
 internal data class FamilyDetails(val family: Family, val members: List<Member>, val children: List<Child>, val supplies: List<Supply>, val invite: Invite?)
 internal data class AccountData(val me: Account, val families: List<Family>, val selected: FamilyDetails?)
@@ -28,8 +28,9 @@ internal class AccountRepository(context: Context, private val api: HostedApi) {
         val user = JSONObject(api.request("GET", "users/me/profile"))
         val userId = user.getString("id")
         val settings = JSONObject(api.request("GET", "users/me/settings"))
+        val methods = JSONObject(api.request("GET","users/me/auth-methods"))
         val me = Account(userId, user.getString("displayName"), user.getString("email"),
-            Settings(settings.getBoolean("notificationsEnabled"), settings.getBoolean("weeklyReportEnabled"), settings.getString("locale")),user.optString("addressAs"),user.optString("neighborhood"))
+            Settings(settings.getBoolean("notificationsEnabled"), settings.getBoolean("weeklyReportEnabled"), settings.getString("locale")),user.optString("addressAs"),user.optString("neighborhood"),methods.getBoolean("passwordEnabled"),methods.getBoolean("googleLinked"))
         val families = JSONArray(api.request("GET", "families")).rows().map {
             Family(it.getString("id"), it.getString("name"), it.getString("role") == "owner")
         }

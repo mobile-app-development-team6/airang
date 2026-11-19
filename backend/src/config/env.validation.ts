@@ -1,4 +1,5 @@
 type Environment = Record<string, unknown>;
+import { authSettings } from '../auth/auth.settings.js';
 
 export function validateEnvironment(env: Environment): Environment {
   const nodeEnv = env.NODE_ENV ?? 'development';
@@ -31,6 +32,7 @@ export function validateEnvironment(env: Environment): Environment {
   }
 
   const swaggerSetting = env.SWAGGER_ENABLED;
+  authSettings({ ...env, NODE_ENV: nodeEnv });
   if (
     env.PUBLIC_SHARING_ENABLED !== undefined &&
     env.PUBLIC_SHARING_ENABLED !== 'true' &&

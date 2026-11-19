@@ -21,6 +21,70 @@ const upload =
 const activity =
   'play/story는 종류에 맞는 contentId가 필수이며 title은 보내지 않습니다. outing은 장소 contentId 또는 직접 입력한 title 중 하나를 사용합니다. memory는 title이 필수입니다. neighborhood는 outing에서만 허용됩니다. durationSeconds는 초 단위입니다. photoMediaIds는 같은 가족의 준비된 이미지 최대 5개입니다.';
 export const operationContracts: Record<string, OperationContract> = {
+  IdentityController_options: [
+    '로그인·가입 기능과 약관 조회',
+    '로그인 전 기능 활성 상태와 현재 약관 문서 id·URL·버전을 조회합니다. production에서 정식 약관이 미등록이면 신규 가입은 비활성화됩니다. Google web client ID는 공개 식별자이며 비밀 키가 아닙니다.',
+    'AuthOptions',
+    { 429: '인증 요청 횟수 초과' },
+  ],
+  IdentityController_challenge: [
+    'Google 로그인용 일회용 nonce 발급',
+    'Google 기능 활성화 후 호출합니다. id는 challengeId로 보관하고 nonce는 Android Credential Manager의 setNonce에 전달합니다. 5분간 유효하며 성공한 로그인·연결·탈퇴 재인증에서 한 번만 사용할 수 있습니다.',
+    'GoogleChallenge',
+    { 503: 'GOOGLE_NOT_CONFIGURED', 429: '인증 요청 횟수 초과' },
+  ],
+  IdentityController_google: [
+    'Google 계정으로 로그인·가입',
+    '공식 Google ID token과 발급받은 challengeId를 보냅니다. 서명·issuer·audience·만료·이메일 검증·nonce를 확인하고 AIRANG opaque 토큰을 발급합니다. 신규 계정은 현재 약관별 동의가 필요합니다. 같은 이메일의 기존 계정은 자동 연결하지 않습니다.',
+    'TokenResponse',
+    {
+      401: 'GOOGLE_TOKEN_INVALID 또는 GOOGLE_CHALLENGE_INVALID',
+      409: 'GOOGLE_LINK_REQUIRED 또는 GOOGLE_ACCOUNT_CONFLICT',
+      503: 'GOOGLE_NOT_CONFIGURED 또는 POLICY_NOT_CONFIGURED',
+      429: '인증 요청 횟수 초과',
+    },
+  ],
+  IdentityController_link: [
+    '기존 계정에 Google 연결',
+    '먼저 기존 계정으로 로그인합니다. 현재 비밀번호와 새 Google challengeId·idToken으로 재확인합니다. Google 이메일과 현재 계정 이메일이 일치해야 하며 다른 계정에 연결된 Google ID는 사용할 수 없습니다.',
+    'GoogleLinked',
+    {
+      401: 'INVALID_CREDENTIALS 또는 GOOGLE_TOKEN_INVALID',
+      409: 'GOOGLE_ACCOUNT_CONFLICT',
+      503: 'GOOGLE_NOT_CONFIGURED',
+      429: '인증 요청 횟수 초과',
+    },
+  ],
+  IdentityController_methods: [
+    '내 로그인 수단 조회',
+    '비밀번호 로그인 가능 여부와 Google 연결 여부를 확인합니다. Google 신규 계정은 비밀번호가 없으므로 탈퇴 시 새 Google 토큰으로 재인증하거나 비밀번호 재설정 후 비밀번호를 사용할 수 있습니다.',
+    'AuthMethods',
+    { 429: '인증 요청 횟수 초과' },
+  ],
+  IdentityController_consents: [
+    '내 약관 동의 이력',
+    '내가 제출한 약관별 id·버전·동의 여부·서버 기록 시각·문서 URL을 조회합니다. 과거 계정의 동의를 추정하여 생성하지 않습니다.',
+    'PolicyHistory',
+    { 429: '인증 요청 횟수 초과' },
+  ],
+  IdentityController_consent: [
+    '현재 약관 동의 기록',
+    'auth/options에서 받은 현재 문서별 버전과 동의 여부를 보냅니다. 필수 문서는 true, 선택 문서는 실제 선택을 기록하며 이전 이력을 덮어쓰지 않습니다.',
+    'PolicyHistory',
+    { 503: 'POLICY_NOT_CONFIGURED', 429: '인증 요청 횟수 초과' },
+  ],
+  IdentityController_reset: [
+    '비밀번호 재설정 메일 요청',
+    '이메일을 보내면 계정 유무·메일 실패·주소별 60초 재요청 제한과 무관하게 같은 202 안내를 반환합니다. 실제 메일은 응답과 분리해 처리하며 링크의 토큰은 15분간 한 번만 유효합니다. 토큰을 API 응답·로그에 반환하지 않습니다.',
+    'ResetAccepted',
+    { 503: 'PASSWORD_RESET_NOT_CONFIGURED', 429: '인증 요청 횟수 초과' },
+  ],
+  IdentityController_confirm: [
+    '새 비밀번호 저장',
+    '메일의 일회용 token과 12~128자 새 password를 보냅니다. 성공 시 기존 access/refresh 세션을 모두 폐기합니다. 이미 사용·만료된 토큰은 400이며 Google 계정도 비밀번호를 설정할 수 있습니다.',
+    undefined,
+    { 503: 'PASSWORD_RESET_NOT_CONFIGURED', 429: '인증 요청 횟수 초과' },
+  ],
   OutingsController_areas: [
     '선택 가능한 장소 지역',
     '현재 게시된 장소의 주소에서 확인된 구/군과 저장된 동 이름·건수를 반환합니다. 좌표·연령·시간 미확인 장소도 포함하며 이름이 확인되지 않은 지역은 추정하지 않고 건수로 구분합니다. 목록의 이름을 /places의 district/neighborhood에 정확히 전달하세요.',
@@ -61,6 +125,7 @@ export const operationContracts: Record<string, OperationContract> = {
     'TokenResponse',
     {
       409: 'EMAIL_EXISTS: 이미 가입된 이메일입니다.',
+      503: 'POLICY_NOT_CONFIGURED: 정식 약관이 미등록된 production에서는 신규 가입 비활성화',
       429: '인증 요청 횟수 초과',
     },
   ],
@@ -445,10 +510,11 @@ export const operationContracts: Record<string, OperationContract> = {
   ],
   AccountsController_remove: [
     '회원 탈퇴',
-    '현재 비밀번호와 confirm=true로 탈퇴합니다. 세션은 즉시 폐기됩니다. 다른 구성원이 있는 가족의 마지막 owner는 권한을 이전해야 합니다. 응답의 id와 receipt를 보관하여 삭제 상태를 조회하세요.',
+    '현재 password 또는 새 Google idToken·challengeId 중 하나와 confirm=true로 재인증합니다. Google 토큰은 이 계정에 연결된 subject와 일치해야 합니다. 세션은 즉시 폐기됩니다. 다른 구성원이 있는 가족의 마지막 owner는 권한을 이전해야 합니다. 응답의 id와 receipt를 보관하여 삭제 상태를 조회하세요.',
     'AccountDeletionReceipt',
     {
       409: 'TRANSFER_FAMILY_OWNERSHIP 또는 ACCOUNT_CHANGED_RETRY',
+      503: 'GOOGLE_NOT_CONFIGURED: Google 재인증 설정 미완료',
       429: '탈퇴 요청은 분당 5회로 제한됩니다.',
     },
   ],

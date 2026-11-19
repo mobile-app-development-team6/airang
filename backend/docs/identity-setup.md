@@ -1,0 +1,70 @@
+# Google 로그인·메일 재설정·약관 설정
+
+서버와 Android 실제 모드의 연동 코드는 구현되어 있습니다. 외부 계정·메일·정식 문서는 아래 설정을 완료해야 활성화됩니다. `GET /api/v1/auth/options`에서 실제 활성 여부를 확인합니다. AI와 공개 후기 설정은 변경하지 않습니다.
+
+## 1. 정식 약관 문서 게시
+
+팀이 확정한 이용약관과 개인정보 처리 안내를 각각 공개 HTTPS URL로 게시하고 문서 버전을 정합니다. 이 구현은 법률 문구나 과거 사용자의 동의를 생성하지 않습니다. 문서 URL은 해당 버전 내용을 계속 확인할 수 있는 주소를 권장합니다.
+
+Render 환경 변수 `AUTH_POLICY_DOCUMENTS`에 아래 구조의 JSON 배열을 넣습니다. 예시 주소를 실제 문서 주소로 교체해야 합니다.
+
+```json
+[
+  {"id":"terms","title":"이용약관","version":"2026-11-19","url":"https://YOUR-DOMAIN/terms/2026-11-19","required":true},
+  {"id":"privacy","title":"개인정보 처리 안내","version":"2026-11-19","url":"https://YOUR-DOMAIN/privacy/2026-11-19","required":true}
+]
+```
+
+선택 안내가 실제로 있다면 `id:"marketing",required:false` 문서를 추가할 수 있습니다. 사용하지 않는 동의 항목을 만들지 않습니다. production에서 문서가 비어 있으면 `registrationEnabled=false`이고 신규 이메일/Google 가입은 `POLICY_NOT_CONFIGURED`로 차단됩니다. 기존 계정의 로그인은 유지됩니다. 개발·테스트의 미설정 가입 허용은 기존 계약 호환용이며 동의 기록을 꾸며 만들지 않습니다.
+
+Android는 문서 URL·버전을 서버에서 받아 보여주고 실제 체크 상태를 보냅니다. 서버는 현재 문서와 필수 동의를 검증한 후 계정 생성과 같은 트랜잭션에 동의 여부·버전·문서 URL·서버 시각을 저장합니다. `GET/POST /users/me/consents`로 내 이력을 조회하거나 현재 문서의 동의를 추가 기록합니다. 선택 거절도 false로 보존하며 과거 이력을 덮어쓰지 않습니다.
+
+## 2. Google 설정
+
+1. 사용할 Google Cloud 프로젝트의 Google Auth Platform에서 앱 이름·지원 이메일·대상 사용자를 설정합니다. 테스트 모드라면 실제 테스트할 Google 계정을 테스트 사용자에 추가합니다.
+2. Android OAuth client를 등록합니다. 실제 앱 package는 `com.airang.app`입니다. 로컬 디버그 서명과 배포 서명의 SHA-1 지문을 각각 등록합니다. Android Studio의 Gradle `:app:signingReport`에서 현재 지문을 확인할 수 있습니다. 키스토어 비밀번호·개인 키는 공유하지 않습니다.
+3. 같은 프로젝트에 **Web application** OAuth client를 만듭니다. 이 ID를 Render의 `GOOGLE_CLIENT_IDS`에 넣습니다. 여러 web client를 허용해야 하는 경우 쉼표로 구분합니다. 서버는 ID token을 검증하는 방식이므로 client secret은 필요하지 않습니다.
+4. Render를 재배포하고 `/auth/options`의 `googleEnabled=true`를 확인합니다. Android는 첫 web client ID를 서버에서 받아 Credential Manager에 사용하므로 ID를 APK에 하드코딩하지 않습니다.
+5. 실제 Google 계정으로 로그인·취소·재로그인을 확인합니다. 기존 이메일 계정과 이메일이 같으면 먼저 이메일로 로그인하고 **내 프로필 → Google 계정 연결**에서 현재 비밀번호로 재확인합니다. 이메일 일치만으로 자동 병합하지 않습니다.
+
+앱은 `/auth/google/challenges`에서 받은 nonce를 Google에 전달하고 `{idToken,challengeId}`를 서버에 보냅니다. 서버는 공식 Google Auth 라이브러리로 서명·issuer·audience·만료·검증된 이메일을 확인하고 DB의 5분짜리 nonce를 한 번 소비합니다. 최종 세션은 기존 AIRANG opaque access/refresh 토큰입니다. Google ID token을 앱 영구 저장소에 보관하지 않습니다.
+
+Google 신규 계정에는 사용자가 아는 비밀번호가 없습니다. Android의 탈퇴는 새 Google 인증으로 확인합니다. 메일 재설정 기능을 활성화하면 해당 계정도 메일에서 비밀번호를 설정할 수 있습니다. 기존 비밀번호 계정의 탈퇴·비밀번호 재확인 흐름은 유지됩니다.
+
+공식 문서: [Android Credential Manager](https://developer.android.com/identity/sign-in/credential-manager-siwg-implementation), [서버의 ID token 검증](https://developers.google.com/identity/sign-in/web/backend-auth). 현재 프로젝트 Kotlin과 호환되는 Google ID SDK 1.2.0을 사용합니다. 1.2.1은 Kotlin 2.4 metadata를 요구하므로 이번 범위에서 컴파일러를 함께 올리지 않습니다.
+
+## 3. 비밀번호 재설정 메일 설정
+
+Resend에서 사용할 발신 주소/도메인을 검증하고 발송용 API 키를 준비합니다. 기존에 소유한 도메인과 사용 가능한 요금제·발송 한도를 직접 확인합니다. 이 작업은 유료 플랜 구독이나 도메인 구매를 자동으로 수행하지 않습니다. 발신자 검증을 완료하지 못했다면 기능을 비활성 상태로 유지할 수 있습니다.
+
+Render의 비공개 환경 변수에 다음을 넣고 재배포합니다.
+
+```dotenv
+MAIL_PROVIDER=resend
+RESEND_API_KEY=<발송용 비밀 키>
+MAIL_FROM=AIRANG <검증된-발신-주소>
+PASSWORD_RESET_URL=https://airang-backend-7m7p.onrender.com/reset-password
+```
+
+비밀 키는 Git·이슈·PR·채팅에 넣지 않습니다. `/auth/options`의 `passwordResetEnabled=true`를 확인하고 본인 계정으로 실제 수신을 검증합니다. `/auth/password-reset/requests`는 이메일 유무·주소별 60초 재요청 제한·메일 전송 실패와 무관하게 같은 202 접수 안내를 반환합니다. 202는 발송 완료를 뜻하지 않습니다. 메일 전송은 응답과 분리되며 실패한 토큰은 폐기합니다. 전송 도중 서버가 종료되는 경우 메일이 도착하지 않을 수 있으므로 60초 이후 다시 요청합니다.
+
+링크 토큰은 32바이트 난수이며 DB에는 SHA-256 해시만 저장합니다. 15분간 한 번만 사용할 수 있습니다. 링크는 `#token=...` fragment를 사용하여 웹 GET/접근 로그·Referrer에 토큰을 전달하지 않습니다. 페이지는 외부 스크립트·분석 도구 없이 토큰을 메모리에서 읽고 주소창에서 제거한 뒤 HTTPS POST로 저장합니다. 새 비밀번호 저장과 동시에 기존 세션을 모두 폐기합니다. 동시에 같은 토큰을 보내도 한 요청만 성공합니다.
+
+기본 `MAIL_PROVIDER=disabled`에서는 메일을 발송하지 않고 재설정 API는 503을 반환합니다. 활성 모드에서 키·발신 주소·HTTPS 링크가 누락되면 서버 설정 검증이 실패합니다. SMTP나 다른 제공자를 연결할 경우 `ResetMailer` 어댑터를 교체하면 됩니다.
+
+공식 메일 API: [Resend Send Email](https://resend.com/docs/api-reference/emails/send-email).
+
+## 확인할 API
+
+| API | 용도 |
+|---|---|
+| GET `/auth/options` | 활성 기능·현재 문서 조회 |
+| POST `/auth/google/challenges` | Google nonce 생성 |
+| POST `/auth/google` | Google 로그인/신규 가입 |
+| POST `/users/me/google` | 기존 계정의 명시적 Google 연결 |
+| GET `/users/me/auth-methods` | 내 비밀번호·Google 사용 여부 |
+| GET/POST `/users/me/consents` | 약관 이력 조회/현재 동의 기록 |
+| POST `/auth/password-reset/requests` | 동일 안내로 메일 요청 접수 |
+| POST `/auth/password-reset/confirm` | 새 비밀번호 저장, 성공 본문 없는 204 |
+
+외부 설정 전에는 가짜 메일과 격리 DB, 테스트 인증서로 서명한 ID token 검증을 사용하여 서버 계약을 검증합니다. 실제 Google 계정 로그인과 실제 메일 수신은 위 설정을 완료한 뒤 확인해야 합니다.

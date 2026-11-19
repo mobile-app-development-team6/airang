@@ -3,6 +3,16 @@ import { exampleId, exampleTime, schemaExample } from './schemas.js';
 import type { SchemaObject } from './schemas.js';
 
 const fields: Record<string, readonly [string, unknown?]> = {
+  idToken: [
+    'Google에서 발급한 실제 ID token (비밀 값); AIRANG 토큰과 다릅니다.',
+    'google-id-token-example',
+  ],
+  challengeId: ['Google nonce 발급 응답의 id UUID', exampleId],
+  consents: [
+    'auth/options에서 받은 현재 문서별 동의. 필수 문서는 true, 선택 문서는 실제 선택을 보냅니다.',
+  ],
+  policyId: ['약관 식별자 (현재 서버 문서 목록 참고)', 'terms'],
+  accepted: ['해당 버전의 문서에 대한 실제 동의 여부', true],
   email: ['로그인 이메일 (앞뒤 공백 제거·소문자 저장)', 'parent@example.com'],
   password: [
     '비밀번호 (12~128자); 예시는 실제 계정이 아닙니다.',
@@ -164,11 +174,23 @@ export function describeRequests(schemas: Record<string, SchemaObject>) {
       (schema.properties!.name as SchemaObject).example = '색종이';
     if (name === 'UpdateCastingDto')
       (schema.properties!.version as SchemaObject).example = 0;
+    if (name === 'PolicyConsentDto') {
+      Object.assign(schema.properties!.version, {
+        type: 'string',
+        description: '서버가 게시한 문서 버전 문자열',
+        example: '2026-11-19',
+      });
+      delete (schema.properties!.version as SchemaObject).maximum;
+    }
     if (name === 'ModerationDto')
       (schema.properties!.reason as SchemaObject).example =
         '개인정보 노출 확인';
     // A complete request must satisfy cross-field rules as well as primitive types.
     const example = schemaExample(schema, schemas) as Record<string, unknown>;
+    if (name === 'DeleteAccountDto') {
+      delete example.idToken;
+      delete example.challengeId;
+    }
     if (name === 'CreateActivityDto' || name === 'CreateOutingDto')
       delete example.contentId;
     if (name === 'CreateActivityDto') example.kind = 'outing';

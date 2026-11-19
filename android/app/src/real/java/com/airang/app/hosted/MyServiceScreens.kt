@@ -4,6 +4,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.airang.app.ui.*
+import androidx.compose.ui.platform.LocalContext
 
 @Composable internal fun FavoriteButton(my: MyServices, id: String, kind: String, busy: Boolean) {
     LaunchedEffect(id) { my.check(id, kind) }
@@ -27,14 +28,16 @@ import com.airang.app.ui.*
 }
 
 @Composable internal fun Withdraw(vm: HostedAccountModel, busy: Boolean) {
+    val context=LocalContext.current
+    val s by vm.state.collectAsState()
     var password by remember { mutableStateOf("") }
     var consent by remember { mutableStateOf(false) }
     Intro("회원 탈퇴", "계정과 개인 기록을 삭제합니다. 가족이 함께 보관하는 기록은 서버의 가족 보관 정책에 따라 처리돼요.")
-    AirangField("현재 비밀번호", password, { password = it }, "", singleLine = true, enabled = !busy,
+    if(s.data?.me?.passwordEnabled!=false) AirangField("현재 비밀번호", password, { password = it }, "", singleLine = true, enabled = !busy,
         keyboardType = KeyboardType.Password, transformation = PasswordVisualTransformation())
     ConsentRow("계정 삭제를 요청합니다.", consent, !busy) { consent = it }
-    ConfirmWrite("탈퇴 요청", "복구할 수 없는 계정 삭제를 요청할까요?", busy || !consent || password.isEmpty()) {
-        vm.withdraw(password)
+    ConfirmWrite("탈퇴 요청", "복구할 수 없는 계정 삭제를 요청할까요?", busy || !consent || (s.data?.me?.passwordEnabled!=false && password.isEmpty())) {
+        if(s.data?.me?.passwordEnabled==false) vm.google(context,"delete") else vm.withdraw(password)
         password = ""
     }
 }
