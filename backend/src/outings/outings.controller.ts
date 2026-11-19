@@ -2,6 +2,9 @@ import {
   Body,
   Controller,
   Get,
+  Put,
+  Delete,
+  HttpCode,
   Inject,
   Param,
   ParseUUIDPipe,
@@ -16,17 +19,45 @@ import { ContentService } from '../content/content.service.js';
 import { CatalogQueryDto } from '../content/content.dto.js';
 import { ActivitiesService } from '../activities/activities.service.js';
 import { OutingsService } from './outings.service.js';
-import { CreateOutingDto, PlaceRecommendationQueryDto } from './outings.dto.js';
+import {
+  CreateOutingDto,
+  PlaceRecommendationQueryDto,
+  FamilyFavoritesQueryDto,
+} from './outings.dto.js';
+import { FamilyFavoritesService } from './favorites.service.js';
 @ApiTags('outings')
 @ApiBearerAuth()
 @UseGuards(AuthGuard)
 @Controller()
 export class OutingsController {
   constructor(
+    @Inject(FamilyFavoritesService)
+    private readonly favorites: FamilyFavoritesService,
     @Inject(OutingsService) private readonly service: OutingsService,
     @Inject(ContentService) private readonly content: ContentService,
     @Inject(ActivitiesService) private readonly activities: ActivitiesService,
   ) {}
+  @Get('families/:familyId/favorite-places') favoritePlaces(
+    @CurrentPrincipal() p: Principal,
+    @Param('familyId', ParseUUIDPipe) f: string,
+    @Query() q: FamilyFavoritesQueryDto,
+  ) {
+    return this.favorites.list(f, p.user.id, q);
+  }
+  @Put('families/:familyId/favorite-places/:id') @HttpCode(204) savePlace(
+    @CurrentPrincipal() p: Principal,
+    @Param('familyId', ParseUUIDPipe) f: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.favorites.change(f, p.user.id, id, true);
+  }
+  @Delete('families/:familyId/favorite-places/:id') @HttpCode(204) unsavePlace(
+    @CurrentPrincipal() p: Principal,
+    @Param('familyId', ParseUUIDPipe) f: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.favorites.change(f, p.user.id, id, false);
+  }
   @Get('places') list(@Query() query: CatalogQueryDto) {
     return this.content.list('place', query);
   }

@@ -20,6 +20,7 @@ internal fun elapsedLabel(seconds: Long) = "${seconds / 60}ë¶„ ${seconds % 60}ì´
 internal class FamilyWorkspace(val context: Context, val family: FamilyDetails, val user: String,
     val api: HostedApi, val my: MyServices, val request: (suspend () -> Unit) -> Unit, val close: () -> Unit) {
     val outings = OutingWorkspace(this)
+    val sharedPlaces = MyServices(api,request,family.family.id)
     val familyPath = "families/${family.family.id}"
     var screen by mutableStateOf("home")
     var dashboard by mutableStateOf<JSONObject?>(null)

@@ -13,7 +13,7 @@ import com.airang.app.ui.*
     }, enabled = !busy, secondary = true)
 }
 @Composable internal fun Favorites(my: MyServices, busy: Boolean) {
-    Intro("내 찜 목록", "다시 보고 싶은 놀이·동화·장소예요.")
+    Intro(if(my.familyId == null) "내 찜 목록" else "가족이 찜한 장소", if(my.familyId == null) "내가 저장한 놀이·동화·장소예요. 가족 장소 찜은 별도로 볼 수 있어요." else "이 가족의 구성원이 함께 저장하고 해제할 수 있어요.")
     if (my.items?.isEmpty() == true) AText("아직 찜한 콘텐츠가 없어요.")
     my.items.orEmpty().forEach { r ->
         WhiteCard {

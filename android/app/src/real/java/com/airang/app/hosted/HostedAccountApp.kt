@@ -113,7 +113,7 @@ import java.time.ZoneId
         }, manage = { id -> vm.openDesk { f -> f.detail(id) } }) }
         return
     }
-    val back = { vm.form(if (form in setOf("withdraw", "favorites")) "my" else null) }
+    val back = { vm.form(if (form in setOf("withdraw", "favorites", "familyFavorites")) "my" else null) }
     BackHandler(form != null) { if (enabled) back() }
     when {
         form == "newFamily" || form == "join" -> {
@@ -140,10 +140,12 @@ import java.time.ZoneId
             MyRow("내 프로필", data.me.email) { vm.form("profile") }
             MyRow("앱 설정", "›") { vm.form("settings") }
             MyRow("내 찜 목록", "›") { if (enabled) { vm.form("favorites"); vm.my.list() } }
+            if (family != null) MyRow("가족이 찜한 장소",family.family.name) { if(enabled){vm.form("familyFavorites");vm.desk?.sharedPlaces?.list()} }
             MyRow("회원 탈퇴", "›") { vm.form("withdraw") }
             LogoutButton(vm)
         }
         form == "favorites" -> Favorites(vm.my, s.busy)
+        form == "familyFavorites" -> vm.desk?.let { Favorites(it.sharedPlaces,s.busy) }
         form == "withdraw" -> Withdraw(vm, s.busy)
         form == "noFamilyRecords" -> Notice("가족을 연결해주세요", "홈에서 가족을 만들거나 초대로 참여하면 활동 기록을 볼 수 있어요.")
         form == "together" -> {

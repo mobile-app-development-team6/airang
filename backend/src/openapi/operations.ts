@@ -21,6 +21,19 @@ const upload =
 const activity =
   'play/story는 종류에 맞는 contentId가 필수이며 title은 보내지 않습니다. outing은 장소 contentId 또는 직접 입력한 title 중 하나를 사용합니다. memory는 title이 필수입니다. neighborhood는 outing에서만 허용됩니다. durationSeconds는 초 단위입니다. photoMediaIds는 같은 가족의 준비된 이미지 최대 5개입니다.';
 export const operationContracts: Record<string, OperationContract> = {
+  OutingsController_favoritePlaces: [
+    '가족이 함께 찜한 장소',
+    '현재 가족 구성원이 공유하는 장소 목록입니다. 개인 찜과 별도로 저장되며 미게시 장소는 제외됩니다. UUID cursor를 사용합니다.',
+    'PlacePage',
+  ],
+  OutingsController_savePlace: [
+    '가족 장소 찜 추가',
+    '같은 가족 구성원이 함께 볼 수 있는 장소 찜을 추가합니다. 공개된 place만 허용하며 중복 요청도 204입니다. 개인 찜은 변경하지 않습니다.',
+  ],
+  OutingsController_unsavePlace: [
+    '가족 장소 찜 해제',
+    '가족 구성원 누구나 공유 찜을 해제할 수 있습니다. 이미 해제되어도 204입니다. 가족에서 제외된 사용자는 접근할 수 없습니다.',
+  ],
   InviteController_preview: [
     '초대받은 가족 미리보기',
     '로그인 후 토큰을 body에 전달합니다. 가족명·부여될 권한·만료 시각만 확인하며 토큰을 소모하거나 가입하지 않습니다. 참여 버튼에서 accept를 호출하면 만료·취소·사용 여부를 다시 검증합니다. 기존 구성원의 권한은 초대 수락으로 바뀌지 않습니다.',
