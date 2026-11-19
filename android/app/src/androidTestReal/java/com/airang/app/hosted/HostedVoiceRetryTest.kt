@@ -1,0 +1,141 @@
+package com.airang.app.hosted
+
+import android.content.Context
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import com.airang.app.ui.AirangTheme
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+
+class HostedVoiceRetryTest {
+    @get:Rule val compose = createComposeRule()
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val user = requestKey()
+    private val family = FamilyDetails(Family("family", "가족", true), emptyList(), emptyList(), emptyList(), null)
+    private val prefsName = "server-story_${user}_family"
+    private val prefs = context.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+    private val draft = File(context.noBackupFilesDir, "story-upload-$user-family.wav")
+    private val calls = mutableListOf<String>()
+    private val minute = StoryWav.rate * 60
+
+    private val transport = object : Transport, MediaTransport {
+        override fun send(method: String, path: String, body: JSONObject?, bearer: String?): String {
+            calls += "$method $path"
+            return when {
+                method == "GET" -> "[]"
+                path == "families/family/voices" -> {
+                    assertEquals("media-id", body!!.getString("sampleMediaId"))
+                    json("id" to "voice-id", "ownerId" to user, "state" to "pending", "simulated" to true).toString()
+                }
+                else -> "{}"
+            }
+        }
+        override fun upload(path: String, key: String, purpose: String, wav: ByteArray, bearer: String): String {
+            calls += "upload $purpose"
+            assertArrayEquals(draft.readBytes(), wav)
+            return json("id" to "media-id").toString()
+        }
+        override fun audio(id: String, bearer: String): ByteArray = error("unexpected download")
+    }
+
+    private val api = HostedApi(transport, MemorySessions().apply { save(Tokens("access", "refresh", Long.MAX_VALUE)) })
+
+    private fun reopen(): HostedStoryFlow {
+        val server = StoryServer(api, "family")
+        return HostedStoryFlow(context, family, user, server, { runBlocking { it() } }) {}
+    }
+
+    private fun restoreDraft(samples: Int, mediaUploaded: Boolean = false, destination: String = "voice") {
+        draft.writeBytes(StoryWav.encode(ByteArray(samples * 2)))
+        check(prefs.edit().putString("uploadTarget", destination)
+            .putString("media", if (mediaUploaded) "media-id" else null).commit())
+    }
+
+    private fun assertTooShort(action: () -> Unit) {
+        assertEquals("SAMPLE_TOO_SHORT", assertThrows(ApiError::class.java) { action() }.code)
+        assertTrue(calls.isEmpty())
+    }
+
+    @After fun cleanup() {
+        context.deleteSharedPreferences(prefsName)
+        draft.delete()
+    }
+
+    @Test fun shortNewSampleDoesNotCreatePendingUpload() {
+        val flow = reopen()
+        assertTooShort { flow.publish("voice", StoryWav.encode(ByteArray((minute - 1) * 2))) { fail() } }
+        assertNull(flow.target)
+        assertFalse(draft.exists())
+    }
+
+    @Test fun restoredShortSampleCannotUploadOrRegisterAnExistingMediaId() {
+        for (uploaded in listOf(false, true)) {
+            restoreDraft(minute - 1, mediaUploaded = uploaded)
+            val flow = reopen()
+            assertFalse(runBlocking { flow.pendingVoiceIsLongEnough() })
+            assertTooShort { flow.publish("voice", null) { fail() } }
+            assertTrue(draft.exists())
+            assertEquals(uploaded, flow.knownUpload)
+        }
+    }
+
+    @Test fun shortRestoredDraftDisplaysMinimumAndBlocksButtonEvenAfterConsent() {
+        restoreDraft(StoryWav.rate * 4)
+        val flow = reopen()
+        flow.showVoices()
+        val my = MyServices(api, request = { error("Unexpected favorites request") })
+        compose.setContent {
+            AirangTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) { HostedStoryScreens(flow, false, my) }
+            }
+        }
+        val hint = "전송 대기 중인 녹음을 취소하고 다시 녹음해 주세요. 목소리 등록은 60초 이상 녹음해 주세요."
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(hint).fetchSemanticsNodes().isNotEmpty() }
+        val checkboxes = compose.onAllNodes(isToggleable())
+        checkboxes.assertCountEquals(2)
+        checkboxes[0].performScrollTo().performClick()
+        checkboxes[1].performScrollTo().performClick()
+        compose.onNodeWithText("목소리 등록").assertIsNotEnabled()
+        compose.onNodeWithText("기기 초안 삭제").assertIsEnabled()
+        assertEquals(listOf("GET families/family/voices"), calls)
+    }
+
+    @Test fun exactMinuteUploadsAndRegisters() {
+        restoreDraft(minute)
+        val flow = reopen()
+        assertTrue(runBlocking { flow.pendingVoiceIsLongEnough() })
+        flow.publish("voice", null) {}
+        assertEquals(listOf("upload voice", "POST families/family/voices", "GET families/family/voices"), calls)
+        assertNull(flow.target)
+    }
+
+    @Test fun exactMinuteWithUploadedMediaOnlyRetriesRegistration() {
+        restoreDraft(minute, mediaUploaded = true)
+        reopen().publish("voice", null) {}
+        assertEquals(listOf("POST families/family/voices", "GET families/family/voices"), calls)
+    }
+
+    @Test fun shortFailedVoiceCannotRetryTheSameServerSample() {
+        val voice = Voice("voice-id", user, "failed", false, "SAMPLE_TOO_SHORT")
+        assertTooShort { reopen().voiceAction(voice, "retry") }
+    }
+
+    @Test fun oneSecondSentenceCanStillBeSharedAfterReopening() {
+        restoreDraft(StoryWav.rate, destination = "book/sentence")
+        val flow = reopen()
+        flow.book = Book(BookRow("book", "테스트 동화", ""), emptyList(), emptyList())
+        flow.publish("book/sentence", null) {}
+        assertEquals(listOf("upload recording", "POST families/family/stories/book/recordings",
+            "GET families/family/stories/book/recordings"), calls)
+    }
+}
