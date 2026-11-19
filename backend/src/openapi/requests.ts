@@ -29,6 +29,7 @@ const fields: Record<string, readonly [string, unknown?]> = {
   user: ['로그인한 사용자'],
   id: ['리소스 UUID', exampleId],
   role: ['가족 권한: owner(관리), member(일반)', 'member'],
+  addressAs: ['가족 안에서 사용할 호칭 (최대 20자). 빈 문자열은 해제', '엄마'],
   available: ['준비물 사용 가능 여부', true],
   notificationsEnabled: ['알림 수신 여부', true],
   weeklyReportEnabled: ['주간 리포트 알림 수신 여부', true],

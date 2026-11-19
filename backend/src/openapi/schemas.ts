@@ -178,6 +178,26 @@ const deletion = {
 
 // Explicit wire contracts for SQL/adapter responses that Nest cannot infer from return types.
 export const responseSchemas: Record<string, SchemaObject> = {
+  InvitePreview: object(
+    {
+      familyId: uuid('초대받은 가족 UUID'),
+      familyName: text('초대받은 가족 이름', '우리 가족'),
+      role,
+      expiresAt: timestamp('초대 만료 시각'),
+      alreadyMember: boolean('이미 가족 구성원인지 여부'),
+    },
+    '참여 전 미리보기. 구성원 개인정보·토큰을 반환하지 않습니다.',
+  ),
+  ExtendedProfile: object(
+    {
+      id: uuid('내 UUID'),
+      email: text('이메일', 'parent@example.com'),
+      displayName: text('표시 이름', '보호자'),
+      addressAs: text('가족 안 호칭; 미설정은 빈 문자열', '엄마'),
+      neighborhood: text('선택 동네; 미설정은 빈 문자열', '동작구'),
+    },
+    '보호자 프로필',
+  ),
   ApiError: object(
     {
       statusCode: integer('HTTP 상태 코드', 400),

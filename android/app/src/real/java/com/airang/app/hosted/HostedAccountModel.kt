@@ -3,6 +3,8 @@ package com.airang.app.hosted
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,6 +20,9 @@ internal class HostedAccountModel(app: Application) : AndroidViewModel(app) {
     private val mutable = MutableStateFlow(AccountUi())
     val state = mutable.asStateFlow()
     private var selected: String? = null
+    var invitePreview by androidx.compose.runtime.mutableStateOf<org.json.JSONObject?>(null)
+        private set
+    private var previewToken: String? = null
     val my = MyServices(api, ::run)
     init { reload() }
 
@@ -148,8 +153,11 @@ internal class HostedAccountModel(app: Application) : AndroidViewModel(app) {
         read()
     }
     fun family(name: String) = update { selected = repository.createFamily(it.me.id, name) }
+    fun previewInvite(token: String) = run { invitePreview = null; previewToken = null; val result = repository.preview(token); invitePreview = result; previewToken = token.trim() }
+    fun clearInvitePreview() { invitePreview = null; previewToken = null }
+    fun acceptPreview() = update { selected = repository.join(checkNotNull(previewToken)); clearInvitePreview() }
     fun join(token: String) = update { selected = repository.join(token) }
-    fun invite() = update("family") { repository.invite(it.me.id, it.selected!!.family.id) }
+    fun invite(role: String = "member") = update("family") { repository.invite(it.me.id, it.selected!!.family.id, role) }
     fun revoke() = update("family") { val f = it.selected!!; repository.revoke(it.me.id, f.family.id, f.invite!!.id) }
     fun member(id: String, owner: Boolean?) = update { repository.member(it.selected!!.family.id, id, owner) }
     fun child(id: String?, name: String, date: String) = update { repository.child(it.me.id, it.selected!!.family.id, id, name, date) }
@@ -157,6 +165,7 @@ internal class HostedAccountModel(app: Application) : AndroidViewModel(app) {
     fun removeChild(id: String) = update { repository.removeChild(it.selected!!.family.id, id) }
     fun removeSupply(id: String) = update { repository.removeSupply(it.selected!!.family.id, id) }
     fun profile(name: String) = update { repository.profile(name) }
+    fun profile(name: String, addressAs: String, neighborhood: String) = update("my") { repository.profile(name,addressAs,neighborhood) }
     fun settings(settings: Settings) = update { repository.settings(settings) }
 }
 

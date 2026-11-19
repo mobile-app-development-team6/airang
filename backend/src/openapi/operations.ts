@@ -21,6 +21,22 @@ const upload =
 const activity =
   'play/story는 종류에 맞는 contentId가 필수이며 title은 보내지 않습니다. outing은 장소 contentId 또는 직접 입력한 title 중 하나를 사용합니다. memory는 title이 필수입니다. neighborhood는 outing에서만 허용됩니다. durationSeconds는 초 단위입니다. photoMediaIds는 같은 가족의 준비된 이미지 최대 5개입니다.';
 export const operationContracts: Record<string, OperationContract> = {
+  InviteController_preview: [
+    '초대받은 가족 미리보기',
+    '로그인 후 토큰을 body에 전달합니다. 가족명·부여될 권한·만료 시각만 확인하며 토큰을 소모하거나 가입하지 않습니다. 참여 버튼에서 accept를 호출하면 만료·취소·사용 여부를 다시 검증합니다. 기존 구성원의 권한은 초대 수락으로 바뀌지 않습니다.',
+    'InvitePreview',
+    { 429: '미리보기는 분당 10회로 제한됩니다.' },
+  ],
+  ProfileController_extended: [
+    '내 보호자 프로필 조회',
+    '이름·가족 안 호칭·선택 동네를 조회합니다. 미설정 호칭·동네는 빈 문자열이며 가족 권한과 별개입니다.',
+    'ExtendedProfile',
+  ],
+  ProfileController_updateExtended: [
+    '내 보호자 프로필 저장',
+    '변경할 필드를 최소 하나 보냅니다. addressAs·neighborhood는 빈 문자열로 해제하며 null은 허용하지 않습니다. 다른 가족 구성원이나 공개 후기에 자동 노출하지 않습니다.',
+    'ExtendedProfile',
+  ],
   AuthController_register: [
     '회원가입',
     '이메일·비밀번호·표시 이름으로 가입하고 바로 로그인 토큰을 받습니다. 이메일은 공백 제거 후 소문자로 저장됩니다.',
