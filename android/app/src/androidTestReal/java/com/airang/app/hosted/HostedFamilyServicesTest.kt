@@ -1,0 +1,187 @@
+package com.airang.app.hosted
+
+import android.graphics.Bitmap
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
+import com.airang.app.MainActivity
+import java.io.ByteArrayOutputStream
+import java.net.URI
+import java.time.LocalDate
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.Test
+
+class HostedFamilyServicesTest {
+    @get:Rule val compose = createEmptyComposeRule()
+    private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
+
+    private fun workspace(account: DeploymentAccount): FamilyWorkspace = runBlocking {
+        val me = account.repo.load().me.id
+        val id = account.repo.createFamily(me, "검증 가족")
+        account.repo.child(me, id, null, "구름", LocalDate.now(korea).minusYears(4).toString())
+        val family = account.repo.load(id).selected!!
+        val run: (suspend () -> Unit) -> Unit = { action -> runBlocking { action() } }
+        FamilyWorkspace(context, family, me, account.api, MyServices(account.api, run), run) {}
+    }
+
+    private fun waitFor(label: String) = compose.waitUntil(60_000) {
+        compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty()
+    }
+    private fun click(label: String) {
+        waitFor(label)
+        compose.waitUntil(60_000) {
+            compose.onAllNodes(hasText(label) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText(label).performScrollTo().performClick()
+    }
+
+    @Test fun privateServicesAndTabs() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("hostedWrites") == "true")
+        val vault = SessionVault(context)
+        assumeTrue(vault.load() == null && vault.deletion() == null)
+        val owner = DeploymentAccount()
+        runBlocking { owner.register() }
+        var deleted = false
+        try {
+            val f = workspace(owner)
+            val child = f.family.children.single().id
+            f.home()
+            assertEquals(0, f.dashboard!!.getJSONObject("today").getInt("activityCount"))
+            f.save(json("childId" to child, "title" to "가족 산책", "memo" to "가족 메모",
+                "reaction" to "즐거워요", "durationSeconds" to 70), emptyList(), emptyList(), requestKey())
+            val id = f.record!!.getString("id")
+            f.editor(true)
+            f.save(json("memo" to "수정한 메모", "durationSeconds" to 75), emptyList(), emptyList(), requestKey())
+            f.detail(id)
+            assertEquals("수정한 메모", f.record!!.getString("memo"))
+            f.weekly(LocalDate.now(korea))
+            assertEquals(1, f.report!!.getJSONObject("byKind").getInt("memory"))
+            f.outings.search(false)
+            val first = f.outings.places.items!!.firstOrNull()
+            first?.getString("id")?.let { place ->
+                f.outings.detail(place)
+                f.my.toggle(place, true)
+                f.my.list()
+                assertEquals(place, f.my.items!!.single().getString("id"))
+                f.my.toggle(place, false)
+                f.my.list()
+                assertTrue(f.my.items!!.isEmpty())
+            }
+            f.outings.search(true)
+            f.outings.neighborhood = "없는지역"
+            f.outings.search(false)
+            assertTrue(f.outings.places.items!!.isEmpty())
+            f.outings.community()
+            f.outings.visit(false)
+            f.outings.saveVisit("직접 방문", 120, "즐거워요", "비공개 메모", "상도동")
+            assertEquals("outing", f.record!!.getString("kind"))
+            f.remove()
+            runBlocking {
+                val error = runCatching { owner.api.request("DELETE", "users/me", json("password" to "incorrect-password", "confirm" to true)) }.exceptionOrNull()
+                assertEquals("INVALID_CREDENTIALS", (error as ApiError).code)
+                assertEquals(f.user, owner.repo.load().me.id)
+            }
+            vault.save(owner.store.load()!!)
+            ActivityScenario.launch(MainActivity::class.java).use {
+                waitFor("우리 가족의 오늘")
+                click("주간 리포트")
+                waitFor("이전 주")
+                click("돌아가기")
+                waitFor("우리 가족의 오늘")
+                compose.onNodeWithTag("tab_함께하기").performClick()
+                waitFor("오늘 가족과 함께할 활동을 골라보세요.")
+                click("나들이 장소")
+                waitFor("직접 방문 기록")
+                click("돌아가기")
+                waitFor("오늘 가족과 함께할 활동을 골라보세요.")
+                compose.onNodeWithTag("tab_기록").performClick()
+                waitFor("가족 산책")
+                compose.onNodeWithTag("tab_마이").performClick()
+                waitFor("회원 탈퇴")
+                click("내 찜 목록")
+                waitFor("아직 찜한 콘텐츠가 없어요.")
+                f.detail(id)
+                f.remove()
+                click("돌아가기")
+                click("회원 탈퇴")
+                compose.onNodeWithTag("현재 비밀번호").performScrollTo().performTextReplacement(owner.password)
+                compose.onNode(isToggleable()).performScrollTo().performClick()
+                click("탈퇴 요청")
+                compose.onNode(hasText("탈퇴 요청") and hasAnyAncestor(isDialog())).performClick()
+                waitFor("삭제 상태 확인")
+                deleted = true
+            }
+            ActivityScenario.launch(MainActivity::class.java).use {
+                click("삭제 상태 확인")
+                waitFor("계정 삭제 완료")
+                click("로그인으로")
+                waitFor("로그인")
+                assertNull(vault.deletion())
+            }
+        } finally {
+            try { if (!deleted && vault.deletion() == null) runBlocking { owner.cleanup() } } finally { vault.clear() }
+        }
+    }
+
+    @Test fun localPublicReviewWithSeparateImageConsent() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("localCommunityFixture") == "true")
+        check(URI(HOSTED_API_BASE).host == "localhost")
+        val owner = DeploymentAccount()
+        val reader = DeploymentAccount()
+        runBlocking { owner.register() }
+        try {
+            val f = workspace(owner)
+            val outing = f.outings
+            outing.community()
+            assertTrue(outing.policy == true)
+            outing.search(false)
+            assertTrue(outing.places.items!!.isNotEmpty())
+            outing.detail(outing.places.items!!.first().getString("id"))
+            outing.saveVisit("목록 장소", 90, "즐거워요", "가족 전용 메모", "상도동")
+            val png = ByteArrayOutputStream().use { out ->
+                Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, out)
+                out.toByteArray()
+            }
+            val key = requestKey()
+            val photo = runBlocking { JSONObject(f.api.upload(f.family.family.id, key, "image", png)).getString("id") }
+            runBlocking {
+                assertEquals(photo, JSONObject(f.api.upload(f.family.family.id, key, "image", png)).getString("id"))
+                assertTrue(f.api.audio(photo).isNotEmpty())
+            }
+            f.editor(true)
+            f.save(json("memo" to "가족 전용 메모"), listOf(photo), emptyList(), requestKey())
+            outing.draft()
+            outing.previewDraft("산책 후기", "걷기 편한 길이에요", "상도동", listOf(photo))
+            val review = outing.preview!!.getString("id")
+            assertFalse(outing.preview!!.getJSONObject("publicPreview").toString().contains("가족 전용 메모"))
+            assertEquals(1, outing.preview!!.getInt("selectedImageCount"))
+            assertThrows(IllegalArgumentException::class.java) { outing.publish(true, false) }
+            outing.publish(true, true)
+            assertEquals("published", outing.preview!!.getString("state"))
+            outing.community()
+            assertTrue(outing.feed.items!!.any { it.getString("id") == review })
+            outing.change("산책 후기", "유모차로 걷기 편해요", "상도동", true)
+            runBlocking { reader.register() }
+            try {
+                val guest = workspace(reader).outings
+                guest.openReview(review)
+                val image = guest.publicReview!!.getJSONArray("images").getJSONObject(0).getString("id")
+                runBlocking { assertTrue(reader.api.publicPhoto(image).isNotEmpty()) }
+                guest.helpful(true)
+                assertEquals(1, guest.publicReview!!.getInt("helpfulCount"))
+                guest.helpful(false)
+                guest.report("other", "테스트 후 정리")
+            } finally { runBlocking { reader.cleanup() } }
+            outing.mine()
+            assertTrue(outing.mine.items!!.any { it.getString("id") == review })
+            outing.delete()
+            f.detail(f.record!!.getString("id"))
+            assertEquals("가족 전용 메모", f.record!!.getString("memo"))
+        } finally { runBlocking { owner.cleanup() } }
+    }
+}
