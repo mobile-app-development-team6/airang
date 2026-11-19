@@ -20,7 +20,7 @@ import java.time.format.DateTimeFormatter
 private val activityDate = DateTimeFormatter.ofPattern("yyyy.MM.dd HH:mm").withZone(ZoneId.systemDefault())
 private fun duration(seconds: Int) = "${seconds / 60}분 ${seconds % 60}초"
 
-@Composable internal fun HostedPlayScreens(flow: HostedPlayFlow, busy: Boolean, my: MyServices, manage: (String) -> Unit) {
+@Composable internal fun HostedPlayScreens(flow: HostedPlayFlow, busy: Boolean, my: MyServices, recordTools: @Composable () -> Unit, manage: (String) -> Unit) {
     BackHandler { if (!busy) flow.back() }
     when (flow.screen) {
         Screen.CONDITIONS -> Filters(flow, busy)
@@ -77,6 +77,7 @@ private fun duration(seconds: Int) = "${seconds / 60}분 ${seconds % 60}초"
         }
         Screen.RECORDS -> {
             Intro("가족 활동 기록", flow.family.family.name)
+            recordTools()
             val page = flow.page
             if (page != null && page.items.isEmpty()) Notice("아직 활동 기록이 없어요", "놀이를 마치고 첫 기록을 남겨보세요.")
             page?.items?.forEach { r ->
