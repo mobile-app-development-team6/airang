@@ -62,6 +62,7 @@ describe('validateEnvironment', () => {
     ).toMatchObject({
       AI_AUDIO_DIR: '.data/audio',
       AUDIO_PUBLIC_BASE_URL: 'http://localhost:4100/v1',
+      KEEP_AWAKE_MINUTES: 0,
       AUDIO_URL_TTL_SECONDS: 300,
       TTS_CONCURRENCY: 3,
       TTS_RETRY_BASE_MS: 1000,
@@ -104,7 +105,18 @@ describe('validateEnvironment', () => {
     ).toThrow('must use https in production');
   });
 
+  it.each(['1', '10', '14'])('reads KEEP_AWAKE_MINUTES=%s', (value) => {
+    expect(
+      validateEnvironment({ AI_SERVICE_KEY: KEY, KEEP_AWAKE_MINUTES: value }),
+    ).toMatchObject({ KEEP_AWAKE_MINUTES: Number(value) });
+  });
+
   it.each([
+    // The host sleeps after 15 minutes, so 15 would not keep it awake.
+    ['KEEP_AWAKE_MINUTES', '15'],
+    ['KEEP_AWAKE_MINUTES', '-1'],
+    ['KEEP_AWAKE_MINUTES', '2.5'],
+    ['KEEP_AWAKE_MINUTES', 'on'],
     ['AUDIO_URL_TTL_SECONDS', '29'],
     ['AUDIO_URL_TTL_SECONDS', '3601'],
     ['TTS_CONCURRENCY', '0'],
