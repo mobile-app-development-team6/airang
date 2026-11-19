@@ -106,7 +106,7 @@ import java.time.ZoneId
         AirangField("비밀번호 확인", confirmation, { confirmation = it.take(128) }, "", singleLine = true,
             keyboardType = KeyboardType.Password, transformation = PasswordVisualTransformation(), enabled = !s.busy)
         Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(adult, { adult = it }, enabled = !s.busy); AText("성인 보호자입니다.") }
-        if(s.options?.optBoolean("registrationEnabled")!=true) Notice("신규 가입을 준비 중이에요","정식 이용약관과 개인정보 안내 등록 후 가입할 수 있어요.")
+        if(s.options?.optBoolean("registrationEnabled")!=true) Notice("신규 가입을 사용할 수 없어요","서버 상태를 확인한 뒤 다시 시도해주세요.")
         PolicyChoices(documents,accepted,!s.busy){id->accepted=if(id in accepted)accepted-id else accepted+id}
     }
     PrimaryButton(if (signup) "계정 만들기" else "로그인", { vm.authenticate(email, password, if (signup) name else null,if(signup)consentPayload() else null) },

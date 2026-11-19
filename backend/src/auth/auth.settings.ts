@@ -109,6 +109,6 @@ export function authSettings(env: Record<string, unknown>) {
     googleClientIds,
     mailEnabled: provider === 'resend',
     policies,
-    registrationEnabled: policies.length > 0 || env.NODE_ENV !== 'production',
+    registrationEnabled: true,
   };
 }
