@@ -9,9 +9,10 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { tokenHash } from '../auth/auth.service.js';
-import { verifyPassword } from '../auth/password.js';
 import { MediaService } from '../media/media.service.js';
 import { VoicesService } from '../voices/voices.service.js';
+import { AuthService } from '../auth/auth.service.js';
+import type { DeleteAccountDto } from './accounts.dto.js';
 interface Deletion {
   id: string;
   media_ids: string[];
@@ -33,17 +34,13 @@ export class AccountsService {
     @InjectDataSource() private readonly db: DataSource,
     @Inject(MediaService) private readonly media: MediaService,
     @Inject(VoicesService) private readonly voices: VoicesService,
+    @Inject(AuthService) private readonly auth: AuthService,
   ) {}
-  async request(userId: string, password: string) {
-    const [user] = await this.db.query(
-      'SELECT password_hash FROM users WHERE id=$1',
-      [userId],
+  async request(userId: string, credentials: string | DeleteAccountDto) {
+    await this.auth.reauthenticate(
+      userId,
+      typeof credentials === 'string' ? { password: credentials } : credentials,
     );
-    if (!user || !(await verifyPassword(password, user.password_hash)))
-      throw new UnauthorizedException({
-        code: 'INVALID_CREDENTIALS',
-        message: 'Invalid credentials',
-      });
     const receipt = randomBytes(32).toString('base64url');
     const id = await this.db.transaction(async (m) => {
       const families: { id: string }[] = await m.query(

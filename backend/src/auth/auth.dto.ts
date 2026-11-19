@@ -1,6 +1,18 @@
-import { Transform } from 'class-transformer';
-import { IsEmail, IsString, Length, Matches, MaxLength } from 'class-validator';
-import { ApiProperty } from '@nestjs/swagger';
+import { Transform, Type } from 'class-transformer';
+import {
+  IsEmail,
+  IsString,
+  Length,
+  Matches,
+  MaxLength,
+  ArrayMaxSize,
+  ArrayUnique,
+  IsArray,
+  ValidateIf,
+  ValidateNested,
+} from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { PolicyConsentDto } from './recovery.dto.js';
 
 export class LoginDto {
   @ApiProperty({ example: 'parent@example.com' })
@@ -16,6 +28,14 @@ export class LoginDto {
   password: string;
 }
 export class RegisterDto extends LoginDto {
+  @ApiPropertyOptional({ type: [PolicyConsentDto] })
+  @ValidateIf((_o, v) => v !== undefined)
+  @IsArray()
+  @ArrayMaxSize(10)
+  @ArrayUnique((c: PolicyConsentDto | null) => c?.policyId)
+  @ValidateNested({ each: true })
+  @Type(() => PolicyConsentDto)
+  consents?: PolicyConsentDto[];
   @ApiProperty({ maxLength: 80 })
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim() : value,

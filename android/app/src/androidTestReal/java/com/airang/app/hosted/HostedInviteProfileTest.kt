@@ -36,6 +36,7 @@ class HostedInviteProfileTest {
         val transport = Transport { method,path,body,_ -> when(path) {
             "users/me/profile" -> if(method == "PATCH") {saved=body;"{}"} else json("id" to me,"email" to "test@example.test","displayName" to "보호자","addressAs" to "엄마","neighborhood" to "동작구").toString()
             "users/me/settings" -> json("notificationsEnabled" to true,"weeklyReportEnabled" to true,"locale" to "ko").toString()
+            "users/me/auth-methods" -> json("passwordEnabled" to true,"googleLinked" to false).toString()
             "families" -> "[]"
             else -> error("Unexpected route: $path")
         } }

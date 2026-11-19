@@ -24,6 +24,7 @@ import { PublicMediaCleanup1794481800000 } from './migrations/1794481800000-publ
 import { PlaceResearch1794481900000 } from './migrations/1794481900000-place-research.js';
 import { InviteProfile1794482000000 } from './migrations/1794482000000-invite-profile.js';
 import { FamilyPlaceFavorites1794482100000 } from './migrations/1794482100000-family-place-favorites.js';
+import { IdentityRecovery1794482200000 } from './migrations/1794482200000-identity-recovery.js';
 
 export function databaseOptions(
   env: Record<string, unknown>,
@@ -98,6 +99,7 @@ export function databaseOptions(
       PlaceResearch1794481900000,
       InviteProfile1794482000000,
       FamilyPlaceFavorites1794482100000,
+      IdentityRecovery1794482200000,
     ],
     synchronize: false,
     migrationsRun: false,

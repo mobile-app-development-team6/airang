@@ -2,6 +2,9 @@ import {
   ConflictException,
   Injectable,
   UnauthorizedException,
+  Inject,
+  ServiceUnavailableException,
+  BadRequestException,
 } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { createHash, randomBytes } from 'node:crypto';
@@ -14,12 +17,17 @@ import type {
   UserResponse,
 } from './auth.dto.js';
 import { hashPassword, verifyPassword } from './password.js';
+import { PoliciesService } from './policies.service.js';
+import { GOOGLE_IDENTITY } from './google.identity.js';
+import type { GoogleIdentity, GoogleClaims } from './google.identity.js';
+import type { GoogleLoginDto, GoogleLinkDto } from './recovery.dto.js';
 
 interface UserRow {
   id: string;
   email: string;
   display_name: string;
   password_hash?: string;
+  password_enabled?: boolean;
 }
 export interface Principal {
   user: UserResponse;
@@ -40,7 +48,11 @@ const userResponse = (row: UserRow): UserResponse => ({
 
 @Injectable()
 export class AuthService {
-  constructor(@InjectDataSource() private readonly db: DataSource) {}
+  constructor(
+    @InjectDataSource() private readonly db: DataSource,
+    @Inject(PoliciesService) private readonly policies: PoliciesService,
+    @Inject(GOOGLE_IDENTITY) private readonly googleIdentity: GoogleIdentity,
+  ) {}
   private tokens() {
     const accessToken = randomBytes(32).toString('base64url');
     const refreshToken = randomBytes(32).toString('base64url');
@@ -81,6 +93,7 @@ export class AuthService {
           `INSERT INTO users(email,password_hash,display_name) VALUES ($1,$2,$3) RETURNING id,email,display_name`,
           [input.email, hash, input.displayName],
         )) as UserRow[];
+        await this.policies.record(manager, user!.id, input.consents);
         return this.issue(manager, user!);
       });
     } catch (error) {
@@ -94,7 +107,7 @@ export class AuthService {
   }
   async login(input: LoginDto): Promise<TokenResponse> {
     const [user] = (await this.db.query(
-      'SELECT id,email,display_name,password_hash FROM users WHERE email=$1',
+      'SELECT id,email,display_name,password_hash,password_enabled FROM users WHERE email=$1',
       [input.email],
     )) as UserRow[];
     // Perform the same expensive derivation when the account does not exist.
@@ -104,8 +117,19 @@ export class AuthService {
       input.password,
       user?.password_hash ?? dummyHash,
     );
-    if (!user || !valid) throw unauthorized();
-    return this.db.transaction((manager) => this.issue(manager, user));
+    if (!user || !valid || !user.password_enabled) throw unauthorized();
+    return this.db.transaction(async (manager) => {
+      const [current] = await manager.query(
+        'SELECT password_hash,password_enabled FROM users WHERE id=$1 FOR SHARE',
+        [user.id],
+      );
+      if (
+        !current?.password_enabled ||
+        current.password_hash !== user.password_hash
+      )
+        throw unauthorized();
+      return this.issue(manager, user);
+    });
   }
   async authenticate(token: string): Promise<Principal> {
     if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw unauthorized();
@@ -169,5 +193,163 @@ export class AuthService {
       'UPDATE auth_sessions SET revoked_at=now() WHERE id=$1 AND revoked_at IS NULL',
       [sessionId],
     );
+  }
+  async challenge() {
+    if (!this.policies.settings.googleClientIds.length)
+      throw new ServiceUnavailableException({
+        code: 'GOOGLE_NOT_CONFIGURED',
+        message: 'Google is not configured',
+      });
+    const nonce = randomBytes(32).toString('base64url');
+    await this.db.query('DELETE FROM google_challenges WHERE expires_at<now()');
+    const [row] = await this.db.query(
+      'INSERT INTO google_challenges(nonce_hash) VALUES($1) RETURNING id,expires_at AS "expiresAt"',
+      [tokenHash(nonce)],
+    );
+    return { ...row, nonce };
+  }
+  private async consume(m: EntityManager, id: string, claims: GoogleClaims) {
+    const rows = await m.query(
+      'WITH changed AS (UPDATE google_challenges SET consumed_at=now() WHERE id=$1 AND nonce_hash=$2 AND consumed_at IS NULL AND expires_at>now() RETURNING id) SELECT * FROM changed',
+      [id, tokenHash(claims.nonce)],
+    );
+    if (!rows.length)
+      throw new UnauthorizedException({
+        code: 'GOOGLE_CHALLENGE_INVALID',
+        message: 'Google challenge expired or used',
+      });
+  }
+  async googleLogin(input: GoogleLoginDto) {
+    const claims = await this.googleIdentity.verify(input.idToken);
+    const unknownPassword = await hashPassword(
+      randomBytes(48).toString('base64url'),
+    );
+    try {
+      return await this.db.transaction(async (m) => {
+        await this.consume(m, input.challengeId, claims);
+        let [user]: UserRow[] = await m.query(
+          'SELECT u.id,u.email,u.display_name FROM google_identities g JOIN users u ON u.id=g.user_id WHERE g.subject=$1',
+          [claims.subject],
+        );
+        if (!user) {
+          const existing = await m.query(
+            'SELECT id FROM users WHERE email=$1',
+            [claims.email],
+          );
+          if (existing.length)
+            throw new ConflictException({
+              code: 'GOOGLE_LINK_REQUIRED',
+              message: 'Sign in to the existing account before linking Google',
+            });
+          [user] = await m.query(
+            'INSERT INTO users(email,password_hash,display_name,password_enabled) VALUES($1,$2,$3,false) RETURNING id,email,display_name',
+            [claims.email, unknownPassword, claims.name],
+          );
+          await this.policies.record(m, user!.id, input.consents);
+          await m.query(
+            'INSERT INTO google_identities(user_id,subject) VALUES($1,$2)',
+            [user!.id, claims.subject],
+          );
+        }
+        return this.issue(m, user!);
+      });
+    } catch (e) {
+      if ((e as { code?: string }).code === '23505')
+        throw new ConflictException({
+          code: 'GOOGLE_ACCOUNT_CONFLICT',
+          message: 'Account changed; restart Google sign-in',
+        });
+      throw e;
+    }
+  }
+  async linkGoogle(userId: string, input: GoogleLinkDto) {
+    const claims = await this.googleIdentity.verify(input.idToken);
+    try {
+      return await this.db.transaction(async (m) => {
+        const [user] = await m.query(
+          'SELECT email,password_hash,password_enabled FROM users WHERE id=$1 FOR UPDATE',
+          [userId],
+        );
+        if (
+          !user?.password_enabled ||
+          !(await verifyPassword(input.password, user.password_hash))
+        )
+          throw unauthorized();
+        if (user.email !== claims.email)
+          throw new BadRequestException({
+            code: 'GOOGLE_EMAIL_MISMATCH',
+            message: 'Use the same email as the signed-in account',
+          });
+        await this.consume(m, input.challengeId, claims);
+        const rows = await m.query(
+          'SELECT subject,user_id FROM google_identities WHERE user_id=$1 OR subject=$2 FOR UPDATE',
+          [userId, claims.subject],
+        );
+        if (
+          rows.some(
+            (r: { subject: string; user_id: string }) =>
+              r.subject !== claims.subject || r.user_id !== userId,
+          )
+        )
+          throw new ConflictException({
+            code: 'GOOGLE_ACCOUNT_CONFLICT',
+            message: 'Google identity is already linked',
+          });
+        if (!rows.length)
+          await m.query(
+            'INSERT INTO google_identities(user_id,subject) VALUES($1,$2)',
+            [userId, claims.subject],
+          );
+        return { linked: true };
+      });
+    } catch (e) {
+      if ((e as { code?: string }).code === '23505')
+        throw new ConflictException({
+          code: 'GOOGLE_ACCOUNT_CONFLICT',
+          message: 'Google identity is already linked',
+        });
+      throw e;
+    }
+  }
+  async methods(userId: string) {
+    const [row] = await this.db.query(
+      'SELECT password_enabled AS "passwordEnabled",EXISTS(SELECT 1 FROM google_identities WHERE user_id=$1) AS "googleLinked" FROM users WHERE id=$1',
+      [userId],
+    );
+    if (!row) throw unauthorized();
+    return row;
+  }
+  async reauthenticate(
+    userId: string,
+    input: { password?: string; idToken?: string; challengeId?: string },
+  ) {
+    if (input.password !== undefined && !input.idToken) {
+      const [user] = await this.db.query(
+        'SELECT password_hash,password_enabled FROM users WHERE id=$1',
+        [userId],
+      );
+      if (
+        !user?.password_enabled ||
+        !(await verifyPassword(input.password, user.password_hash))
+      )
+        throw unauthorized();
+      return;
+    }
+    if (input.idToken && input.challengeId && input.password === undefined) {
+      const claims = await this.googleIdentity.verify(input.idToken);
+      await this.db.transaction(async (m) => {
+        const rows = await m.query(
+          'SELECT user_id FROM google_identities WHERE user_id=$1 AND subject=$2',
+          [userId, claims.subject],
+        );
+        if (!rows.length) throw unauthorized();
+        await this.consume(m, input.challengeId!, claims);
+      });
+      return;
+    }
+    throw new BadRequestException({
+      code: 'REAUTH_REQUIRED',
+      message: 'Use password or a fresh Google challenge and ID token',
+    });
   }
 }

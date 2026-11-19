@@ -2,6 +2,7 @@ import { beforeAll, afterAll, describe, it, expect } from '@jest/globals';
 import request from 'supertest';
 import { randomUUID } from 'node:crypto';
 import { createApiContext } from './support/api-context.mjs';
+import { PlaceResearch1794481900000 } from '../dist/database/migrations/1794481900000-place-research.js';
 import {
   importPlaceResearch,
   readPlaceDataset,
@@ -207,9 +208,14 @@ describe('real place research import and publication boundaries', () => {
         [randomUUID()],
       ),
     ).rejects.toMatchObject({ code: '23514' });
-    await expect(ctx.source.undoLastMigration()).rejects.toThrow(
-      'Export/resolve place research',
-    );
+    const runner = ctx.source.createQueryRunner();
+    try {
+      await expect(
+        new PlaceResearch1794481900000().down(runner),
+      ).rejects.toThrow('Export/resolve place research');
+    } finally {
+      await runner.release();
+    }
     expect(
       (
         await ctx.source.query(

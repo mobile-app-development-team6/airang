@@ -18,7 +18,7 @@ import { operationContracts } from './operations.js';
 export const apiIntroduction = `프런트엔드 연동용 API 명세입니다. 각 항목을 펼치면 설명, Parameters, Request body, Responses의 Example Value/Schema를 볼 수 있습니다.
 
 ### 시작 순서
-1. POST /api/v1/auth/register 또는 /auth/login으로 토큰을 받으세요.
+1. GET /api/v1/auth/options에서 Google·메일·신규 가입 활성 여부와 현재 약관을 확인하세요. POST /auth/register 또는 /auth/login으로 AIRANG 토큰을 받습니다.
 2. 우측 **Authorize**에 accessToken 값만 입력하세요. Bearer 접두사는 Swagger가 붙입니다. 토큰은 JWT가 아닌 opaque 문자열이며 유효 시간은 900초입니다.
 3. GET /api/v1/families에서 familyId를 확인하거나 가족을 생성하세요. 아이를 등록한 뒤 추천·활동·동화 기능을 연결할 수 있습니다.
 4. 파일은 multipart 업로드 후 반환된 미디어 id를 JSON 요청에 연결하세요. 바이너리 다운로드는 JSON으로 파싱하지 않습니다.
