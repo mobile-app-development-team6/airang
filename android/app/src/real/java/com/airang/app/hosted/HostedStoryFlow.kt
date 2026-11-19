@@ -65,7 +65,10 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
     fun refreshVoices() = request { voices = server.voices() }
     fun voiceAction(v: Voice, action: String) = request {
         when (action) {
-            "retry" -> server.retryVoice(v.id)
+            "retry" -> {
+                if (v.errorCode == "SAMPLE_TOO_SHORT") throw ApiError(400, "SAMPLE_TOO_SHORT")
+                server.retryVoice(v.id)
+            }
             "delete" -> server.deleteVoice(v.id)
             else -> server.voiceStatus(v.id)
         }
@@ -148,8 +151,17 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
     fun refreshJob() = request { sound = server.status(checkNotNull(previousJob)) }
 
     fun recordingTarget(sentence: String) = "${book!!.row.id}/$sentence"
+    suspend fun pendingVoiceIsLongEnough() = withContext(Dispatchers.IO) {
+        StoryWav.isVoiceLongEnough(sampleFile.length())
+    }
+
     fun publish(destination: String, bytes: ByteArray?, success: () -> Unit) = request {
         check(target == null || target == destination)
+        if (destination == "voice") {
+            val longEnough = if (target == null) StoryWav.isVoiceLongEnough(checkNotNull(bytes).size.toLong())
+                else pendingVoiceIsLongEnough()
+            if (!longEnough) throw ApiError(400, "SAMPLE_TOO_SHORT")
+        }
         if (target == null) {
             withContext(Dispatchers.IO) { sampleFile.writeBytes(checkNotNull(bytes)) }
             prefs.edit { putString("uploadTarget", destination) }
