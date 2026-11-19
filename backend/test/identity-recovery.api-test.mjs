@@ -270,6 +270,16 @@ it('serves a reset page without token-bearing query links, third party assets or
   expect(page.text).toContain('history.replaceState');
   expect(page.text).toContain('/api/v1/auth/password-reset/confirm');
 });
+it('serves both public legal drafts outside the API without changing authentication routes', async () => {
+  for (const kind of ['terms', 'privacy']) {
+    const page = await request(c.http).get(`/legal/${kind}`).expect(200);
+    expect(page.headers['content-type']).toContain('text/html');
+    expect(page.headers['content-security-policy']).toContain("default-src 'none'");
+    expect(page.text).toContain('시행일: 확정 전');
+    expect(page.text).toContain('draft-2026-11-19');
+  }
+  await request(c.http).get('/api/v1/auth/options').expect(200);
+});
 it('can establish a password for a Google account and hides failed mail delivery', async () => {
   const g = (
     await call('post', '/auth/google')

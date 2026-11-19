@@ -4,16 +4,24 @@
 
 ## 1. 정식 약관 문서 게시
 
-팀이 확정한 이용약관과 개인정보 처리 안내를 각각 공개 HTTPS URL로 게시하고 문서 버전을 정합니다. 이 구현은 법률 문구나 과거 사용자의 동의를 생성하지 않습니다. 문서 URL은 해당 버전 내용을 계속 확인할 수 있는 주소를 권장합니다.
+NestJS가 `/legal/terms`와 `/legal/privacy`에 모바일용 검토 초안을 제공합니다. 두 페이지의 현재 버전은 `draft-2026-11-19`, 시행일은 **확정 전**입니다. 운영·법률 검토를 마치고 TODO를 채우기 전에는 이 초안을 회원가입 동의 문서로 활성화하지 않습니다. 이 구현은 법률 문구나 과거 사용자의 동의를 생성하지 않습니다. 최종 문서의 버전과 시행일을 페이지에 함께 반영하고, 버전별 문서 내용을 계속 확인할 수 있도록 보관해야 합니다.
 
-Render 환경 변수 `AUTH_POLICY_DOCUMENTS`에 아래 구조의 JSON 배열을 넣습니다. 예시 주소를 실제 문서 주소로 교체해야 합니다.
+최종 문서를 승인하고 두 페이지의 초안 표시·TODO·버전·시행일을 갱신해 배포한 뒤 Render → `airang-backend` → Environment에서 `AUTH_POLICY_DOCUMENTS`를 **한 줄 JSON 배열**로 입력합니다. 아래 URL은 현재 배포 주소를 사용한 예시이며, `v1`은 실제 페이지에 표시한 확정 버전과 반드시 같아야 합니다. 현재 초안 버전 또는 페이지와 다른 버전을 설정하면 서버의 환경 검증이 실패합니다.
 
 ```json
 [
-  {"id":"terms","title":"이용약관","version":"2026-11-19","url":"https://YOUR-DOMAIN/terms/2026-11-19","required":true},
-  {"id":"privacy","title":"개인정보 처리 안내","version":"2026-11-19","url":"https://YOUR-DOMAIN/privacy/2026-11-19","required":true}
+  {"id":"terms","title":"이용약관","version":"v1","url":"https://airang-backend-7m7p.onrender.com/legal/terms","required":true},
+  {"id":"privacy","title":"개인정보처리방침","version":"v1","url":"https://airang-backend-7m7p.onrender.com/legal/privacy","required":true}
 ]
 ```
+
+Render 입력 예시(승인 후, **한 줄**):
+
+```text
+AUTH_POLICY_DOCUMENTS=[{"id":"terms","title":"이용약관","version":"v1","url":"https://airang-backend-7m7p.onrender.com/legal/terms","required":true},{"id":"privacy","title":"개인정보처리방침","version":"v1","url":"https://airang-backend-7m7p.onrender.com/legal/privacy","required":true}]
+```
+
+값의 `id`는 `terms`·`privacy`(선택적으로 `marketing`)만 허용하고 중복될 수 없습니다. 각 항목에 비어 있지 않은 `title`, 영문·숫자·점·밑줄·하이픈으로 된 `version`(1~80자), 쿼리·fragment·인증정보가 없는 공개 HTTPS `url`, boolean `required`가 필요합니다. 두 필수 문서는 `required:true`여야 합니다. 문서 내용을 변경할 때에는 URL을 버전별로 보존하거나 이전 동의 이력의 URL이 옛 내용을 계속 가리키는 방식으로 운영해야 합니다. 현재 고정 경로를 그대로 덮어쓰면 옛 버전의 내용을 재현할 수 없으므로, 운영 전에 버전별 보관 방식을 확정하세요.
 
 선택 안내가 실제로 있다면 `id:"marketing",required:false` 문서를 추가할 수 있습니다. 사용하지 않는 동의 항목을 만들지 않습니다. production에서 문서가 비어 있으면 `registrationEnabled=false`이고 신규 이메일/Google 가입은 `POLICY_NOT_CONFIGURED`로 차단됩니다. 기존 계정의 로그인은 유지됩니다. 개발·테스트의 미설정 가입 허용은 기존 계약 호환용이며 동의 기록을 꾸며 만들지 않습니다.
 
