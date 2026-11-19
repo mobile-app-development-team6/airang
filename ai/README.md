@@ -2,7 +2,7 @@
 
 AIRANG 백엔드가 호출하는 AI 서비스입니다. NestJS 12 기반 TypeScript 서버이며, 백엔드의 `AI_ADAPTER=http` 모드가 [AI 서비스 HTTP v1 계약](../backend/docs/ai-contract.md)에 따라 이 서비스를 호출합니다. 앱(Android)은 이 서비스를 직접 호출하지 않습니다.
 
-계약의 6개 경로(목소리 4개, 동화 생성 작업 2개)와 오디오 링크를 모두 구현했습니다. 음성 공급자는 Mock과 ElevenLabs 두 가지입니다. Mock의 오디오는 사람 목소리가 아니라 신호음입니다. ElevenLabs는 실제 서비스로 목소리 만들기 · 읽기 · 삭제를 확인했고, 확인한 범위는 [docs/elevenlabs.md](docs/elevenlabs.md)에 있습니다. **사람의 녹음(5~60초)으로 만든 목소리는 본인이 듣기에 닮지 않았습니다.** 녹음이 길수록 나았고, ElevenLabs는 1분 이상을 요구합니다.
+계약의 6개 경로(목소리 4개, 동화 생성 작업 2개)와 오디오 링크를 모두 구현했습니다. 음성 공급자는 Mock과 ElevenLabs 두 가지입니다. Mock의 오디오는 사람 목소리가 아니라 신호음입니다. ElevenLabs는 실제 서비스로 목소리 만들기 · 읽기 · 삭제를 확인했고, 확인한 범위는 [docs/elevenlabs.md](docs/elevenlabs.md)에 있습니다. **사람의 녹음(5초~2분)으로 만든 목소리는 본인이 듣기에 닮지 않았습니다.** 23초보다 60초가 나았고 60초와 2분은 비슷했습니다. ElevenLabs는 1분 이상을 요구합니다.
 
 계약에 없는 추가 경로로 놀이 기록을 세 문장 이야기로 바꾸는 `short-stories`가 있습니다. 기본값은 템플릿으로 답하고, `STORY_WRITER=openai`로 켜면 OpenAI 모델이 씁니다. 백엔드에는 이 경로를 부르는 코드가 아직 없습니다.
 
