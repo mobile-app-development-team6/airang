@@ -107,10 +107,14 @@ import java.time.ZoneId
         return
     }
     if (form == "play") {
-        vm.playFlow?.let { HostedPlayScreens(it, s.busy, vm.my, manage = { id -> vm.openDesk { f -> f.detail(id) } }) }
+        vm.playFlow?.let { HostedPlayScreens(it, s.busy, vm.my, recordTools = {
+            PrimaryButton("가족 기억 작성", { vm.openDesk { f -> f.editor(false) } }, enabled = enabled && family?.children?.isNotEmpty() == true)
+            PrimaryButton("주간 리포트", { vm.openDesk { f -> f.weekly(LocalDate.now(korea)) } }, enabled = enabled, secondary = true)
+        }, manage = { id -> vm.openDesk { f -> f.detail(id) } }) }
         return
     }
-    BackHandler(form != null) { vm.form(null) }
+    val back = { vm.form(if (form in setOf("withdraw", "favorites")) "my" else null) }
+    BackHandler(form != null) { if (enabled) back() }
     when {
         form == "newFamily" || form == "join" -> {
             val join = form == "join"
@@ -186,7 +190,7 @@ import java.time.ZoneId
             LogoutButton(vm)
         }
     }
-    if (form != null) PrimaryButton("돌아가기", { vm.form(null) }, enabled = enabled, secondary = true)
+    if (form != null) PrimaryButton("돌아가기", back, enabled = enabled, secondary = true)
 }
 
 @Composable private fun Profile(me: Account, vm: HostedAccountModel, enabled: Boolean) {

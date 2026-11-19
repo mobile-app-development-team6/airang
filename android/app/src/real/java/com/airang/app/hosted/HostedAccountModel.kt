@@ -39,9 +39,11 @@ internal class HostedAccountModel(app: Application) : AndroidViewModel(app) {
     }
     var desk: FamilyWorkspace? = null
         private set
+    private var deskOrigin: String? = null
     fun openDesk(action: (FamilyWorkspace) -> Unit) {
         if (state.value.busy) return
         val f = desk ?: return
+        deskOrigin = state.value.form
         f.screen = "home"
         form("desk")
         action(f)
@@ -49,7 +51,9 @@ internal class HostedAccountModel(app: Application) : AndroidViewModel(app) {
     private suspend fun read() {
         mutable.value = mutable.value.copy(signedIn = true, needsLoad = true)
         val result = repository.load(selected)
-        desk = result.selected?.let { FamilyWorkspace(getApplication(), it, result.me.id, api, my, ::run) { form(null) } }
+        desk = result.selected?.let { FamilyWorkspace(getApplication(), it, result.me.id, api, my, ::run) {
+            if (deskOrigin == "play") openPlay(true) else form(deskOrigin)
+        } }
         selected = result.selected?.family?.id
         mutable.value = mutable.value.copy(data = result, needsLoad = false)
     }
@@ -164,7 +168,11 @@ private fun errorText(e: Exception): String {
         "INVALID_CREDENTIALS" -> "이메일과 비밀번호를 확인해주세요."
         "EMAIL_EXISTS" -> "이미 가입한 이메일이에요. 로그인해주세요."
         "SESSION_EXPIRED" -> "세션이 만료됐어요. 다시 로그인해주세요."
-        "VERSION_CONFLICT" -> "다른 변경이 먼저 저장됐어요. 최신 내용을 확인한 뒤 다시 시도해주세요."
+        "OWN_REVIEW_HELPFUL", "OWN_REVIEW_REPORT" -> "다른 보호자의 후기에만 반응하거나 신고할 수 있어요."
+        "PUBLIC_SHARING_DISABLED" -> "공개 후기를 준비 중이에요. 가족 기록은 계속 이용할 수 있어요."
+        "REVIEW_ALREADY_EXISTS" -> "이미 후기가 있어요. 내 후기 관리에서 확인해주세요."
+        "DELETION_NOT_FOUND" -> "삭제 접수증을 확인할 수 없어요. 접수일로부터 30일 동안 조회할 수 있어요."
+        "REVIEW_VERSION_OR_STATE", "VERSION_CONFLICT" -> "다른 변경이 먼저 저장됐어요. 최신 내용을 확인한 뒤 다시 시도해주세요."
         "READ_TOO_SHORT" -> "함께 읽은 시간이 1초 이상일 때 완독 기록을 저장할 수 있어요."
         "VOICE_EXISTS" -> "이미 등록된 내 목소리가 있어요. 목록을 새로고침해주세요."
         "RETRY_LIMIT" -> "이번 작업의 재시도 횟수를 모두 사용했어요."
