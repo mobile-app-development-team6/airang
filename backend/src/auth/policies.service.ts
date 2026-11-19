@@ -2,7 +2,6 @@ import {
   BadRequestException,
   Inject,
   Injectable,
-  ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectDataSource } from '@nestjs/typeorm';
@@ -45,11 +44,6 @@ export class PoliciesService {
     user: string,
     consents: PolicyConsentDto[] = [],
   ) {
-    if (!this.settings.registrationEnabled)
-      throw new ServiceUnavailableException({
-        code: 'POLICY_NOT_CONFIGURED',
-        message: 'Registration policies are not published',
-      });
     const docs = this.settings.policies;
     if (
       consents.some(

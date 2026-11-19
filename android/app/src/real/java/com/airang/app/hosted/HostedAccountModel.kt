@@ -199,7 +199,7 @@ private fun errorText(e: Exception): String {
         "GOOGLE_TOKEN_INVALID", "GOOGLE_CHALLENGE_INVALID" -> "Google 확인이 만료됐어요. 다시 시도해주세요."
         "GOOGLE_LINK_REQUIRED" -> "같은 이메일의 계정이 있어요. 이메일로 로그인한 뒤 내 프로필에서 Google을 연결해주세요."
         "GOOGLE_ACCOUNT_CONFLICT", "GOOGLE_EMAIL_MISMATCH" -> "현재 계정과 같은 이메일의 Google 계정을 선택해주세요. 다른 계정에 연결된 계정은 사용할 수 없어요."
-        "POLICY_NOT_CONFIGURED" -> "정식 이용약관과 개인정보 안내를 준비 중이에요. 신규 가입은 문서 등록 후 이용할 수 있어요."
+        "POLICY_NOT_CONFIGURED" -> "서버에서 신규 가입을 사용할 수 없어요. 잠시 후 다시 시도해주세요."
         "POLICY_CONSENT_REQUIRED" -> "현재 버전의 필수 문서를 확인하고 동의해주세요."
         "PASSWORD_RESET_NOT_CONFIGURED" -> "비밀번호 재설정 메일을 준비 중이에요. 설정 완료 후 이용해주세요."
         "TRANSFER_FAMILY_OWNERSHIP" -> "다른 가족 구성원을 관리자로 지정한 후 탈퇴해주세요."

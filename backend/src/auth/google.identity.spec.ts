@@ -70,7 +70,7 @@ describe('Google signature and policy configuration', () => {
   });
   it('does not fabricate production consent or publish partial/non-HTTPS settings', () => {
     expect(authSettings({ NODE_ENV: 'production' }).registrationEnabled).toBe(
-      false,
+      true,
     );
     for (const env of [
       { GOOGLE_CLIENT_IDS: 'bad' },

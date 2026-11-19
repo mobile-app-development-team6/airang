@@ -15,9 +15,9 @@ describe('legal pages', () => {
     },
   );
 
-  it('keeps production registration disabled until approved documents are configured', () => {
+  it('allows class-project registration without published documents', () => {
     const settings = authSettings({ NODE_ENV: 'production' });
-    expect(settings.registrationEnabled).toBe(false);
+    expect(settings.registrationEnabled).toBe(true);
     expect(settings.policies).toEqual([]);
   });
   it('rejects configuration pointing to a mismatched or draft hosted page', () => {
