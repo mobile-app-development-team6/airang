@@ -5,9 +5,10 @@ import { ContentModule } from '../content/content.module.js';
 import { ActivitiesModule } from '../activities/activities.module.js';
 import { OutingsController } from './outings.controller.js';
 import { OutingsService } from './outings.service.js';
+import { FamilyFavoritesService } from './favorites.service.js';
 @Module({
   imports: [AuthModule, FamilyModule, ContentModule, ActivitiesModule],
   controllers: [OutingsController],
-  providers: [OutingsService],
+  providers: [OutingsService, FamilyFavoritesService],
 })
 export class OutingsModule {}

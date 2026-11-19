@@ -17,6 +17,7 @@ import org.json.JSONObject
             AirangField("동네", o.neighborhood, { o.neighborhood = it.take(80) }, "전체 지역은 비워두세요.", enabled = !busy)
             f.family.children.forEach { c -> PrimaryButton(c.name, { o.child = c.id }, enabled = !busy, secondary = c.id != o.child) }
             PrimaryButton("장소 목록 조회", { o.search(false) }, enabled = !busy)
+            PrimaryButton("가족이 찜한 장소", { f.sharedPlaces.list(); f.screen = "familyFavorites" }, enabled = !busy, secondary = true)
             PrimaryButton("아이 맞춤 추천", { o.search(true) }, enabled = !busy && o.child.isNotBlank(), secondary = true)
             PrimaryButton("직접 방문 기록", { o.visit(false) }, enabled = !busy && o.child.isNotBlank(), secondary = true)
             PrimaryButton("부모들의 후기", o::community, enabled = !busy, secondary = true)
@@ -31,7 +32,8 @@ import org.json.JSONObject
         "place" -> o.place?.let { p ->
             val d = p.getJSONObject("details")
             Intro(p.getString("title"), p.getString("description"))
-            FavoriteButton(f.my, p.getString("id"), "place", busy)
+            AText("찜은 이 가족의 구성원과 공유돼요.",12)
+            FavoriteButton(f.sharedPlaces, p.getString("id"), "place", busy)
             listOf("주소" to "address", "운영 시간" to "openingHours", "휴관일" to "closedDays", "가족 방문 정보" to "familyVisitInfo").forEach { (label, key) ->
                 d.textOrNull(key)?.let { AText("$label · $it") }
             }
@@ -40,6 +42,7 @@ import org.json.JSONObject
             AText(listOfNotNull(p.textOrNull("source"), d.textOrNull("checkedOn")).joinToString(" · "), 12)
             PrimaryButton("이 장소 방문 기록", { o.visit(true) }, enabled = !busy && o.child.isNotBlank())
         }
+        "familyFavorites" -> Favorites(f.sharedPlaces,busy)
         "visit" -> {
             var title by rememberSaveable { mutableStateOf(o.place?.getString("title").orEmpty()) }
             var area by rememberSaveable { mutableStateOf(o.place?.textOrNull("neighborhood").orEmpty()) }

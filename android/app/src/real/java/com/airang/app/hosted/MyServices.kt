@@ -9,13 +9,14 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 
-internal class MyServices(private val api: HostedApi, private val request: (suspend () -> Unit) -> Unit) {
+internal class MyServices(private val api: HostedApi, private val request: (suspend () -> Unit) -> Unit, val familyId: String? = null) {
+    private val base get() = familyId?.let { "families/$it/favorite-places" } ?: "users/me/favorites"
     val saved = mutableStateMapOf<String, Boolean>()
     var items by mutableStateOf<List<JSONObject>?>(null)
     var cursor by mutableStateOf<String?>(null)
     fun clear() { saved.clear(); items = null; cursor = null }
     private suspend fun page(kind: String?, after: String?): JSONObject {
-        val query = "users/me/favorites?limit=50" + (kind?.let { "&kind=$it" } ?: "") +
+        val query = "$base?limit=50" + (kind?.takeIf { familyId == null }?.let { "&kind=$it" } ?: "") +
             (after?.let { "&cursor=${Uri.encode(it)}" } ?: "")
         return JSONObject(api.request("GET", query))
     }
@@ -36,7 +37,7 @@ internal class MyServices(private val api: HostedApi, private val request: (susp
         saved[id] = false
     }
     fun toggle(id: String, add: Boolean) = request {
-        api.request(if (add) "PUT" else "DELETE", "users/me/favorites/$id")
+        api.request(if (add) "PUT" else "DELETE", "$base/$id")
         saved[id] = add
         if (!add) items = items?.filterNot { it.getString("id") == id }
     }
