@@ -38,4 +38,14 @@ describe('legal pages', () => {
       authSettings({ AUTH_POLICY_DOCUMENTS: policies('draft-2026-11-19') }),
     ).toThrow('approved legal page');
   });
+  it('does not promise physical child deletion or unverified backup and log retention', () => {
+    expect(legalHtml('terms')).toContain('숨기는 방식');
+    const privacy = legalHtml('privacy');
+    expect(privacy).toContain('[운영자 이메일]');
+    expect(privacy).toContain('백업 30일·보안/접속 로그 90일은 목표 정책');
+    expect(privacy).toContain(
+      '법정대리인 여부를 확인하는 별도 절차는 현재 구현되어 있지 않습니다',
+    );
+    expect(privacy).toContain('공동 찜');
+  });
 });
