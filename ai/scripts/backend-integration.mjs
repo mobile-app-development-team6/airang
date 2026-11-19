@@ -295,6 +295,10 @@ async function openSession({
       `/families/${session.familyId}/media`,
       form,
     );
+    // The backend refuses a recording it will not pass on; nothing to register.
+    if (uploaded.status !== 201) {
+      return { uploaded, registered: uploaded, voice: uploaded, ms: 0 };
+    }
     const registered = await api(
       'POST',
       `/families/${session.familyId}/voices`,
@@ -436,7 +440,7 @@ async function openSession({
 
     // Without a recording: a tone of the shortest length the Android app records.
     const { uploaded, registered, voice, ms } = await session.registerVoice(
-      sample ?? 5,
+      sample ?? 60,
     );
     // Known before anything can fail, so that the voice can always be deleted.
     session.voiceId = registered.body?.id;
@@ -444,7 +448,7 @@ async function openSession({
       uploaded.status === 201 && registered.status === 202,
       sample
         ? 'upload the sample and register the voice'
-        : 'upload a 5 second sample and register the voice',
+        : 'upload a 60 second sample and register the voice',
       `upload ${uploaded.status}, register ${registered.status}, state ${registered.body?.state}`,
     );
     report(
@@ -571,14 +575,15 @@ const SCENARIOS = {
         );
 
         // The first voice had to go before another could be registered.
-        const short = await session.registerVoice(2);
+        const short = await session.registerVoice(59);
         report(
-          short.voice.body?.state === 'failed',
-          'a 2 second sample is refused',
-          `state ${short.voice.body?.state}, errorCode ${short.voice.body?.errorCode}`,
+          short.uploaded.status === 400 &&
+            short.uploaded.body?.code === 'SAMPLE_TOO_SHORT',
+          'a 59 second sample is refused at the upload',
+          `status ${short.uploaded.status}, code ${short.uploaded.body?.code}`,
         );
         note(
-          'the AI service answers 400 SAMPLE_TOO_SHORT; the backend shows it as INVALID_REQUEST',
+          'the backend refuses it before the AI service is asked; the AI service has the same limit',
         );
 
         await session.deleteAccount();
@@ -733,16 +738,16 @@ const SCENARIOS = {
         report(
           false,
           'a sample is given',
-          '--sample <file.wav>, 5 to 60 seconds of speech',
+          '--sample <file.wav>, 60 to 120 seconds of speech',
         );
         return;
       }
       const sample = readFileSync(samplePath);
       const recording = wavInfo(sample);
-      if (!recording || recording.seconds < 5 || recording.seconds > 60) {
+      if (!recording || recording.seconds < 60 || recording.seconds > 120) {
         report(
           false,
-          'the sample is a PCM WAV of 5 to 60 seconds',
+          'the sample is a PCM WAV of 60 to 120 seconds',
           recording ? `${recording.seconds.toFixed(1)} s` : 'not a WAV file',
         );
         return;
