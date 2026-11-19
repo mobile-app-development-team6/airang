@@ -12,6 +12,7 @@ export interface VoiceRequest {
 export interface VoiceResult {
   voiceId: string;
   status: VoiceState;
+  errorCode?: string;
 }
 export interface SentenceInput {
   sentenceId: string;
@@ -53,7 +54,9 @@ export class AiError extends Error {
       | 'TIMEOUT'
       | 'INVALID_RESPONSE'
       | 'NOT_FOUND'
-      | 'CONFLICT',
+      | 'CONFLICT'
+      | 'SAMPLE_TOO_SHORT'
+      | 'QUOTA_EXCEEDED',
     public readonly retryable = false,
   ) {
     super(code);

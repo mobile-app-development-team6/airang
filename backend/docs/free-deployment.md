@@ -24,7 +24,7 @@ node scripts/smoke-hosted.mjs https://airang-backend-7m7p.onrender.com
 
 추가 읽기 검증에서 migration **19개**, 잔여 합성 계정 **0개**, Storage 객체 **0개**, public 테이블의 anon/authenticated 권한 **0개**를 확인했습니다. 공식 CA를 사용한 DB 연결의 TLS 소켓 `authorized=true`, Storage 버킷 `public=false`를 확인했습니다. 외부 `/api/v1/health`는 200, `/api/docs`와 `/api/docs-json`은 404, `/api/v1/public/reviews`는 503과 `PUBLIC_SHARING_DISABLED`를 반환했습니다. 공개 커뮤니티의 503은 의도된 비활성 응답입니다.
 
-Android의 서버 기준 주소로 위 `/api/v1` URL을 사용합니다. AI는 비활성 상태이며, 앱 전체 연동·실제 콘텐츠 등록은 별도 작업입니다. 재배포는 검증한 커밋을 Render에서 수동 배포하고 위 명령으로 다시 확인합니다. 휴면을 피하려고 주기적 요청을 보내지는 않습니다.
+Android의 서버 기준 주소로 위 `/api/v1` URL을 사용합니다. 최초 배포 시 AI는 비활성 상태였습니다. 재배포는 검증한 커밋을 Render에서 수동 배포하고 위 명령으로 다시 확인합니다. 휴면을 피하려고 주기적 요청을 보내지는 않습니다.
 
 ## 구성
 
@@ -32,7 +32,7 @@ Android의 서버 기준 주소로 위 `/api/v1` URL을 사용합니다. AI는 �
 - PostgreSQL: AIRANG 전용 Supabase Free 프로젝트, Singapore. 다른 앱과 공유하지 않습니다.
 - 파일: 같은 프로젝트의 비공개 `airang-media` 버킷. Public과 버전 관리를 활성화하지 않습니다.
 - 인증은 기존 Nest의 토큰과 가족/업로더 권한을 유지합니다. Supabase Auth나 Firestore로 전환하지 않습니다.
-- AI는 `AI_ADAPTER=disabled`, 공개 커뮤니티는 `PUBLIC_SHARING_ENABLED=false`로 둡니다.
+- AI 서비스가 설정되면 `AI_ADAPTER=http`와 서버 전용 키로 연결합니다. 공개 커뮤니티는 `PUBLIC_SHARING_ENABLED=false`로 둡니다.
 
 ## 계정 및 시크릿
 
@@ -48,7 +48,10 @@ Supabase 프로젝트 생성 시 Data API를 끕니다. Nest만 DB에 직접 접
 | `SUPABASE_STORAGE_KEY` | 서버 전용 secret 키 또는 legacy service_role 키 |
 | `SUPABASE_MEDIA_BUCKET` | `airang-media` |
 | `HOSTED_CLEANUP_ENABLED` | `true` |
-| `AI_ADAPTER` | `disabled` |
+| `AI_ADAPTER` | AI 서비스 연동 시 `http` |
+| `AI_BASE_URL` | `https://airang-ai.onrender.com/v1/` |
+| `AI_AUDIO_HOSTS` | `airang-ai.onrender.com` |
+| `AI_API_KEY` | AI 서비스의 `AI_SERVICE_KEY`와 같은 서버 전용 값. Render 환경 변수에만 등록 |
 | `PUBLIC_SHARING_ENABLED` | `false` |
 | `SWAGGER_ENABLED` | `true`; 팀 API 문서 조회 및 Bearer 토큰을 이용한 요청 확인 |
 | `UV_THREADPOOL_SIZE` | `1`; 무료 인스턴스에서 scrypt 작업 동시 실행 메모리를 제한 |

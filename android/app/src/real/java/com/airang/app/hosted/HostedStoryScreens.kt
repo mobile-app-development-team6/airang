@@ -57,6 +57,11 @@ import kotlinx.coroutines.launch
                     WhiteCard {
                         AText(f.family.members.find { it.id == v.owner }?.name ?: "가족", 16, true)
                         AText(stateText(v.state) + if (v.simulated) " · 서버 모의 처리" else "")
+                        if (v.state == "failed") AText(when (v.errorCode) {
+                            "SAMPLE_TOO_SHORT" -> "목소리 등록은 60초 이상 녹음해 주세요."
+                            "QUOTA_EXCEEDED" -> "지금은 목소리를 만들 수 없어요. AI 사용 한도를 확인해 주세요."
+                            else -> "등록에 실패했어요. 상태를 확인하거나 다시 시도해 주세요."
+                        }, 12)
                         PrimaryButton("상태 확인", { f.voiceAction(v, "status") }, secondary = true, enabled = !busy)
                         if (v.owner == f.user && v.state == "failed") PrimaryButton("등록 재시도", { f.voiceAction(v, "retry") }, enabled = !busy)
                         if (v.owner == f.user || f.family.family.owner) ConfirmStory("목소리 등록 삭제", "이 목소리 등록을 철회할까요?", busy) { f.voiceAction(v, "delete") }
@@ -198,17 +203,19 @@ import kotlinx.coroutines.launch
                 else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startCapture()
                 else permission.launch(Manifest.permission.RECORD_AUDIO)
             }, secondary = true, enabled = !busy)
-            AText("1초에서 2분까지 녹음할 수 있어요.", 12)
+            AText(if (isVoice) "목소리 등록은 60초에서 2분까지 녹음해 주세요." else "1초에서 2분까지 녹음할 수 있어요.", 12)
         }
         if (wav != null && !pending && capture == null)
             PrimaryButton("내 녹음 미리 듣기", { player.play(wav!!, player.token(), failed) }, secondary = true, enabled = !busy)
         if (error.isNotEmpty()) AText(error)
+        val voiceLongEnough = !isVoice || (wav?.size ?: 0) >= 44 + StoryWav.rate * 2 * 60
+        if (isVoice && wav != null && !voiceLongEnough) AText("목소리 등록은 60초 이상 녹음해 주세요.", 12)
         if ((wav != null || pending) && capture == null && (f.target == null || pending)) {
             if (isVoice) Agreement("제 목소리 등록에 동의합니다.", consent, !busy) { consent = it }
             Agreement(if (isVoice) "가족 동화에 제 목소리를 사용하는 데 동의합니다." else "이 녹음을 가족과 공유합니다.", sharing, !busy) { sharing = it }
             PrimaryButton(if (isVoice) "목소리 등록" else "문장 녹음 공유", {
                 f.publish(destination, wav) { wav = null; consent = false; sharing = false }
-            }, enabled = !busy && sharing && (!isVoice || consent))
+            }, enabled = !busy && sharing && (!isVoice || consent) && (pending || voiceLongEnough))
         }
     }
 }

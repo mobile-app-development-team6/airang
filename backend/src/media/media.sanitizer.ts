@@ -5,7 +5,7 @@ const invalid = () =>
     code: 'INVALID_MEDIA',
     message: 'Unsupported or malformed image/audio file',
   });
-function cleanWav(buffer: Buffer): Buffer {
+function cleanWav(buffer: Buffer, purpose: string): Buffer {
   if (
     buffer.length < 44 ||
     buffer.toString('ascii', 0, 4) !== 'RIFF' ||
@@ -51,6 +51,11 @@ function cleanWav(buffer: Buffer): Buffer {
     data.length > byteRate * 120
   )
     throw invalid();
+  if (purpose === 'voice' && data.length < byteRate * 60)
+    throw new BadRequestException({
+      code: 'SAMPLE_TOO_SHORT',
+      message: 'Voice enrollment sample must be at least 60 seconds',
+    });
   const header = Buffer.alloc(44);
   header.write('RIFF');
   header.writeUInt32LE(36 + data.length, 4);
@@ -76,7 +81,7 @@ export async function sanitizeMedia(
     if (!['audio/wav', 'audio/x-wav', 'audio/wave'].includes(mime))
       throw invalid();
     return {
-      buffer: cleanWav(buffer),
+      buffer: cleanWav(buffer, purpose),
       contentType: 'audio/wav',
       extension: '.wav',
     };

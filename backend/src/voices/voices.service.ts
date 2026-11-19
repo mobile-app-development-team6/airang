@@ -176,8 +176,8 @@ export class VoicesService {
   }
   private async apply(id: string, token: string, result: VoiceResult) {
     const rows = await this.db.query(
-      `WITH changed AS (UPDATE voice_profiles SET external_id=$1,state=CASE WHEN revoked_at IS NOT NULL THEN 'deletion_pending' ELSE $2 END,error_code=NULL,updated_at=now() WHERE id=$3 AND registration_token=$4 RETURNING revoked_at) SELECT * FROM changed`,
-      [result.voiceId, result.status, id, token],
+      `WITH changed AS (UPDATE voice_profiles SET external_id=$1,state=CASE WHEN revoked_at IS NOT NULL THEN 'deletion_pending' ELSE $2 END,error_code=CASE WHEN $2='failed' THEN $3 ELSE NULL END,updated_at=now() WHERE id=$4 AND registration_token=$5 RETURNING revoked_at) SELECT * FROM changed`,
+      [result.voiceId, result.status, result.errorCode ?? null, id, token],
     );
     if (rows[0]?.revoked_at) await this.processDeletion(id);
   }
@@ -197,10 +197,16 @@ export class VoicesService {
             await this.ai.getVoice(row.external_id),
           );
         } catch (error) {
-          await this.db.query(
-            "UPDATE voice_profiles SET state='failed',error_code=$1,updated_at=now() WHERE id=$2 AND revoked_at IS NULL",
-            [this.error(error), id],
-          );
+          if (error instanceof AiError && error.code === 'NOT_FOUND')
+            await this.db.query(
+              "UPDATE voice_profiles SET state='failed',error_code='NOT_FOUND',updated_at=now() WHERE id=$1 AND revoked_at IS NULL",
+              [id],
+            );
+          else
+            throw new ServiceUnavailableException({
+              code: 'VOICE_LOOKUP_FAILED',
+              message: 'Voice status could not be confirmed; retry later',
+            });
         }
     }
     return this.dto(id);
