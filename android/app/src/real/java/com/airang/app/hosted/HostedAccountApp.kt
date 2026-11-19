@@ -57,8 +57,8 @@ import java.time.ZoneId
                     "play" -> vm.playFlow?.screen?.takeIf { it == Screen.RECORDS }
                     else -> null
                 }
-                current?.let { BottomTabs(it) { tab ->
-                    if (!s.busy && current != tab) when (tab) {
+                current?.let { BottomTabs(it, enabled = !s.busy) { tab ->
+                    if (current != tab) when (tab) {
                         Screen.HOME -> vm.form(null)
                         Screen.TOGETHER -> vm.form("together")
                         Screen.MY -> vm.form("my")

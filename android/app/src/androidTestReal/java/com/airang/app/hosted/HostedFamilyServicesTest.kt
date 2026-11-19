@@ -40,6 +40,12 @@ class HostedFamilyServicesTest {
         compose.onNodeWithText(label).performScrollTo().performClick()
     }
 
+    private fun openTab(label: String) {
+        val target = hasTestTag("tab_$label") and isEnabled()
+        compose.waitUntil(60_000) { compose.onAllNodes(target).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(target).performClick()
+    }
+
     @Test fun privateServicesAndTabs() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("hostedWrites") == "true")
         val vault = SessionVault(context)
@@ -93,15 +99,15 @@ class HostedFamilyServicesTest {
                 waitFor("이전 주")
                 click("돌아가기")
                 waitFor("우리 가족의 오늘")
-                compose.onNodeWithTag("tab_함께하기").performClick()
+                openTab("함께하기")
                 waitFor("오늘 가족과 함께할 활동을 골라보세요.")
                 click("나들이 장소")
                 waitFor("직접 방문 기록")
                 click("돌아가기")
                 waitFor("오늘 가족과 함께할 활동을 골라보세요.")
-                compose.onNodeWithTag("tab_기록").performClick()
+                openTab("기록")
                 waitFor("가족 산책")
-                compose.onNodeWithTag("tab_마이").performClick()
+                openTab("마이")
                 waitFor("회원 탈퇴")
                 click("내 찜 목록")
                 waitFor("아직 찜한 콘텐츠가 없어요.")
