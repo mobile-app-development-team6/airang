@@ -142,9 +142,20 @@ describe.skipIf(!existsSync(ADAPTER_PATH))(
       ).toBe('CONFLICT');
     });
 
-    it('maps a rejected sample to INVALID_REQUEST', async () => {
+    it('passes a too short sample on as SAMPLE_TOO_SHORT', async () => {
       expect(
         await codeOf(() => adapter.registerVoice(voice('adapter-3', 200, 400))),
+      ).toBe('SAMPLE_TOO_SHORT');
+    });
+
+    it('maps a sample that is not a WAV file to INVALID_REQUEST', async () => {
+      expect(
+        await codeOf(() =>
+          adapter.registerVoice({
+            ...voice('adapter-3b'),
+            sampleBase64: Buffer.from('not a wav file').toString('base64'),
+          }),
+        ),
       ).toBe('INVALID_REQUEST');
     });
 
