@@ -120,10 +120,20 @@ import java.time.ZoneId
             val join = form == "join"
             var value by remember { mutableStateOf("") }
             Intro(if (join) "가족 초대 수락" else "우리 가족 만들기", if (join) "보호자가 공유한 초대 토큰을 붙여 넣어주세요." else "가족에게 보일 이름을 정해주세요.")
-            AirangField(if (join) "초대 토큰" else "가족 이름", value, { value = it.take(80) },
+            AirangField(if (join) "초대 토큰" else "가족 이름", value, { value = it.take(80); if (join) vm.clearInvitePreview() },
                 if (join) "영문 대소문자를 그대로 입력해요." else "최대 80자", singleLine = true, enabled = enabled)
-            PrimaryButton(if (join) "가족에 참여" else "가족 만들기", { if (join) vm.join(value) else vm.family(value) },
+            PrimaryButton(if (join) "초대 확인" else "가족 만들기", { if (join) vm.previewInvite(value) else vm.family(value) },
                 enabled = enabled && (if (join) Regex("[A-Za-z0-9_-]{43}").matches(value.trim()) else value.isNotBlank()), loading = s.busy)
+            if (join) vm.invitePreview?.let { preview ->
+                WhiteCard {
+                    AText(preview.getString("familyName"),20,true)
+                    AText("참여 권한 · " + if (preview.getString("role") == "owner") "가족 관리자" else "가족 구성원")
+                    AText("만료 시각 · ${preview.getString("expiresAt")}",12)
+                    if (preview.getString("role") == "owner") Notice("관리자 초대예요", "구성원 초대와 권한 변경 등 가족 관리 권한을 갖게 돼요.")
+                    if (preview.getBoolean("alreadyMember")) AText("이미 참여한 가족이에요. 기존 권한은 유지돼요.")
+                    PrimaryButton("확인하고 가족에 참여",vm::acceptPreview,enabled=enabled)
+                }
+            }
         }
         form == "my" -> {
             Intro("마이", data.me.name)
@@ -195,9 +205,13 @@ import java.time.ZoneId
 
 @Composable private fun Profile(me: Account, vm: HostedAccountModel, enabled: Boolean) {
     var name by rememberSaveable { mutableStateOf(me.name) }
+    var addressAs by rememberSaveable { mutableStateOf(me.addressAs) }
+    var neighborhood by rememberSaveable { mutableStateOf(me.neighborhood) }
     Intro("내 프로필", me.email)
     AirangField("닉네임", name, { name = it.take(80) }, "최대 80자", singleLine = true, enabled = enabled)
-    PrimaryButton("프로필 저장", { vm.profile(name) }, enabled = enabled && name.isNotBlank() && name.trim() != me.name)
+    AirangField("가족 안 호칭",addressAs,{addressAs=it.take(20)},"엄마·아빠·할머니 등 (선택)",singleLine=true,enabled=enabled)
+    AirangField("선택한 동네",neighborhood,{neighborhood=it.take(80)},"구·동 단위로 입력해주세요. (선택)",singleLine=true,enabled=enabled)
+    PrimaryButton("프로필 저장", { vm.profile(name,addressAs,neighborhood) }, enabled = enabled && name.isNotBlank() && (name.trim() != me.name || addressAs.trim() != me.addressAs || neighborhood.trim() != me.neighborhood))
 }
 
 @Composable private fun SettingsForm(current: Settings, vm: HostedAccountModel, enabled: Boolean) {
@@ -228,8 +242,13 @@ import java.time.ZoneId
         }
     }
     if (f.family.owner) {
+        var inviteRole by rememberSaveable { mutableStateOf("가족 구성원") }
         val invite = f.invite
-        if (invite == null) PrimaryButton("초대 발급", vm::invite, enabled = enabled)
+        if (invite == null) {
+            Choices(listOf("가족 구성원","가족 관리자"),inviteRole,{if(enabled)inviteRole=it})
+            if (inviteRole == "가족 관리자") Notice("관리 권한도 함께 초대해요", "가족 관리자에게는 구성원 초대·제외와 권한 변경 권한이 있어요. 호칭과는 별개예요.")
+            PrimaryButton("초대 발급", {vm.invite(if(inviteRole == "가족 관리자") "owner" else "member")}, enabled = enabled)
+        }
         else WhiteCard {
             AText("가족 초대", 16, true)
             invite.token?.let { token -> SelectionContainer { AText(token) } }

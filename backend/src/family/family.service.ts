@@ -81,7 +81,7 @@ export class FamilyService {
     );
     return { ...family, members };
   }
-  async invite(familyId: string, userId: string, key: string) {
+  async invite(familyId: string, userId: string, key: string, role = 'member') {
     return this.db.transaction(async (manager) => {
       await manager.query('SELECT id FROM families WHERE id=$1 FOR UPDATE', [
         familyId,
@@ -89,13 +89,24 @@ export class FamilyService {
       await this.requireMember(familyId, userId, true, manager);
       const token = randomBytes(32).toString('base64url');
       const rows = await manager.query(
-        `INSERT INTO family_invites(family_id,created_by,creation_key,token_hash) VALUES ($1,$2,$3,$4)
+        `INSERT INTO family_invites(family_id,created_by,creation_key,token_hash,role) VALUES ($1,$2,$3,$4,$5)
         ON CONFLICT(family_id,creation_key) DO NOTHING RETURNING id,expires_at AS "expiresAt"`,
-        [familyId, userId, key, tokenHash(token)],
+        [familyId, userId, key, tokenHash(token), role],
       );
       if (!rows.length) throw conflict('INVITE_ALREADY_CREATED');
       return { ...rows[0], token };
     });
+  }
+  async preview(userId: string, token: string) {
+    const [row] = await this.db.query(
+      `SELECT f.id AS "familyId",f.name AS "familyName",i.role,i.expires_at AS "expiresAt",
+      EXISTS(SELECT 1 FROM family_members m WHERE m.family_id=f.id AND m.user_id=$2) AS "alreadyMember"
+      FROM family_invites i JOIN families f ON f.id=i.family_id
+      WHERE i.token_hash=$1 AND i.revoked_at IS NULL AND i.used_at IS NULL AND i.expires_at>now()`,
+      [tokenHash(token), userId],
+    );
+    if (!row) throw missing();
+    return row;
   }
   async accept(userId: string, token: string) {
     return this.db.transaction(async (manager) => {
@@ -108,7 +119,7 @@ export class FamilyService {
         reference.family_id,
       ]);
       const [invite] = (await manager.query(
-        `SELECT i.id,i.family_id,i.used_by,i.used_at,i.revoked_at,i.expires_at FROM family_invites i WHERE token_hash=$1 FOR UPDATE`,
+        `SELECT i.id,i.family_id,i.used_by,i.used_at,i.revoked_at,i.expires_at,i.role FROM family_invites i WHERE token_hash=$1 FOR UPDATE`,
         [tokenHash(token)],
       )) as {
         id: string;
@@ -117,6 +128,7 @@ export class FamilyService {
         used_at: Date | null;
         revoked_at: Date | null;
         expires_at: Date;
+        role: string;
       }[];
       if (!invite || invite.revoked_at) throw missing();
       if (invite.used_at) {
@@ -138,8 +150,8 @@ export class FamilyService {
       if (count.count >= 20 && !existing.length)
         throw conflict('FAMILY_MEMBER_LIMIT');
       await manager.query(
-        "INSERT INTO family_members(family_id,user_id,role) VALUES ($1,$2,'member') ON CONFLICT DO NOTHING",
-        [invite.family_id, userId],
+        'INSERT INTO family_members(family_id,user_id,role) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING',
+        [invite.family_id, userId, invite.role],
       );
       await manager.query(
         'UPDATE family_invites SET used_by=$1,used_at=now() WHERE id=$2',

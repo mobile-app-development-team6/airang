@@ -6,7 +6,11 @@ import {
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { catalogColumns } from '../content/content.service.js';
-import type { FavoritesQueryDto, UpdateSettingsDto } from './profile.dto.js';
+import type {
+  ExtendedProfileDto,
+  FavoritesQueryDto,
+  UpdateSettingsDto,
+} from './profile.dto.js';
 const settingsColumns =
   'notifications_enabled AS "notificationsEnabled",weekly_report_enabled AS "weeklyReportEnabled",locale';
 const missing = () =>
@@ -17,6 +21,27 @@ const missing = () =>
 @Injectable()
 export class ProfileService {
   constructor(@InjectDataSource() private readonly db: DataSource) {}
+  async profile(userId: string, input?: ExtendedProfileDto) {
+    if (input) {
+      if (Object.values(input).every((v) => v === undefined))
+        throw new BadRequestException({
+          code: 'EMPTY_UPDATE',
+          message: 'At least one profile field required',
+        });
+      const name = input.displayName?.trim();
+      if (name !== undefined && !name) throw new BadRequestException();
+      await this.db.query(
+        'UPDATE users SET display_name=coalesce($2,display_name),address_as=coalesce($3,address_as),neighborhood=coalesce($4,neighborhood),updated_at=now() WHERE id=$1',
+        [userId, name, input.addressAs?.trim(), input.neighborhood?.trim()],
+      );
+    }
+    const [row] = await this.db.query(
+      'SELECT id,email,display_name AS "displayName",coalesce(address_as,\'\') AS "addressAs",coalesce(neighborhood,\'\') AS neighborhood FROM users WHERE id=$1',
+      [userId],
+    );
+    if (!row) throw new NotFoundException();
+    return row;
+  }
   async update(userId: string, displayName: string) {
     const [user] = await this.db.query(
       'WITH changed AS (UPDATE users SET display_name=$1,updated_at=now() WHERE id=$2 RETURNING id,email,display_name AS "displayName") SELECT * FROM changed',

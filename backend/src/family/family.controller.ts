@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   HttpCode,
+  Header,
   Inject,
   Param,
   ParseUUIDPipe,
@@ -12,6 +13,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { AuthGuard, CurrentPrincipal } from '../auth/auth.guard.js';
 import type { Principal } from '../auth/auth.service.js';
 import { FamilyService } from './family.service.js';
@@ -48,7 +50,7 @@ export class FamilyController {
     @Param('familyId', ParseUUIDPipe) id: string,
     @Body() body: CreateInviteDto,
   ) {
-    return this.service.invite(id, p.user.id, body.idempotencyKey);
+    return this.service.invite(id, p.user.id, body.idempotencyKey, body.role);
   }
   @Delete(':familyId/invites/:inviteId') @HttpCode(204) revoke(
     @CurrentPrincipal() p: Principal,
@@ -79,6 +81,14 @@ export class FamilyController {
 @Controller('invites')
 export class InviteController {
   constructor(@Inject(FamilyService) private readonly service: FamilyService) {}
+  @Post('preview')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  preview(@CurrentPrincipal() p: Principal, @Body() body: AcceptInviteDto) {
+    return this.service.preview(p.user.id, body.token);
+  }
   @Post('accept') @HttpCode(200) accept(
     @CurrentPrincipal() p: Principal,
     @Body() body: AcceptInviteDto,

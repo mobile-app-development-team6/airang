@@ -20,6 +20,7 @@ import {
   FavoritesQueryDto,
   UpdateProfileDto,
   UpdateSettingsDto,
+  ExtendedProfileDto,
 } from './profile.dto.js';
 @ApiTags('profile')
 @ApiBearerAuth()
@@ -29,6 +30,15 @@ export class ProfileController {
   constructor(
     @Inject(ProfileService) private readonly service: ProfileService,
   ) {}
+  @Get('profile') extended(@CurrentPrincipal() p: Principal) {
+    return this.service.profile(p.user.id);
+  }
+  @Patch('profile') updateExtended(
+    @CurrentPrincipal() p: Principal,
+    @Body() b: ExtendedProfileDto,
+  ) {
+    return this.service.profile(p.user.id, b);
+  }
   @Patch() profile(
     @CurrentPrincipal() p: Principal,
     @Body() body: UpdateProfileDto,

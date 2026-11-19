@@ -21,6 +21,23 @@ export class UpdateProfileDto {
   @Length(1, 80)
   displayName: string;
 }
+export class ExtendedProfileDto {
+  @ApiPropertyOptional({ maxLength: 80 })
+  @ValidateIf((_o, v) => v !== undefined)
+  @IsString()
+  @Length(1, 80)
+  displayName?: string;
+  @ApiPropertyOptional({ maxLength: 20 })
+  @ValidateIf((_o, v) => v !== undefined)
+  @IsString()
+  @Length(0, 20)
+  addressAs?: string;
+  @ApiPropertyOptional({ maxLength: 80 })
+  @ValidateIf((_o, v) => v !== undefined)
+  @IsString()
+  @Length(0, 80)
+  neighborhood?: string;
+}
 export class UpdateSettingsDto {
   @ApiPropertyOptional()
   @ValidateIf((_object, value) => value !== undefined)

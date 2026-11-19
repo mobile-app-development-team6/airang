@@ -14,7 +14,7 @@ internal data class Member(val id: String, val name: String, val owner: Boolean)
 internal data class Child(val id: String, val name: String, val birthDate: String)
 internal data class Supply(val id: String, val name: String, val available: Boolean)
 internal data class Settings(val notifications: Boolean, val weekly: Boolean, val locale: String)
-internal data class Account(val id: String, val name: String, val email: String, val settings: Settings)
+internal data class Account(val id: String, val name: String, val email: String, val settings: Settings, val addressAs: String = "", val neighborhood: String = "")
 internal class Invite(val id: String, val expiry: String, val token: String? = null)
 internal data class FamilyDetails(val family: Family, val members: List<Member>, val children: List<Child>, val supplies: List<Supply>, val invite: Invite?)
 internal data class AccountData(val me: Account, val families: List<Family>, val selected: FamilyDetails?)
@@ -25,11 +25,11 @@ internal class AccountRepository(context: Context, private val api: HostedApi) {
     private var visibleInvite: Invite? = null
 
     suspend fun load(userSelection: String? = null): AccountData {
-        val user = JSONObject(api.request("GET", "users/me"))
+        val user = JSONObject(api.request("GET", "users/me/profile"))
         val userId = user.getString("id")
         val settings = JSONObject(api.request("GET", "users/me/settings"))
         val me = Account(userId, user.getString("displayName"), user.getString("email"),
-            Settings(settings.getBoolean("notificationsEnabled"), settings.getBoolean("weeklyReportEnabled"), settings.getString("locale")))
+            Settings(settings.getBoolean("notificationsEnabled"), settings.getBoolean("weeklyReportEnabled"), settings.getString("locale")),user.optString("addressAs"),user.optString("neighborhood"))
         val families = JSONArray(api.request("GET", "families")).rows().map {
             Family(it.getString("id"), it.getString("name"), it.getString("role") == "owner")
         }
@@ -68,8 +68,9 @@ internal class AccountRepository(context: Context, private val api: HostedApi) {
     suspend fun createFamily(me: String, name: String) = create(me, "families", json("name" to name.trim())).getString("id")
     suspend fun join(token: String) = JSONObject(api.request("POST", "invites/accept", json("token" to token.trim()))).getString("familyId")
 
-    suspend fun invite(me: String, family: String) {
-        val result = create(me, "families/$family/invites", JSONObject())
+    suspend fun preview(token: String) = JSONObject(api.request("POST", "invites/preview", json("token" to token.trim())))
+    suspend fun invite(me: String, family: String, role: String = "member") {
+        val result = create(me, "families/$family/invites", json("role" to role))
         val id = result.getString("id")
         val expiry = result.getString("expiresAt")
         prefs.edit { putString("invite/$me/$family", json("id" to id, "expiresAt" to expiry).toString()) }
@@ -98,6 +99,7 @@ internal class AccountRepository(context: Context, private val api: HostedApi) {
     suspend fun removeChild(family: String, id: String) = api.request("DELETE", "families/$family/children/$id")
     suspend fun removeSupply(family: String, id: String) = api.request("DELETE", "families/$family/supplies/$id")
     suspend fun profile(name: String) = api.request("PATCH", "users/me", json("displayName" to name.trim()))
+    suspend fun profile(name: String, addressAs: String, neighborhood: String) = api.request("PATCH", "users/me/profile", json("displayName" to name.trim(), "addressAs" to addressAs.trim(), "neighborhood" to neighborhood.trim()))
     suspend fun settings(value: Settings) = api.request("PATCH", "users/me/settings",
         json("notificationsEnabled" to value.notifications, "weeklyReportEnabled" to value.weekly, "locale" to value.locale))
     fun forgetInviteToken() { visibleInvite = null }

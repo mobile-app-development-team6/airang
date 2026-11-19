@@ -49,7 +49,7 @@ describe('Swagger frontend integration contracts', () => {
     const operations = Object.values(document.paths).flatMap((p) =>
       Object.entries(p),
     );
-    expect(operations).toHaveLength(87);
+    expect(operations).toHaveLength(Object.keys(operationContracts).length);
     expect(new Set(operations.map(([, o]) => o.operationId))).toEqual(
       new Set(Object.keys(operationContracts)),
     );

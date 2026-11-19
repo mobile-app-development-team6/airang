@@ -1,6 +1,6 @@
 import { Transform } from 'class-transformer';
 import { IsIn, IsString, IsUUID, Length, Matches } from 'class-validator';
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 export class CreateFamilyDto {
   @ApiProperty({ maxLength: 80 })
   @Transform(({ value }: { value: unknown }) =>
@@ -13,6 +13,9 @@ export class CreateFamilyDto {
 }
 export class CreateInviteDto {
   @ApiProperty({ format: 'uuid' }) @IsUUID() idempotencyKey: string;
+  @ApiPropertyOptional({ enum: ['owner', 'member'], default: 'member' })
+  @IsIn(['owner', 'member'])
+  role: string = 'member';
 }
 export class AcceptInviteDto {
   @ApiProperty({ writeOnly: true })
