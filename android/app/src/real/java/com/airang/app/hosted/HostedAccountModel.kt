@@ -213,7 +213,7 @@ private fun errorText(e: Exception): String {
         "REVIEW_VERSION_OR_STATE", "VERSION_CONFLICT" -> "다른 변경이 먼저 저장됐어요. 최신 내용을 확인한 뒤 다시 시도해주세요."
         "READ_TOO_SHORT" -> "함께 읽은 시간이 1초 이상일 때 완독 기록을 저장할 수 있어요."
         "VOICE_EXISTS" -> "이미 등록된 내 목소리가 있어요. 목록을 새로고침해주세요."
-        "SAMPLE_TOO_SHORT" -> "목소리 등록은 60초 이상 녹음해 주세요."
+        "SAMPLE_TOO_SHORT" -> StoryWav.voiceLengthHint
         "QUOTA_EXCEEDED" -> "지금은 목소리를 만들 수 없어요. AI 사용 한도를 확인해 주세요."
         "VOICE_LOOKUP_FAILED" -> "AI 서버가 응답하지 않아 상태를 확인하지 못했어요. 잠시 뒤 다시 확인해 주세요."
         "RETRY_LIMIT" -> "이번 작업의 재시도 횟수를 모두 사용했어요."
