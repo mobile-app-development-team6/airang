@@ -48,7 +48,7 @@ Windows PowerShell에서는 `Copy-Item .env.example .env`를 사용합니다. `.
 | `ELEVENLABS_TIMEOUT_MS` | `30000` | ElevenLabs 요청 하나의 제한 시간(ms). 1000~120000 |
 | `AI_DATABASE_PATH` | `.data/ai.sqlite` | 목소리 · 작업 · 이야기 기록과 멱등 키를 저장하는 SQLite 파일. 없으면 만들고, `.data/`는 Git에 포함되지 않습니다. `:memory:`는 테스트용입니다. |
 | `MOCK_SYNTHESIS_DELAY_MS` | `0` | `mock` 전용. 문장 하나를 만드는 데 걸리는 시간(ms)을 흉내 냅니다. 0~10000 |
-| `VOICE_SAMPLE_MIN_SECONDS` | `5` | 목소리 샘플의 최소 길이(초). 1~300. 받는 길이일 뿐이고, 닮은 목소리가 되려면 1분 이상이 필요합니다([docs/elevenlabs.md](docs/elevenlabs.md)). |
+| `VOICE_SAMPLE_MIN_SECONDS` | `60` | 목소리 샘플의 최소 길이(초). 1~300. 앱과 백엔드도 등록용 녹음을 60초부터 받습니다. 받는 길이일 뿐이고 닮은 정도를 보장하지 않습니다([docs/elevenlabs.md](docs/elevenlabs.md)). |
 | `VOICE_SAMPLE_MAX_SECONDS` | `120` | 목소리 샘플의 최대 길이(초). 1~300 |
 | `AI_AUDIO_DIR` | `.data/audio` | 생성한 문장 오디오를 저장하는 폴더 |
 | `AUDIO_PUBLIC_BASE_URL` | `http://localhost:<PORT>/v1` | 플레이어가 오디오를 받는 주소. 운영에서는 https 필수이고, 호스트를 백엔드 `AI_AUDIO_HOSTS`에 넣어야 합니다. |
