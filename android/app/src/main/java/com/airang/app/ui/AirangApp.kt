@@ -82,7 +82,7 @@ import com.airang.app.domain.*
                 SnackbarHost(snackbar, Modifier.fillMaxWidth().padding(horizontal = AirangSpacing.Lg, vertical = AirangSpacing.Sm))
             }
             FixedAction(state, vm, onStories)
-            if (state.screen in listOf(Screen.HOME, Screen.TOGETHER, Screen.RECOMMENDATIONS, Screen.RECORDS, Screen.MY)) BottomTabs(state.screen, vm::tab)
+            if (state.screen in listOf(Screen.HOME, Screen.TOGETHER, Screen.RECOMMENDATIONS, Screen.RECORDS, Screen.MY)) BottomTabs(state.screen, navigate = vm::tab)
         }
     }
     state.dialog?.let { AppDialog(it, state, vm) }
@@ -133,14 +133,14 @@ import com.airang.app.domain.*
     }
 }
 
-@Composable internal fun BottomTabs(screen: Screen, navigate: (Screen) -> Unit) {
+@Composable internal fun BottomTabs(screen: Screen, enabled: Boolean = true, navigate: (Screen) -> Unit) {
     val active = if (screen == Screen.RECOMMENDATIONS) Screen.TOGETHER else screen
     val prefix = when (active) { Screen.HOME -> "hm01"; Screen.TOGETHER -> "hm02"; else -> "rc01" }
     val tabs = listOf(Triple(Screen.HOME, "홈", "home"), Triple(Screen.TOGETHER, "함께하기", "play"),
         Triple(Screen.RECORDS, "기록", "record"), Triple(Screen.MY, "마이", "user"))
     Row(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 24.dp, vertical = 8.dp)) {
         tabs.forEach { (destination, label, icon) ->
-            Column(Modifier.weight(1f).heightIn(min = 48.dp).clickable(role = Role.Tab) { navigate(destination) }
+            Column(Modifier.weight(1f).heightIn(min = 48.dp).clickable(enabled = enabled, role = Role.Tab) { navigate(destination) }
                 .semantics { selected = active == destination }.testTag("tab_$label").padding(vertical = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val asset = when {
