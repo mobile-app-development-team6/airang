@@ -56,7 +56,7 @@
 2026-11-13, Windows 11, Node 24.18.0.
 
 - `npm test` 247개(이번에 88개 추가), `npm run test:e2e` 25개, `npm run typecheck`, `npm run build`, `npx oxlint src/ test/` 통과.
-- `test/backend-adapter.e2e-spec.ts`는 **백엔드의 `HttpAiAdapter` 소스를 그대로 불러와** 실제 TCP 소켓으로 이 서비스를 호출합니다. 등록·재요청·조회·삭제·취소와 오류 매핑(`CONFLICT`, `NOT_FOUND`, `INVALID_REQUEST`, `AUTH_FAILED`) 8개가 통과했습니다. `backend/`가 없는 환경에서는 건너뜁니다.
+- `test/backend-adapter.e2e-spec.ts`는 **백엔드의 `HttpAiAdapter` 소스를 그대로 불러와** 실제 TCP 소켓으로 이 서비스를 호출합니다. 등록·재요청·조회·삭제·취소와 오류 매핑(`CONFLICT`, `NOT_FOUND`, `INVALID_REQUEST`, `SAMPLE_TOO_SHORT`, `AUTH_FAILED`)을 확인합니다. 너무 짧은 샘플은 백엔드가 `SAMPLE_TOO_SHORT`로 그대로 전달합니다(AI-17에서 테스트를 맞춤). `backend/`가 없는 환경에서는 건너뜁니다.
 - 빌드 결과를 파일 DB로 실행해 등록 → 재시작 → 조회·재요청(같은 `voiceId`) → 삭제 → 같은 키 재등록 409 → 취소를 확인했습니다.
 
 ## 한계와 남은 일
