@@ -214,7 +214,8 @@ export function validateEnvironment(env: Environment): Environment {
     }
     return value;
   };
-  // The Android app records 5 to 60 seconds, so anything stricter fails in the app.
+  // The Android app lets a recording be as short as a second; shorter than this
+  // is refused here. The provider asks for a minute or more (docs/elevenlabs.md).
   const sampleMinSeconds = integer('VOICE_SAMPLE_MIN_SECONDS', 5, 1, 300);
   const sampleMaxSeconds = integer('VOICE_SAMPLE_MAX_SECONDS', 120, 1, 300);
   if (sampleMinSeconds > sampleMaxSeconds) {
