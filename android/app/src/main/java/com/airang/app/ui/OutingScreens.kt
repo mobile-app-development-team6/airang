@@ -1,11 +1,6 @@
 package com.airang.app.ui
 
-import android.app.DatePickerDialog
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,9 +20,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.airang.app.*
 import com.airang.app.domain.*
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 @Composable fun OutingHost(vm:OutingViewModel, profile: LocalAccount? = null, navigateTab:(Screen)->Unit) {
     val s by vm.state.collectAsStateWithLifecycle()
@@ -81,7 +73,7 @@ import java.time.format.DateTimeFormatter
 }
 
 @Composable private fun ColumnScope.OutingContent(s:OutingState,vm:OutingViewModel,profile: LocalAccount?,records:()->Unit,privatePhoto:()->Unit,publicPhoto:()->Unit) {
-    val r=s.reader;val p=s.place;val context=LocalContext.current
+    val r=s.reader;val p=s.place
     when(s.screen) {
         OutingScreen.CONDITIONS -> {
             Intro("주말에는\n어디로 가볼까요?","우리 가족에게 맞는 곳을 찾아요.")
@@ -111,80 +103,62 @@ import java.time.format.DateTimeFormatter
             if (s.lastPage > 0) PlacePager(s.page, s.page < s.lastPage, !s.busy, { vm.changePage(s.page - 1) }, { vm.changePage(s.page + 1) })
             if(s.places.isNotEmpty()) { PrimaryButton("조건 바꾸기",{vm.show(OutingScreen.CONDITIONS)},secondary=true);AText("최근 56일 방문과 반응을 반영했어요. 장소와 이동시간은 모두 예시예요.",12,color=AirangColors.Muted) }
         }
-        OutingScreen.PLACE -> if(p!=null) {
-            PlaceFeature(p.title,p.description,96)
-            Choices(listOf("${p.minAge}–${p.maxAge}세",p.space,if(p.stroller==true) "유모차" else "유모차 확인"),null)
-            WhiteCard {
-                PlaceFact("기준역 이동",p.travel[r.conditions.station]?.let { "약 ${it}분 · 예시" } ?: "정보 없음")
-                PlaceFact("예상 머무는 시간","${p.stayMinutes}분 · 예시")
-                PlaceFact("요금",p.fee ?: "확인 필요");PlaceFact("운영시간",p.hours ?: "방문 전 확인")
+        OutingScreen.PLACE -> if (p != null) {
+            PlaceDetailContent(p.title, p.description, listOf("${p.minAge}–${p.maxAge}세", p.space, if (p.stroller == true) "유모차" else "유모차 확인"),
+                listOf("기준역 이동" to (p.travel[r.conditions.station]?.let { "약 ${it}분 · 예시" } ?: "정보 없음"),
+                    "예상 머무는 시간" to "${p.stayMinutes}분 · 예시", "요금" to (p.fee ?: "확인 필요"), "운영시간" to (p.hours ?: "방문 전 확인")),
+                p.address, p.source, p.checkedOn, p.sourceUrl, vm::message) {
+                PrimaryButton(if (p.id in s.favorites) "가족 찜 해제" else "가족 찜 목록에 저장", vm::favorite, secondary = true, enabled = !s.busy)
             }
-            Notice("가기 전에 확인해주세요","${p.source}\n정보 확인일 · ${p.checkedOn ?: "미확인"}")
-            PrimaryButton(if(p.id in s.favorites) "가족 찜 해제" else "가족 찜 목록에 저장",vm::favorite,secondary=true,enabled=!s.busy)
-            WhiteCard { PlaceFact("주소",p.address ?: "정보 없음");PlaceFact("출처",p.source)
-                if(p.address!=null) PrimaryButton("주소 복사",{ (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("장소 주소",p.address));vm.message("주소를 복사했어요.") },secondary=true)
-                if(p.sourceUrl?.startsWith("https://")==true) PrimaryButton("출처에서 확인",{runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(p.sourceUrl))) }.onFailure { vm.message("출처 링크를 열 수 없어요.") }},secondary=true)
-                else AText("확인된 출처 링크가 없어요.",11,color=AirangColors.Muted)
-            }
-        } else if(s.error==null) Notice("장소를 찾을 수 없어요","삭제되었거나 제공되지 않는 장소예요. 뒤로 돌아가 다른 장소를 골라주세요.")
+        } else if (s.error == null) Notice("장소를 찾을 수 없어요", "뒤로 돌아가 다른 장소를 골라주세요.")
         OutingScreen.MEMORY -> r.draft?.let { d ->
-            Intro("다녀온 기억을 담아요",p?.title ?: "나들이 방문 기록")
-            AText("다녀온 날",14,true)
-            WhiteCard(modifier=Modifier.testTag("outing_date"),onClick={
-                val date=runCatching { LocalDate.parse(d.visitedOn) }.getOrDefault(LocalDate.now())
-                DatePickerDialog(context,{_,year,month,day -> vm.draft { it.copy(visitedOn=LocalDate.of(year,month+1,day).toString()) }},date.year,date.monthValue-1,date.dayOfMonth).apply {
-                    datePicker.maxDate=LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();show()
-                }
-            }) { AText(runCatching { LocalDate.parse(d.visitedOn).format(DateTimeFormatter.ofPattern("yyyy년 MM월 dd일")) }.getOrDefault(d.visitedOn),color=AirangColors.Secondary) }
-            AText("실제로 방문한 날짜를 선택해주세요.",11,color=AirangColors.Muted)
-            Choices(OutingDraft.reactions,d.reaction,{ value -> vm.draft { it.copy(reaction=value) } },"우리 가족에게 어땠나요?")
-            AirangField("기억할 한 줄 · 선택",d.memo,{value -> vm.draft { it.copy(memo=value.take(200)) }},"${d.memo.length} / 200자",enabled=!s.busy,tag="outing_memo")
-            Choices(OutingDraft.strollerExperiences,d.stroller,{value -> vm.draft { it.copy(stroller=value) }},"유모차 이용 경험")
-            PrimaryButton("사진 추가 · 선택",privatePhoto,secondary=true,enabled=!s.busy)
-            if(d.photoUri.isNotEmpty()) { LocalPhoto(d.photoUri);PrimaryButton("가족 사진 제거",{vm.draft { it.copy(photoUri="") }},secondary=true,enabled=!s.busy) }
-            AText("먼저 우리 가족에게만 저장해요. 공개 후기는 별도로 선택해요.",12,color=AirangColors.Secondary)
+            VisitContent(p?.title ?: "나들이 방문 기록", d.visitedOn, { day -> vm.draft { it.copy(visitedOn = day) } },
+                OutingDraft.reactions, d.reaction, { value -> vm.draft { it.copy(reaction = value) } },
+                d.memo, { value -> vm.draft { it.copy(memo = value) } }, !s.busy, photo = {
+                    Choices(OutingDraft.strollerExperiences, d.stroller, { value -> vm.draft { it.copy(stroller = value) } }, "유모차 이용 경험")
+                    PrimaryButton("사진 추가 · 선택", privatePhoto, secondary = true, enabled = !s.busy)
+                    if (d.photoUri.isNotEmpty()) {
+                        LocalPhoto(d.photoUri)
+                        PrimaryButton("가족 사진 제거", { vm.draft { it.copy(photoUri = "") } }, secondary = true, enabled = !s.busy)
+                    }
+                })
         }
-        OutingScreen.SAVED -> {
-            Feature("우리 가족의 추억에\n잘 담았어요","${p?.title.orEmpty()} · 나들이 기록 저장 완료","record",88.dp,celebrate=true,assetFile="outing_record_88")
-            Notice("다른 부모에게도 알려줄까요?","공유할 내용만 따로 골라보세요. 지금은 미리보기만 제공하며 실제 게시되지 않아요.")
-            ContentRow("공유할 수 있는 내용","장소 · 연령대 · 방문 반응 · 짧은 후기","사진은 자동으로 첨부하지 않아요.","pin",illustrationFile="outing_pin_40")
-            PrimaryButton("우리 가족만 간직할게요",records,secondary=true)
-        }
+        OutingScreen.SAVED -> SavedVisitContent(p?.title.orEmpty(), "공유할 내용만 따로 골라보세요. 지금은 미리보기만 제공해요.", !s.busy, records)
         OutingScreen.PREVIEW -> r.preview?.let { preview ->
-            Intro("이 내용만 공유해요","공유 화면 미리보기 · 실제로 게시되지 않아요.")
-            ContentRow(p?.title.orEmpty(),"${preview.nickname} · ${preview.neighborhood} · ${preview.ageBand}","${preview.reaction} · 나들이","pin",illustrationFile="outing_pin_40")
-            if (profile != null) PrimaryButton("내 프로필의 닉네임·동네 사용", {
-                vm.preview { it.copy(nickname = profile.name, neighborhood = profile.district.ifBlank { it.neighborhood }) }
-            }, secondary = true)
-            AirangField("공개 닉네임",preview.nickname,{value -> vm.preview { it.copy(nickname=value.take(20)) }},"이번 후기에 표시할 이름을 확인해주세요.",tag="outing_nickname")
-            Choices((listOf("동작구","마포구","강남구") + preview.neighborhood).distinct(),preview.neighborhood,{value -> vm.preview { it.copy(neighborhood=value) }},"공개할 동네")
-            AirangField("공개할 한 줄 후기",preview.body,{value -> vm.preview { it.copy(body=value.take(200)) }},"가족 메모를 그대로 공개하지 않아요. ${preview.body.length} / 200자",tag="outing_public_body")
-            PrimaryButton("공개할 사진 직접 고르기",publicPhoto,secondary=true)
-            if(preview.photoUri.isNotBlank()) { LocalPhoto(preview.photoUri);PrimaryButton("미리보기 사진 제거",{vm.preview { it.copy(photoUri="",photoConfirmed=false) }},secondary=true) }
-            Row(Modifier.fillMaxWidth().clickable(role=Role.Checkbox) { vm.preview { it.copy(photoConfirmed=!it.photoConfirmed) } }.semantics { stateDescription=if(preview.photoConfirmed) "확인함" else "확인 전" },verticalAlignment=Alignment.CenterVertically) {
-                Checkbox(preview.photoConfirmed,null);AText("사진에 아이 얼굴과 개인정보가 없는지 확인했어요.",12,modifier=Modifier.weight(1f))
+            ShareContent("공유 화면 미리보기 · 실제로 게시되지 않아요.", p?.title.orEmpty(),
+                "${preview.nickname} · ${preview.neighborhood} · ${preview.ageBand}", "${preview.reaction} · 나들이") {
+                if (profile != null) PrimaryButton("내 프로필의 닉네임·동네 사용", {
+                    vm.preview { it.copy(nickname = profile.name, neighborhood = profile.district.ifBlank { it.neighborhood }) }
+                }, secondary = true)
+                AirangField("공개 닉네임",preview.nickname,{value -> vm.preview { it.copy(nickname=value.take(20)) }},"이번 후기에 표시할 이름을 확인해주세요.",tag="outing_nickname")
+                Choices((listOf("동작구","마포구","강남구") + preview.neighborhood).distinct(),preview.neighborhood,{value -> vm.preview { it.copy(neighborhood=value) }},"공개할 동네")
+                AirangField("공개할 한 줄 후기",preview.body,{value -> vm.preview { it.copy(body=value.take(200)) }},"가족 메모를 그대로 공개하지 않아요. ${preview.body.length} / 200자",tag="outing_public_body")
+                PrimaryButton("공개할 사진 직접 고르기",publicPhoto,secondary=true)
+                if(preview.photoUri.isNotBlank()) { LocalPhoto(preview.photoUri);PrimaryButton("미리보기 사진 제거",{vm.preview { it.copy(photoUri="",photoConfirmed=false) }},secondary=true) }
+                Row(Modifier.fillMaxWidth().clickable(role=Role.Checkbox) { vm.preview { it.copy(photoConfirmed=!it.photoConfirmed) } }.semantics { stateDescription=if(preview.photoConfirmed) "확인함" else "확인 전" },verticalAlignment=Alignment.CenterVertically) {
+                    Checkbox(preview.photoConfirmed,null);AText("사진에 아이 얼굴과 개인정보가 없는지 확인했어요.",12,modifier=Modifier.weight(1f))
+                }
             }
-            Notice("아이의 정보는 담지 않아요","이름·생년월·가족 관계·목소리는 자동으로 담지 않아요. 직접 쓴 글과 고른 사진도 확인해주세요. 얼굴 자동 검사는 하지 않아요.")
         }
         OutingScreen.FEED -> {
-            Intro("다녀와서 좋았던 곳","다른 부모들의 작은 팁을 만나보세요.","부모 후기 · 예시 데이터")
-            Choices(listOf("전체","동작구","마포구","강남구"),r.filter.neighborhood,{value -> vm.filter { it.copy(neighborhood=value) }},"동네 직접 선택")
-            Choices(listOf("전체","2세","3–4세","5–6세"),r.filter.ageBand,{value -> vm.filter { it.copy(ageBand=value) }},"연령대")
-            if(s.reviews.isEmpty() && s.error==null) { Notice("조건에 맞는 후기가 없어요","다른 연령이나 동네를 골라보세요.");PrimaryButton("전체 후기 보기",{vm.filter { ReviewFilter() }},secondary=true);PrimaryButton("내 나들이 기록 보기",records,secondary=true) }
-            s.reviews.forEachIndexed { index,review ->
-                val title=DemoOutingCatalog.all.find { it.id==review.placeId }?.title ?: "나들이 장소"
-                if(index==0) { PlaceFeature(title,"“${review.body.lineSequence().first()}”\n${review.nickname} · ${review.age}세 · ${review.reaction}",72);PrimaryButton("나들이 후기 읽기",{vm.openReview(review.id)}) }
-                else ContentRow(title,"“${review.body}”","${review.nickname} · ${review.age}세","book",{vm.openReview(review.id)},"story_book_40")
-            }
+            ReviewFeedContent("부모 후기 · 예시 데이터", s.reviews.map { review ->
+                ReviewCard(review.id, DemoOutingCatalog.all.find { it.id == review.placeId }?.title ?: "나들이 장소",
+                    review.body, "${review.nickname} · ${review.age}세")
+            }, !s.busy, vm::openReview, filters = {
+                Choices(listOf("전체","동작구","마포구","강남구"),r.filter.neighborhood,{value -> vm.filter { it.copy(neighborhood=value) }},"동네 직접 선택")
+                Choices(listOf("전체","2세","3–4세","5–6세"),r.filter.ageBand,{value -> vm.filter { it.copy(ageBand=value) }},"연령대")
+            }, empty = {
+                if(s.error==null) { Notice("조건에 맞는 후기가 없어요","다른 연령이나 동네를 골라보세요.");PrimaryButton("전체 후기 보기",{vm.filter { ReviewFilter() }},secondary=true);PrimaryButton("내 나들이 기록 보기",records,secondary=true) }
+            })
             AText("실제 부모의 게시글이 아닌 창작 예시예요. 실제 공개 피드는 아직 연결되지 않았어요.",12,color=AirangColors.Muted)
         }
         OutingScreen.REVIEW -> s.review?.let { review ->
-            AText("${review.nickname} · ${review.neighborhood} · ${review.age}세",12,true,AirangColors.Primary)
-            PlaceFeature(DemoOutingCatalog.all.find { it.id==review.placeId }?.title ?: "나들이 장소","${review.reaction} · 예시 후기",88)
-            Notice("다녀와 보니 좋았어요",review.body)
-            PrimaryButton("${if(review.id in r.helpful) "✓ " else ""}도움 됐어요  ${review.helpful+if(review.id in r.helpful) 1 else 0}",vm::helpful,secondary=true,enabled=!s.busy,tag="outing_helpful")
-            WhiteCard(onClick=vm::report) { AText(if(review.id in r.reports) "신고 예시 저장됨" else "후기 신고하기") }
-            AText("예시 후기예요. 도움·신고는 이 기기에만 반영해요.",12,color=AirangColors.Muted)
+            ReviewDetailContent("${review.nickname} · ${review.neighborhood} · ${review.age}세",
+                DemoOutingCatalog.all.find { it.id == review.placeId }?.title ?: "나들이 장소", "${review.reaction} · 예시 후기", review.body) {
+                PrimaryButton("${if(review.id in r.helpful) "✓ " else ""}도움 됐어요  ${review.helpful+if(review.id in r.helpful) 1 else 0}",vm::helpful,secondary=true,enabled=!s.busy,tag="outing_helpful")
+                WhiteCard(onClick=vm::report) { AText(if(review.id in r.reports) "신고 예시 저장됨" else "후기 신고하기") }
+                AText("예시 후기예요. 도움·신고는 이 기기에만 반영해요.",12,color=AirangColors.Muted)
+            }
         } ?: if(s.error==null) { Notice("이 후기를 볼 수 없어요","삭제되었거나 숨겨진 후기예요.");PrimaryButton("후기 목록으로",vm::openFeed,secondary=true) } else Unit
         null -> Unit
     }
@@ -208,7 +182,7 @@ import java.time.format.DateTimeFormatter
 
 private val OutingGradient=Brush.linearGradient(listOf(Color(0xFFE7F5EF),Color(0xFFF3F8EF)))
 @Composable internal fun PlaceFeature(title:String,body:String,size:Int) = Feature(title,body,"pin",size.dp,assetFile="outing_pin_$size",background=OutingGradient)
-@Composable private fun PlaceFact(label:String,value:String) {
+@Composable internal fun PlaceFact(label:String,value:String) {
     Row(Modifier.fillMaxWidth().padding(vertical=8.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
         AText(label,14,modifier=Modifier.weight(1f));AText(value,12,color=AirangColors.Muted,modifier=Modifier.weight(1f))
     }
