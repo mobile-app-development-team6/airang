@@ -18,7 +18,7 @@ enum class SetupStep { CHILD, SUPPLIES, INVITE, DONE }
 enum class VoiceStatus(val label: String) { NONE("목소리 등록 전"), PREPARING("목소리 준비 중"), READY("목소리 준비됨") }
 data class LocalAccount(val id: String, val email: String, val name: String = "보호자", val district: String = "")
 data class FamilyMember(val userId: String, val name: String, val role: FamilyRole, val voice: VoiceStatus = VoiceStatus.NONE)
-data class ChildProfile(val name: String, val birthMonth: String) {
+data class ChildProfile(val name: String, val birthMonth: String, val birthDay: Int? = null) {
     fun age(today: YearMonth = YearMonth.now()): Int = (ChronoUnit.MONTHS.between(YearMonth.parse(birthMonth), today) / 12).toInt()
 }
 data class FamilyProfile(
@@ -44,7 +44,7 @@ data class IdentityDraft(
     val loginEmail: String = "", val signupEmail: String = "", val resetEmail: String = "",
     val childName: String = "", val birthMonth: String = "", val supplies: Set<String> = emptySet(),
     val inviteCode: String = "", val inviteRole: FamilyRole = FamilyRole.PARENT,
-    val adult: Boolean = false, val terms: Boolean = false, val privacy: Boolean = false
+    val adult: Boolean = false, val terms: Boolean = false, val privacy: Boolean = false, val birthDay: Int? = null
 )
 
 object IdentityRules {
