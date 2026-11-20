@@ -1,0 +1,126 @@
+package com.airang.app.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.airang.app.data.ActivityType
+import com.airang.app.domain.Screen
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+
+@Composable internal fun MemoryForm(dirty: Boolean, busy: Boolean, back: () -> Unit, save: @Composable () -> Unit,
+    fields: @Composable () -> Unit, photos: @Composable () -> Unit, message: @Composable () -> Unit) {
+    EditorFrame(Screen.MEMORY, dirty, busy, back, save) {
+        Intro("오늘의 작은 순간", "특별한 일이 아니어도 괜찮아요.")
+        fields()
+        photos()
+        Notice("우리 가족만 볼 수 있어요", "성장 기록은 가족 안에서만 나눠요. 나들이 후기는 별도로 확인한 뒤 공유해요.")
+        message()
+    }
+}
+
+@Composable internal fun WeekReportFrame(monday: LocalDate, previous: () -> Unit, next: () -> Unit,
+    canGoNext: Boolean, busy: Boolean, back: () -> Unit, records: () -> Unit, content: @Composable () -> Unit) {
+    val format = DateTimeFormatter.ofPattern("MM.dd")
+    ScreenFrame(Screen.REPORT, back, { PrimaryButton("활동 기록 보기", records, enabled = !busy) }, backEnabled = !busy) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = previous, enabled = !busy) { AText("이전 주") }
+            AText("${monday.format(format)} – ${monday.plusDays(6).format(format)}", 14, true)
+            TextButton(onClick = next, enabled = !busy && canGoNext) { AText("다음 주", color = if (canGoNext) AirangColors.Primary else AirangColors.Muted) }
+        }
+        Intro("작은 순간이 모여\n우리 가족의 한 주가 됐어요", "기록된 순간을 가볍게 돌아봐요.")
+        content()
+    }
+}
+
+@Composable internal fun WeekMetrics(metrics: List<Pair<String, String>>) {
+    metrics.chunked(2).forEach { pair ->
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            pair.forEach { (label, value) -> WhiteCard(Modifier.weight(1f)) {
+                AText(value, 23, true, AirangColors.Primary)
+                AText(label, 13)
+            } }
+        }
+    }
+}
+
+@Composable internal fun MyOverview(name: String, family: String, memberCount: String, child: String,
+    supplies: String, voice: String, enabled: Boolean, profile: () -> Unit, household: () -> Unit,
+    children: () -> Unit, materials: () -> Unit, voices: () -> Unit, favorites: () -> Unit, settings: () -> Unit) {
+    Feature(name, family, "user", 64.dp, assetFile = "my_profile")
+    WhiteCard(padding = 0.dp) {
+        MyRow("내 프로필", "›", enabled, profile)
+        MyRow("우리 가족", memberCount, enabled, household)
+        MyRow("아이 프로필", child, enabled, children)
+        MyRow("우리 집 준비물", supplies, enabled, materials)
+    }
+    WhiteCard(padding = 0.dp) {
+        MyRow("내 목소리", voice, enabled, voices)
+        MyRow("찜한 놀이와 장소", "›", enabled, favorites)
+        MyRow("앱 설정", "›", enabled, settings)
+    }
+    Notice("오늘도 함께해줘서 고마워요", "아이와 나, 더 가까워지는 하루.\nAIRANG이 우리 가족 곁에 있을게요.")
+}
+
+@Composable internal fun ProfileForm(dirty: Boolean, busy: Boolean, valid: Boolean, back: () -> Unit, save: () -> Unit,
+    fields: @Composable () -> Unit, extra: @Composable () -> Unit) {
+    EditorFrame(Screen.PROFILE, dirty, busy, back, {
+        PrimaryButton("프로필 저장", save, enabled = dirty && valid && !busy, loading = busy)
+    }) {
+        Intro("가족에게 나는", "가족 안에서 불릴 이름을 알려주세요.")
+        fields()
+        Notice("공개되는 정보는 따로 확인해요", "공개 후기에 사용할 닉네임과 동네는 공유 전 확인할 수 있어요.")
+        extra()
+    }
+}
+
+@Composable internal fun SettingsPage(back: () -> Unit, content: @Composable () -> Unit) {
+    ScreenFrame(Screen.SETTINGS, back) {
+        Intro("우리 가족에게 편하게", "원하는 방식으로 AIRANG을 이용해요.")
+        content()
+    }
+}
+
+@Composable internal fun WithdrawPage(back: () -> Unit, busy: Boolean, voiceMessage: String, familyMessage: String,
+    submit: @Composable () -> Unit, content: @Composable () -> Unit) {
+    ScreenFrame(Screen.WITHDRAW, back, submit, backEnabled = !busy) {
+        Intro("떠나기 전에\n확인해주세요", "탈퇴하면 이 계정으로 다시 볼 수 없어요.")
+        Notice("내 계정과 목소리", voiceMessage)
+        Notice("함께 남긴 가족 기록", familyMessage, background = AirangColors.Peach)
+        content()
+        PrimaryButton("계속 함께할게요", back, enabled = !busy, secondary = true)
+    }
+}
+
+@Composable internal fun FavoritesIntro(filter: String, change: (String) -> Unit) {
+    Intro("다음에 함께하고 싶은 것", "우리 가족의 즐거운 계획을 모았어요.")
+    Choices(listOf("전체") + ActivityType.entries.map { it.label }, filter, change)
+}
+
+@Composable internal fun FavoriteCard(type: ActivityType, title: String, description: String,
+    detail: (() -> Unit)?, enabled: Boolean = true, remove: () -> Unit) {
+    val (art, label) = when (type) {
+        ActivityType.PLAY -> "record_play" to "놀이 살펴보기"
+        ActivityType.STORY -> "record_book" to "동화 소개 보기"
+        ActivityType.OUTING -> "record_pin" to "장소 살펴보기"
+    }
+    WhiteCard(onClick = detail.takeIf { enabled }) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.size(56.dp).background(AirangColors.Soft, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+                SvgAsset(art, 40.dp)
+            }
+            Column(Modifier.weight(1f)) {
+                AText(title, 16, true)
+                AText(description, 12)
+                if (detail != null) AText(label, 12, color = AirangColors.Primary)
+            }
+        }
+        TextButton(onClick = remove, enabled = enabled) { AText("찜 해제", 12, color = AirangColors.Primary) }
+    }
+}
+

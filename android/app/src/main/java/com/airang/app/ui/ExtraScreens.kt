@@ -39,22 +39,23 @@ internal val extraScreens = setOf(Screen.CONNECTION, Screen.MEMORY, Screen.REPOR
     }
 }
 
-@Composable internal fun ScreenFrame(screen: Screen, back: () -> Unit, footer: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    ScreenFrame(screen.specId, screen.title, back, footer, content)
+@Composable internal fun ScreenFrame(screen: Screen, back: () -> Unit, footer: (@Composable () -> Unit)? = null, backEnabled: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+    ScreenFrame(screen.specId, screen.title, back, footer, backEnabled, content)
 }
 
-@Composable internal fun ScreenFrame(specId: String, title: String, back: () -> Unit, footer: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    BackHandler(onBack = back)
+@Composable internal fun ScreenFrame(specId: String, title: String, back: () -> Unit, footer: (@Composable () -> Unit)? = null, backEnabled: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+    BackHandler { if (backEnabled) back() }
     Column(Modifier.widthIn(max = 600.dp).fillMaxSize().background(AirangColors.Background).testTag("screen_$specId")) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).background(Color.White), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = back, modifier = Modifier.testTag("back")) { SvgAsset("pl01_icon_back", 24.dp, description = "뒤로") }
+            if (specId == Screen.MY.specId) Spacer(Modifier.width(20.dp)) else IconButton(onClick = back, enabled = backEnabled, modifier = Modifier.testTag("back")) { SvgAsset("pl01_icon_back", 24.dp, description = "뒤로") }
             AText(title, 18, true)
         }
         RevealViewport(Modifier.weight(1f).fillMaxWidth()) {
             Column(Modifier.fillMaxSize().screenEntrance(specId).verticalScroll(rememberScrollState()).padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp), content = content)
         }
-        if (footer != null) Column(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 24.dp, vertical = 12.dp),
+        if (specId == Screen.MY.specId && footer != null) footer()
+        else if (footer != null) Column(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 24.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) { footer() }
     }
 }
@@ -71,7 +72,7 @@ internal val extraScreens = setOf(Screen.CONNECTION, Screen.MEMORY, Screen.REPOR
 
 @Composable internal fun EditorFrame(screen: Screen, dirty: Boolean, busy: Boolean, back: () -> Unit, footer: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     var confirm by rememberSaveable { mutableStateOf(false) }
-    ScreenFrame(screen, { if (!busy) { if (dirty) confirm = true else back() } }, footer, content)
+    ScreenFrame(screen, { if (!busy) { if (dirty) confirm = true else back() } }, footer, !busy, content)
     if (confirm) ConfirmDialog("변경사항을 남겨둘까요?", "나가면 작성 중인 내용을 잃게 돼요.", "저장하지 않고 나가기",
         { confirm = false; back() }, { confirm = false }, "계속 작성")
 }

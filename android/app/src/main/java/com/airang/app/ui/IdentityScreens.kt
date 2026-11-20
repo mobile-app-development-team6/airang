@@ -177,19 +177,11 @@ import java.time.format.DateTimeFormatter
 
 @Composable fun MyScreen(s: IdentityState, vm: IdentityViewModel, onVoice: (() -> Unit)? = null, voiceLabel: String = "준비 중", openExtra: (Screen) -> Unit = {}, pending: Int = 0) {
     val f = s.data.family ?: return
-    Feature(s.data.account?.name.orEmpty(), "${f.name} 가족 · ${s.data.member?.name}", "user", 64.dp, assetFile = "auth_user_64")
-    WhiteCard(padding = 0.dp) {
-        MyRow("내 프로필", "›") { openExtra(Screen.PROFILE) }
-        MyRow("우리 가족", "${f.members.size}명 ›") { vm.open(IdentityScreen.FAMILY) }
-        MyRow("아이 프로필", "${f.child?.name.orEmpty()} ›") { vm.open(IdentityScreen.CHILD) }
-        MyRow("우리 집 준비물", "${f.supplies.size}개 ›") { vm.open(IdentityScreen.SUPPLIES) }
-    }
-    WhiteCard(padding = 0.dp) {
-        MyRow("내 목소리", voiceLabel) { onVoice?.invoke() ?: vm.message("목소리 등록을 준비하고 있어요.") }
-        MyRow("찜한 놀이와 장소", "›") { openExtra(Screen.FAVORITES) }
-        MyRow("앱 설정", "›") { openExtra(Screen.SETTINGS) }
-    }
-    Notice("오늘도 함께해줘서 고마워요", "아이와 나, 더 가까워지는 하루.\nAIRANG이 우리 가족 곁에 있을게요.")
+    MyOverview(s.data.account?.name.orEmpty(), "${f.name} 가족 · ${s.data.member?.name.orEmpty()}",
+        "${f.members.size}명 ›", "${f.child?.name.orEmpty()} ›", "${f.supplies.size}개 ›", voiceLabel, !s.busy,
+        { openExtra(Screen.PROFILE) }, { vm.open(IdentityScreen.FAMILY) }, { vm.open(IdentityScreen.CHILD) },
+        { vm.open(IdentityScreen.SUPPLIES) }, { onVoice?.invoke() ?: vm.message("목소리 등록을 준비하고 있어요.") },
+        { openExtra(Screen.FAVORITES) }, { openExtra(Screen.SETTINGS) })
     PrimaryButton("로컬 계정 전환", { vm.dialog("logout") }, enabled = s.ready, secondary = true)
     s.error?.let { Notice("다시 확인해주세요", it) }
     s.message?.let { AText(it, 12, color = AirangColors.Primary, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
