@@ -61,9 +61,26 @@ internal class HostedAccountModel(
     var desk: FamilyWorkspace? = null
         private set
     private var deskOrigin: String? = null
+    var editingPlayRecord = false
+        private set
+
+    fun editPlayRecord(id: String) {
+        openDesk { family ->
+            editingPlayRecord = true
+            family.detail(id, edit = true)
+        }
+    }
+
+    fun returnFromRecordEditor() {
+        val row = desk?.record ?: return
+        playFlow?.updateRecord(serverActivity(row))
+        editingPlayRecord = false
+        form("play")
+    }
     fun openDesk(action: (FamilyWorkspace) -> Unit) {
         if (state.value.busy) return
         val f = desk ?: return
+        editingPlayRecord = false
         deskOrigin = state.value.form
         f.screen = "home"
         form("desk")
@@ -215,6 +232,10 @@ internal class HostedAccountModel(
         playFlow = flow
         form("play")
         if (records) flow.records()
+    }
+
+    fun clearPlayError() {
+        if (state.value.error != null) mutable.value = state.value.copy(error = null)
     }
 
     fun form(value: String?) {

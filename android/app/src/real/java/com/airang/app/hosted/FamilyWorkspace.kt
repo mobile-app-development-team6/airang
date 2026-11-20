@@ -51,9 +51,9 @@ internal class FamilyWorkspace(val context: Context, val family: FamilyDetails, 
         week = LocalDate.parse(report!!.getString("weekStart"))
         screen = "weekly"
     }
-    fun detail(id: String) = request {
+    fun detail(id: String, edit: Boolean = false) = request {
         record = get("$familyPath/activities/$id")
-        screen = "detail"
+        if (edit && record!!.getString("authorId") == user) editor(true) else screen = "detail"
     }
     fun editor(edit: Boolean) { editing = edit; screen = "editor" }
     fun save(body: JSONObject, photos: List<String>, files: List<String>, draft: String) = request {
@@ -66,7 +66,7 @@ internal class FamilyWorkspace(val context: Context, val family: FamilyDetails, 
         } else create("$familyPath/activities", payload.put("kind", "memory"))
         screen = "detail"
     }
-    private suspend fun uploadPhoto(uri: Uri, draft: String): String {
+    suspend fun uploadPhoto(uri: Uri, draft: String): String {
         val bytes = withContext(Dispatchers.IO) { readPhoto(context, uri) }
         val key = java.util.UUID.nameUUIDFromBytes(("$draft/" + digest(bytes)).toByteArray()).toString()
         return JSONObject(api.upload(family.family.id, key, "image", bytes)).getString("id")

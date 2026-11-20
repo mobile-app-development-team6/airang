@@ -58,7 +58,25 @@ import java.time.ZoneId
         }
         return
     }
+    if (s.signedIn && !s.needsLoad && s.deletion == null && form == "play" && family != null) {
+        vm.playFlow?.let { HostedPlayScreens(it, s, vm) { screen -> HostedTabs(screen, s, vm) } }
+        return
+    }
     val desk = vm.desk
+    if (s.signedIn && !s.needsLoad && s.deletion == null && form == "desk" && desk?.screen == "detail") {
+        if (vm.editingPlayRecord) {
+            LaunchedEffect(desk, s.busy) { if (!s.busy) vm.returnFromRecordEditor() }
+        } else {
+            Box(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(),
+                contentAlignment = Alignment.TopCenter) {
+                ScreenFrame(Screen.RECORD_DETAIL, { if (!s.busy) desk.back() }) {
+                    s.error?.let { Notice("확인해주세요", it) }
+                    FamilyWorkspaceScreens(desk, s.busy)
+                }
+            }
+        }
+        return
+    }
     if (s.signedIn && !s.needsLoad && s.deletion == null && form == "desk" && desk != null &&
         desk.screen in setOf("outingConditions", "places")) {
         HostedOutingSearch(desk, s.busy, s.error) { HostedTabs(Screen.TOGETHER, s, vm) }
@@ -95,7 +113,7 @@ import java.time.ZoneId
                 AText("AIRANG", 20, true, modifier = Modifier.weight(1f))
                 AText("실제 서버", 12, color = AirangColors.Primary)
             }
-            key(s.signedIn, s.form, s.data?.selected?.family?.id, if (s.form == "desk") vm.desk?.screen else if (s.form == "play") vm.playFlow?.screen else null) {
+            key(s.signedIn, s.form, s.data?.selected?.family?.id, if (s.form == "desk") vm.desk?.screen else null) {
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     s.error?.takeIf { s.signedIn || s.googleError == null }?.let { Notice("확인해주세요", it) }
                     s.message?.let { Notice("안내",it) }
@@ -114,7 +132,6 @@ import java.time.ZoneId
                 val current = when (s.form) {
                     "my" -> Screen.MY
                     "noFamilyRecords" -> Screen.RECORDS
-                    "play" -> vm.playFlow?.screen?.takeIf { it == Screen.RECORDS }
                     else -> null
                 }
                 current?.let { HostedTabs(it, s, vm) }
@@ -141,13 +158,6 @@ import java.time.ZoneId
     val enabled = !s.busy
     if (form == "desk") {
         vm.desk?.let { FamilyWorkspaceScreens(it, s.busy) }
-        return
-    }
-    if (form == "play") {
-        vm.playFlow?.let { HostedPlayScreens(it, s.busy, vm.my, recordTools = {
-            PrimaryButton("가족 기억 작성", { vm.openDesk { f -> f.editor(false) } }, enabled = enabled && family?.children?.isNotEmpty() == true)
-            PrimaryButton("주간 리포트", { vm.openDesk { f -> f.weekly(LocalDate.now(korea)) } }, enabled = enabled, secondary = true)
-        }, manage = { id -> vm.openDesk { f -> f.detail(id) } }) }
         return
     }
     val back = { vm.form(if (form in setOf("withdraw", "favorites", "familyFavorites","consents")) "my" else null) }
