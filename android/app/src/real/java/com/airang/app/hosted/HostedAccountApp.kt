@@ -1,6 +1,8 @@
 package com.airang.app.hosted
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -51,7 +53,7 @@ import java.time.ZoneId
     }
     if (s.signedIn && identityScreen != null && s.data != null && !s.needsLoad) {
         key(form, family?.family?.id) {
-            IdentityFrame(identityScreen, "실제 서버", !s.busy, { vm.form(null) }) {
+            IdentityFrame(identityScreen, "실제 서버", !s.busy, vm::backFromAccount) {
                 s.error?.let { Notice("확인해주세요", it) }
                 SignedIn(s, s.data!!, vm)
             }
@@ -63,6 +65,21 @@ import java.time.ZoneId
         return
     }
     val desk = vm.desk
+    val accountPage = form in setOf("my", "profile", "settings", "withdraw", "favorites", "familyFavorites")
+    val recordPage = form == "desk" && desk?.screen in setOf("editor", "weekly")
+    if (s.signedIn && !s.needsLoad && s.deletion == null && s.data != null && (accountPage || recordPage)) {
+        Box(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(),
+            contentAlignment = Alignment.TopCenter) {
+            key(form, family?.family?.id, if (recordPage) desk?.screen else null) {
+                when {
+                    !recordPage -> HostedMyPage(form, s, s.data!!, vm) { HostedTabs(Screen.MY, s, vm) }
+                    desk?.screen == "editor" -> RecordEditor(desk, s.busy, s.error)
+                    desk != null -> HostedWeekReport(desk, s.busy, s.error) { vm.openPlay(true) }
+                }
+            }
+        }
+        return
+    }
     if (s.signedIn && !s.needsLoad && s.deletion == null && form == "desk" && desk?.screen == "detail") {
         if (vm.editingPlayRecord) {
             LaunchedEffect(desk, s.busy) { if (!s.busy) vm.returnFromRecordEditor() }
@@ -164,7 +181,7 @@ import java.time.ZoneId
         vm.desk?.let { FamilyWorkspaceScreens(it, s.busy) }
         return
     }
-    val back = { vm.form(if (form in setOf("withdraw", "favorites", "familyFavorites","consents")) "my" else null) }
+    val back = vm::backFromAccount
     BackHandler(form != null) { if (enabled) back() }
     when {
         form == "newFamily" || form == "join" -> {
@@ -186,19 +203,6 @@ import java.time.ZoneId
                 }
             }
         }
-        form == "my" -> {
-            Intro("마이", data.me.name)
-            MyRow("내 프로필", data.me.email, enabled = enabled) { vm.form("profile") }
-            MyRow("우리 가족", family?.family?.name ?: "가족 연결", enabled = enabled) { vm.form("household") }
-            MyRow("앱 설정", "›", enabled = enabled) { vm.form("settings") }
-            MyRow("약관 문서·동의 내역","›", enabled = enabled) {if(enabled)vm.policies()}
-            MyRow("내 찜 목록", "›", enabled = enabled) { if (enabled) { vm.form("favorites"); vm.my.list() } }
-            if (family != null) MyRow("가족이 찜한 장소",family.family.name, enabled = enabled) { if(enabled){vm.form("familyFavorites");vm.desk?.sharedPlaces?.list()} }
-            MyRow("회원 탈퇴", "›", enabled = enabled) { vm.form("withdraw") }
-            LogoutButton(vm)
-        }
-        form == "favorites" -> Favorites(vm.my, s.busy)
-        form == "familyFavorites" -> vm.desk?.let { Favorites(it.sharedPlaces,s.busy) }
         form == "consents" -> {
             Intro("약관 문서·동의 내역","동의한 문서 버전과 저장 시각을 확인할 수 있어요.")
             vm.consentHistory.orEmpty().forEach { r -> WhiteCard { AText("${r.getString("policyId")} · ${r.getString("version")}",16,true);AText(if(r.getBoolean("accepted")) "동의" else "동의하지 않음");AText(r.getString("recordedAt"),12) } }
@@ -208,10 +212,7 @@ import java.time.ZoneId
             PolicyChoices(docs,selected,enabled){id->selected=if(id in selected)selected-id else selected+id}
             if(docs.isNotEmpty()) PrimaryButton("현재 문서 동의 저장",{vm.saveConsents(org.json.JSONArray(docs.map{json("policyId" to it.getString("id"),"version" to it.getString("version"),"accepted" to (it.getString("id") in selected))}))},enabled=enabled&&docs.filter{it.getBoolean("required")}.all{it.getString("id") in selected})
         }
-        form == "withdraw" -> Withdraw(vm, s.busy)
         form == "noFamilyRecords" -> Notice("가족을 연결해주세요", "홈에서 가족을 만들거나 초대로 참여하면 활동 기록을 볼 수 있어요.")
-        form == "profile" -> Profile(data.me, vm, enabled)
-        form == "settings" -> SettingsForm(data.me.settings, vm, enabled)
         form == "setupWelcome" -> {
             WelcomeFamilyArtwork()
             PrimaryButton("가족 초대하기", { vm.form("invite") }, enabled = enabled)
@@ -261,21 +262,25 @@ import java.time.ZoneId
     if (form != null) PrimaryButton("돌아가기", back, enabled = enabled, secondary = true)
 }
 
-@Composable private fun Profile(me: Account, vm: HostedAccountModel, enabled: Boolean) {
+@Composable internal fun Profile(me: Account, vm: HostedAccountModel, enabled: Boolean) {
     val activity = checkNotNull(LocalActivity.current)
     var password by remember {mutableStateOf("")}
     var name by rememberSaveable { mutableStateOf(me.name) }
     var addressAs by rememberSaveable { mutableStateOf(me.addressAs) }
     var neighborhood by rememberSaveable { mutableStateOf(me.neighborhood) }
-    Intro("내 프로필", me.email)
-    AirangField("닉네임", name, { name = it.take(80) }, "최대 80자", singleLine = true, enabled = enabled)
-    AirangField("가족 안 호칭",addressAs,{addressAs=it.take(20)},"엄마·아빠·할머니 등 (선택)",singleLine=true,enabled=enabled)
-    AirangField("선택한 동네",neighborhood,{neighborhood=it.take(80)},"구·동 단위로 입력해주세요. (선택)",singleLine=true,enabled=enabled)
-    PrimaryButton("프로필 저장", { vm.profile(name,addressAs,neighborhood) }, enabled = enabled && name.isNotBlank() && (name.trim() != me.name || addressAs.trim() != me.addressAs || neighborhood.trim() != me.neighborhood))
-    if(me.googleLinked)AText("Google 계정이 연결되어 있어요.") else if(me.passwordEnabled){
-        AirangField("Google 연결용 현재 비밀번호",password,{password=it.take(128)},"현재 계정과 같은 이메일의 Google 계정을 선택해주세요.",singleLine=true,enabled=enabled,keyboardType=KeyboardType.Password,transformation=PasswordVisualTransformation())
-        PrimaryButton("Google 계정 연결",{vm.google(activity,"link",password);password=""},enabled=enabled&&IdentityRules.validPassword(password),secondary=true)
-    }
+    val dirty = name.trim() != me.name || addressAs.trim() != me.addressAs || neighborhood.trim() != me.neighborhood
+    ProfileForm(dirty, !enabled, name.isNotBlank(), vm::backFromAccount, { vm.profile(name, addressAs, neighborhood) }, fields = {
+        AirangField("닉네임", name, { name = it.take(80) }, "최대 80자", singleLine = true, enabled = enabled)
+        AirangField("가족 안 호칭", addressAs, { addressAs = it.take(20) }, "엄마·아빠·할머니 등 (선택)", singleLine = true, enabled = enabled)
+        AirangField("동네 · 선택", neighborhood, { neighborhood = it.take(80) }, "구·동 단위로 입력해주세요.", singleLine = true, enabled = enabled)
+    }, extra = {
+        AccountFeedback(vm)
+        AText(me.email, 12)
+        if (me.googleLinked) AText("Google 계정이 연결되어 있어요.") else if (me.passwordEnabled) {
+            AirangField("Google 연결용 현재 비밀번호",password,{password=it.take(128)},"현재 계정과 같은 이메일의 Google 계정을 선택해주세요.",singleLine=true,enabled=enabled,keyboardType=KeyboardType.Password,transformation=PasswordVisualTransformation())
+            PrimaryButton("Google 계정 연결",{vm.google(activity,"link",password);password=""},enabled=enabled&&IdentityRules.validPassword(password),secondary=true)
+        }
+    })
 }
 
 @Composable internal fun PolicyChoices(documents:List<org.json.JSONObject>,selected:List<String>,enabled:Boolean,toggle:(String)->Unit){
@@ -287,15 +292,16 @@ import java.time.ZoneId
     }
 }
 
-@Composable private fun SettingsForm(current: Settings, vm: HostedAccountModel, enabled: Boolean) {
+@Composable internal fun SettingsForm(current: Settings, vm: HostedAccountModel, enabled: Boolean) {
     var notifications by rememberSaveable { mutableStateOf(current.notifications) }
     var weekly by rememberSaveable { mutableStateOf(current.weekly) }
     var locale by rememberSaveable { mutableStateOf(current.locale) }
-    Intro("앱 설정", "계정에 저장할 설정을 선택해주세요.")
-    Toggle("알림 수신", notifications, enabled) { notifications = it }
-    Toggle("주간 리포트 수신", weekly, enabled) { weekly = it }
-    AText("계정 기본 언어", 14, true)
-    Choices(listOf("한국어", "영어"), if (locale == "ko") "한국어" else "영어", { if (enabled) locale = if (it == "한국어") "ko" else "en" })
+    WhiteCard {
+        Toggle("알림 수신", notifications, enabled) { notifications = it }
+        Toggle("주간 리포트 수신", weekly, enabled) { weekly = it }
+        AText("계정 기본 언어", 14, true)
+        Choices(listOf("한국어", "영어"), if (locale == "ko") "한국어" else "영어", { if (enabled) locale = if (it == "한국어") "ko" else "en" })
+    }
     val next = Settings(notifications, weekly, locale)
     PrimaryButton("설정 저장", { vm.settings(next) }, enabled = enabled && next != current)
 }
@@ -367,9 +373,11 @@ import java.time.ZoneId
     if (item != null) ConfirmAction("준비물 삭제", "${item.name}을 삭제할까요?", enabled) { vm.removeSupply(item.id) }
 }
 
-@Composable private fun Toggle(label: String, checked: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        AText(label, modifier = Modifier.weight(1f)); Switch(checked, change, enabled = enabled)
+@Composable internal fun Toggle(label: String, checked: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = change),
+        verticalAlignment = Alignment.CenterVertically) {
+        AText(label, modifier = Modifier.weight(1f))
+        Switch(checked, null, enabled = enabled)
     }
 }
 
@@ -379,6 +387,6 @@ import java.time.ZoneId
     if (open) ConfirmDialog(question, "확인하면 변경 사항을 서버에 반영해요.", label, { open = false; action() }, { open = false })
 }
 
-@Composable private fun LogoutButton(vm: HostedAccountModel) {
+@Composable internal fun LogoutButton(vm: HostedAccountModel) {
     ConfirmAction("로그아웃", "이 기기에서 로그아웃할까요?", !vm.state.collectAsStateWithLifecycle().value.busy, vm::logout)
 }

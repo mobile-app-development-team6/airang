@@ -68,7 +68,9 @@ internal class HostedPlayFlow(
         recommendationKey = UUID.randomUUID().toString()
         loadedRecommendations = true
     }
-    fun detail(id: String) = request {
+    private var favoriteDetail = false
+    fun detail(id: String, fromFavorite: Boolean = false) = request {
+        favoriteDetail = fromFavorite
         requestedPlay = id
         screen = Screen.PLAY_DETAIL
         play = null
@@ -78,9 +80,13 @@ internal class HostedPlayFlow(
         store.save(value)
         draft = value
     }
+    fun resumeDraft() {
+        val current = draft ?: return
+        screen = if (current.finishedAt.isEmpty()) Screen.TIMER else Screen.REFLECTION
+    }
     fun start() {
         val selected = play ?: return
-        if (draft != null) return
+        if (draft != null || family.children.none { it.id == filters.child }) return
         persist(HostedPlayDraft(filters.child, selected.id, selected.title,
             PlayTimer(runningSinceMs = now(), bootCount = store.boot), plannedMinutes = selected.minutes, steps = selected.steps))
         screen = Screen.TIMER
@@ -195,14 +201,14 @@ internal class HostedPlayFlow(
         record = repo.record(id)
     }
     fun retryDetail() {
-        if (screen == Screen.PLAY_DETAIL) requestedPlay?.let(::detail)
+        if (screen == Screen.PLAY_DETAIL) requestedPlay?.let { detail(it, favoriteDetail) }
         else if (screen == Screen.RECORD_DETAIL) requestedRecord?.let(::openRecord)
     }
 
     fun back() {
         when (screen) {
             Screen.RECOMMENDATIONS -> screen = Screen.CONDITIONS
-            Screen.PLAY_DETAIL -> screen = Screen.RECOMMENDATIONS
+            Screen.PLAY_DETAIL -> if (favoriteDetail) close() else screen = Screen.RECOMMENDATIONS
             Screen.RECORD_DETAIL -> screen = recordOrigin
             else -> { checkpoint(); close() }
         }

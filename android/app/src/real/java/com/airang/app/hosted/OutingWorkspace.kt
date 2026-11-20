@@ -154,7 +154,13 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
     fun area(value: String) = changeArea(value, "")
     fun neighborhood(value: String) = changeArea(district, value)
     fun resetArea() = changeArea("", "")
-    fun detail(id: String) = f.request { place = f.get("places/$id"); f.screen = "place" }
+    var placeFromFavorite by mutableStateOf(false)
+        private set
+    fun detail(id: String, fromFavorite: Boolean = false) = f.request {
+        place = f.get("places/$id")
+        placeFromFavorite = fromFavorite
+        f.screen = "place"
+    }
     fun visit(catalog: Boolean) {
         if (!catalog) place = null
         f.screen = "visit"

@@ -113,7 +113,8 @@ import kotlinx.coroutines.launch
         PrimaryButton("배역 저장", f::saveCast, enabled = !busy && book.roles.isNotEmpty() && book.roles.all { it.id in f.choices } && f.choices != f.casting.members)
         PrimaryButton("배역 다시 불러오기", f::reloadCast, secondary = true, enabled = !busy)
     }
-    PrimaryButton("가족 목소리 동화 준비", { f.prepare() }, enabled = !busy && book.roles.isNotEmpty() &&
+    if (!f.voiceSetting.enabled) Notice("새 AI 음성 생성이 꺼져 있어요", "앱 설정에서 다시 켤 수 있어요. 기존 음성과 직접 녹음은 계속 사용할 수 있어요.")
+    PrimaryButton("가족 목소리 동화 준비", { f.prepare() }, enabled = !busy && f.voiceSetting.enabled && book.roles.isNotEmpty() &&
         book.roles.all { it.id in f.casting.members } && f.choices == f.casting.members && !f.needsStatus)
     if (f.previousJob != null && f.sound == null) AText("이전 음성 작업을 확인하고 있어요.")
     f.sound?.let { job ->
@@ -122,7 +123,7 @@ import kotlinx.coroutines.launch
         if (job.simulated) Notice("서버 모의 처리", "음성 파일은 생성되지 않아요. 직접 읽기와 문장 녹음을 이용할 수 있어요.")
         PrimaryButton("생성 상태 확인", f::refreshJob, secondary = true, enabled = !busy)
         if (job.state in setOf("failed", "partial", "running", "queued"))
-            PrimaryButton("생성 재시도", { f.prepare(true) }, enabled = !busy, secondary = true)
+            PrimaryButton("생성 재시도", { f.prepare(true) }, enabled = !busy && f.voiceSetting.enabled, secondary = true)
     }
 }
 

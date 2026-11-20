@@ -15,6 +15,7 @@ internal enum class StoryPage { SHELF, BOOK, READING, COMPLETE, VOICES }
 internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val user: String,
     val server: StoryServer, val request: (suspend () -> Unit) -> Unit, val close: () -> Unit) {
     private val prefs = context.getSharedPreferences("server-story/$user/${family.family.id}".replace('/', '_'), Context.MODE_PRIVATE)
+    val voiceSetting = DeviceVoiceSetting(context, user)
     private val sampleFile = File(context.noBackupFilesDir, "story-upload-$user-${family.family.id}.wav")
     var page by mutableStateOf(StoryPage.SHELF)
     var books by mutableStateOf<List<BookRow>?>(null)
@@ -45,7 +46,9 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
         books = if (more) (books.orEmpty() + result.first).distinctBy { it.id } else result.first
         next = result.second
     }
-    fun open(id: String) = request {
+    private var favoriteDetail = false
+    fun open(id: String, fromFavorite: Boolean = false) = request {
+        favoriteDetail = fromFavorite
         val detail = server.book(id)
         val assignments = server.casting(id)
         val recordings = if (detail.lines.isEmpty()) emptyList() else server.clips(id)
@@ -149,6 +152,7 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
         page = StoryPage.COMPLETE
     }
     fun prepare(retry: Boolean = false) = request {
+        if (!voiceSetting.enabled) return@request
         val id = book!!.row.id
         val slot = if (retry) "retry/${sound!!.id}" else "generate/$id"
         sound = if (retry) server.retryJob(sound!!.id, key(slot)) else server.generate(id, key(slot))
@@ -275,7 +279,7 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
                 finally { foreground(false); page = StoryPage.BOOK }
             }
             StoryPage.COMPLETE -> page = StoryPage.BOOK
-            StoryPage.BOOK -> { statusNotice = null; page = StoryPage.SHELF }
+            StoryPage.BOOK -> { statusNotice = null; if (favoriteDetail) close() else page = StoryPage.SHELF }
             else -> close()
         }
     }

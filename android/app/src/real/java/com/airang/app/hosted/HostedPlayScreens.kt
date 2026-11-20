@@ -63,7 +63,7 @@ import java.time.Period
     val hasChild = flow.family.children.isNotEmpty()
     val primary: Pair<String, () -> Unit>? = when (screen) {
         Screen.CONDITIONS -> "우리에게 맞는 놀이 찾기" to flow::recommend
-        Screen.PLAY_DETAIL -> "함께 놀이 시작" to flow::start
+        Screen.PLAY_DETAIL -> if (d != null) "진행 중인 놀이 이어가기" to flow::resumeDraft else "함께 놀이 시작" to flow::start
         Screen.TIMER -> "놀이 마치고 기록" to flow::finish
         Screen.REFLECTION -> (if (d?.submitted == true) "저장 결과 확인" else "우리 가족 기록에 저장") to {
             flow.submit { uri, key -> desk.uploadPhoto(uri.toUri(), key) }
@@ -75,7 +75,7 @@ import java.time.Period
 
     Box(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 600.dp).fillMaxSize().background(AirangColors.Canvas).testTag("screen_${screen.specId}")) {
-            ActivityAppBar(screen, !busy, back, { dialog = "favorites"; vm.my.list() })
+            ActivityAppBar(screen, !busy, back, { dialog = "favorites"; vm.my.list(kind = null) })
             RevealViewport(Modifier.weight(1f).fillMaxWidth().background(AirangColors.Background)) {
                 holder.SaveableStateProvider(screen.name) {
                     Column(Modifier.fillMaxSize().screenEntrance(screen).verticalScroll(rememberScrollState())
@@ -125,7 +125,7 @@ import java.time.Period
             primary?.let { (label, click) ->
                 val enabled = !busy && when (screen) {
                     Screen.CONDITIONS -> child != null && (f.materials?.size ?: 0) <= 50
-                    Screen.PLAY_DETAIL -> flow.play != null
+                    Screen.PLAY_DETAIL -> d != null || (flow.play != null && child != null)
                     Screen.REFLECTION -> d?.valid == true
                     else -> true
                 }

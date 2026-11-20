@@ -46,10 +46,17 @@ internal class FamilyWorkspace(val context: Context, val family: FamilyDetails, 
         dashboard = null
         dashboard = get("$familyPath/dashboard")
     }
+    var requestedWeek by mutableStateOf(week)
+        private set
     fun weekly(date: LocalDate) = request {
+        requestedWeek = date
+        if (screen != "weekly") {
+            report = null
+            week = date.with(java.time.DayOfWeek.MONDAY)
+            screen = "weekly"
+        }
         report = get("$familyPath/weekly-report?weekOf=$date")
         week = LocalDate.parse(report!!.getString("weekStart"))
-        screen = "weekly"
     }
     fun detail(id: String, edit: Boolean = false) = request {
         record = get("$familyPath/activities/$id")
@@ -82,7 +89,7 @@ internal class FamilyWorkspace(val context: Context, val family: FamilyDetails, 
             "editor" -> if (editing) screen = "detail" else close()
             "places" -> if (outings.browsingReviewArea) screen = "public" else outings.conditions()
             "community", "familyFavorites" -> outings.conditions()
-            "place" -> screen = "places"
+            "place" -> if (outings.placeFromFavorite) close() else screen = "places"
             "visit" -> screen = if (outings.place == null) "outingConditions" else "place"
             "draft" -> screen = outings.draftOrigin
             "reviewEdit" -> screen = "preview"
