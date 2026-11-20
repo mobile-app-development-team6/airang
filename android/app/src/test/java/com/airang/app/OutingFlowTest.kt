@@ -43,7 +43,29 @@ class OutingFlowTest {
         val results=OutingRules.rank(DemoOutingCatalog.all,c,2,emptyList(),today)
         assertTrue(results.all { it.minAge<=2 && it.travel.getValue("상도역")<=30 && it.stroller==true && it.space=="실내" })
         val eligibleTypes=DemoOutingCatalog.all.filter { it.minAge<=2 && it.travel.getValue("상도역")<=30 && it.stroller==true && it.space=="실내" }.distinctBy { it.type }.size
-        assertEquals(minOf(3,eligibleTypes),results.distinctBy { it.type }.size)
+        assertEquals(minOf(3,eligibleTypes),results.take(3).distinctBy { it.type }.size)
+    }
+    @Test fun customStationAndPageSurviveReturningFromDetail() {
+        val disk = OutingMemory()
+        val vm = model(disk)
+        vm.open()
+        vm.addStation("  사당 ")
+        vm.addStation("사당역")
+        vm.addStation(" ")
+        settle()
+        assertEquals(listOf("사당역"), disk.value.readers.getValue("me").addedStations)
+        vm.search(); settle()
+        val first = vm.state.value.visiblePlaces
+        assertEquals(3, first.size)
+        vm.changePage(1)
+        val second = vm.state.value.visiblePlaces
+        assertTrue(first.none { it in second })
+        assertTrue(second.all { it.travel["사당역"] == null })
+        vm.openPlace(second.first().id); settle()
+        vm.back(); settle()
+        assertEquals(second, vm.state.value.visiblePlaces)
+        vm.search(); settle()
+        assertEquals(0, vm.state.value.page)
     }
     @Test fun onlyLastFiftySixVisitDaysAndNegativeReactionAffectRanking() {
         val places=DemoOutingCatalog.all.filter { it.type=="박물관" }.take(2)
