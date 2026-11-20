@@ -16,7 +16,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalContext
+import android.content.ActivityNotFoundException
+import androidx.activity.compose.LocalActivity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.airang.app.domain.Screen
@@ -76,7 +77,7 @@ import java.time.ZoneId
 
 @Composable private fun AuthForm(s: AccountUi, vm: HostedAccountModel) {
     val signup = s.form == "signup"
-    val context=LocalContext.current
+    val activity = checkNotNull(LocalActivity.current)
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf("") }
@@ -111,14 +112,39 @@ import java.time.ZoneId
     }
     PrimaryButton(if (signup) "계정 만들기" else "로그인", { vm.authenticate(email, password, if (signup) name else null,if(signup)consentPayload() else null) },
         enabled = !s.busy && IdentityRules.validEmail(email) && IdentityRules.validPassword(password) &&
-            (!signup || (adult && name.isNotBlank() && password == confirmation && readyConsents && s.options?.optBoolean("registrationEnabled")==true)), loading = s.busy)
+            (!signup || (adult && name.isNotBlank() && password == confirmation && readyConsents && s.options?.optBoolean("registrationEnabled")==true)), loading = s.busy && !s.googleBusy)
     val googleAvailable = s.options?.optBoolean("googleEnabled") == true
     val googleSignupReady = !signup || (adult && readyConsents && s.options?.optBoolean("registrationEnabled") == true)
-    PrimaryButton("Google로 계속하기",{vm.google(context,consents=if(signup)consentPayload() else null)},
+    PrimaryButton("Google로 계속하기",{vm.google(activity,consents=if(signup)consentPayload() else null)},
         enabled=!s.busy && googleAvailable && googleSignupReady, loading=s.googleBusy, secondary=true)
     if (signup && googleAvailable && !adult) AText("Google로 가입하려면 성인 보호자 여부를 확인해주세요.", 12)
     if (!googleAvailable) Notice("Google 로그인을 사용할 수 없어요", "서버의 Google 로그인 설정을 확인해주세요.")
-    s.googleError?.let { Notice("Google 로그인 실패", it) }
+    if (signup && adult && !readyConsents) AText("Google로 가입하려면 필수 약관에 동의해주세요.", 12)
+    s.googleError?.let { feedback ->
+        if (feedback.canAddAccount) {
+            var prompt by rememberSaveable { mutableStateOf(true) }
+            var unavailable by rememberSaveable { mutableStateOf(false) }
+            if (prompt) ConfirmDialog(
+                title = "Google 계정을 추가할까요?",
+                body = "이 기기에서 선택할 수 있는 Google 계정을 찾지 못했어요. 계정을 추가하고 AIRANG으로 돌아와 ‘Google로 계속하기’를 다시 눌러주세요.",
+                confirmLabel = "Google 계정 추가",
+                confirm = {
+                    prompt = false
+                    try {
+                        activity.startActivity(addGoogleAccountIntent())
+                    } catch (_: ActivityNotFoundException) {
+                        unavailable = true
+                    } catch (_: SecurityException) {
+                        unavailable = true
+                    }
+                },
+                cancel = { prompt = false },
+            )
+            if (unavailable) Notice("기기 설정을 확인해주세요", "기기 설정에서 Google 계정을 추가한 뒤 돌아와 주세요.")
+        } else {
+            Notice("Google 로그인 안내", feedback.message)
+        }
+    }
     if(!signup) PrimaryButton("비밀번호를 잊었어요",{vm.form("reset")},enabled=!s.busy,secondary=true)
     PrimaryButton(if (signup) "로그인으로 돌아가기" else "회원가입", { vm.form(if (signup) null else "signup") }, enabled = !s.busy, secondary = true)
 }
@@ -245,7 +271,7 @@ import java.time.ZoneId
 }
 
 @Composable private fun Profile(me: Account, vm: HostedAccountModel, enabled: Boolean) {
-    val context=LocalContext.current
+    val activity = checkNotNull(LocalActivity.current)
     var password by remember {mutableStateOf("")}
     var name by rememberSaveable { mutableStateOf(me.name) }
     var addressAs by rememberSaveable { mutableStateOf(me.addressAs) }
@@ -257,7 +283,7 @@ import java.time.ZoneId
     PrimaryButton("프로필 저장", { vm.profile(name,addressAs,neighborhood) }, enabled = enabled && name.isNotBlank() && (name.trim() != me.name || addressAs.trim() != me.addressAs || neighborhood.trim() != me.neighborhood))
     if(me.googleLinked)AText("Google 계정이 연결되어 있어요.") else if(me.passwordEnabled){
         AirangField("Google 연결용 현재 비밀번호",password,{password=it.take(128)},"현재 계정과 같은 이메일의 Google 계정을 선택해주세요.",singleLine=true,enabled=enabled,keyboardType=KeyboardType.Password,transformation=PasswordVisualTransformation())
-        PrimaryButton("Google 계정 연결",{vm.google(context,"link",password);password=""},enabled=enabled&&IdentityRules.validPassword(password),secondary=true)
+        PrimaryButton("Google 계정 연결",{vm.google(activity,"link",password);password=""},enabled=enabled&&IdentityRules.validPassword(password),secondary=true)
     }
 }
 

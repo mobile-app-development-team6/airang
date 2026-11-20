@@ -10,9 +10,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+internal data class GoogleFeedback(val message: String, val canAddAccount: Boolean)
+
 internal data class AccountUi(val signedIn: Boolean = false, val busy: Boolean = false, val needsLoad: Boolean = true,
     val data: AccountData? = null, val error: String? = null, val form: String? = null, val deletion: String? = null,val options:org.json.JSONObject?=null,val message:String?=null,
-    val googleBusy: Boolean = false, val googleError: String? = null)
+    val googleBusy: Boolean = false, val googleError: GoogleFeedback? = null)
 
 internal class HostedAccountModel(app: Application) : AndroidViewModel(app) {
     private val vault = SessionVault(app)
@@ -44,7 +46,7 @@ internal class HostedAccountModel(app: Application) : AndroidViewModel(app) {
                 }
                 val message = errorText(e)
                 mutable.value = mutable.value.copy(error = message,
-                    googleError = message.takeIf { mutable.value.googleBusy })
+                    googleError = if (mutable.value.googleBusy) GoogleFeedback(message, e is ApiError && e.code == "GOOGLE_NO_CREDENTIAL") else null)
             } finally { mutable.value = mutable.value.copy(busy = false, googleBusy = false) }
         }
     }
@@ -103,14 +105,14 @@ internal class HostedAccountModel(app: Application) : AndroidViewModel(app) {
         my.clear()
         clearUserFiles(getApplication(), user)
     }
-    fun google(context:android.content.Context,purpose:String="login",password:String="",consents:org.json.JSONArray?=null){
+    fun google(activity:android.app.Activity,purpose:String="login",password:String="",consents:org.json.JSONArray?=null){
         if (state.value.busy) return
         mutable.value = state.value.copy(googleBusy = true)
         run {
             val options=state.value.options?:org.json.JSONObject(api.publicRequest("GET","auth/options"))
             if(!options.getBoolean("googleEnabled"))throw ApiError(503,"GOOGLE_NOT_CONFIGURED")
             val challenge=org.json.JSONObject(api.publicRequest("POST","auth/google/challenges"))
-            val idToken=googleCredential(context,options.getString("googleClientId"),challenge.getString("nonce"))
+            val idToken=googleCredential(activity,options.getString("googleClientId"),challenge.getString("nonce"))
             val body=json("idToken" to idToken,"challengeId" to challenge.getString("id"))
             when(purpose){
                 "link"->{api.request("POST","users/me/google",body.put("password",password));read()}
@@ -171,7 +173,7 @@ internal class HostedAccountModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun form(value: String?) {
-        if (!state.value.busy) {clearInvitePreview();mutable.value = state.value.copy(form = value, error = null,message=null)}
+        if (!state.value.busy) {clearInvitePreview();mutable.value = state.value.copy(form = value, error = null, googleError = null, message = null)}
     }
     fun select(id: String) = run { selected = id; read() }
     private fun update(returnTo: String? = null, action: suspend (AccountData) -> Unit) = run {
@@ -203,8 +205,10 @@ private fun errorText(e: Exception): String {
     return when (e.code) {
         "GOOGLE_NOT_CONFIGURED" -> "Google 로그인 설정을 준비 중이에요. 이메일 로그인을 이용해주세요."
         "GOOGLE_CANCELLED" -> "Google 로그인을 취소했어요."
-        "GOOGLE_NO_CREDENTIAL" -> "Google 계정 선택을 열 수 없어요. 기기 계정과 앱의 Google 설정을 확인해주세요."
+        "GOOGLE_NO_CREDENTIAL" -> "선택할 수 있는 Google 계정을 찾지 못했어요. 이 기기에 Google 계정을 추가한 뒤 다시 시도해주세요."
         "GOOGLE_PROVIDER_UNAVAILABLE" -> "기기에서 Google 로그인 서비스를 사용할 수 없어요. Google Play 서비스를 확인해주세요."
+        "GOOGLE_INTERRUPTED" -> "Google 계정 선택이 중단됐어요. 다시 시도해주세요."
+        "GOOGLE_OAUTH_CONFIGURATION" -> "앱의 Google 로그인 설정을 확인해야 해요. 개발팀에 알려주세요."
         "GOOGLE_CREDENTIAL_FAILED" -> "Google 계정 선택을 시작하지 못했어요. 앱의 Google 로그인 설정을 확인해주세요."
         "GOOGLE_TOKEN_INVALID", "GOOGLE_CHALLENGE_INVALID" -> "Google 확인이 만료됐어요. 다시 시도해주세요."
         "GOOGLE_LINK_REQUIRED" -> "같은 이메일의 계정이 있어요. 이메일로 로그인한 뒤 내 프로필에서 Google을 연결해주세요."
