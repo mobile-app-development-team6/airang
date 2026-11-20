@@ -1,6 +1,9 @@
 package com.airang.app.hosted
 
+import android.content.Context
 import android.net.Uri
+import androidx.core.content.edit
+import com.airang.app.domain.OutingConditions
 import androidx.compose.runtime.*
 import org.json.JSONArray
 import org.json.JSONObject
@@ -24,38 +27,113 @@ internal class ServerList {
     }
 }
 
+/** Holds only visited pages. A failed next request leaves the visible page and cursor available for retry. */
+internal class PlacePages {
+    private data class Page(val items: List<JSONObject>, val next: String?, val reason: String?)
+    private val pages = mutableStateListOf<Page>()
+    var index by mutableIntStateOf(0)
+        private set
+    private val current get() = pages.getOrNull(index)
+    val items get() = current?.items
+    val hasNext get() = index < pages.lastIndex || current?.next != null
+    val emptyReason get() = current?.reason
+    private var query = ""
+
+    fun previous() { if (index > 0) index-- }
+
+    suspend fun first(path: String, get: suspend (String) -> JSONObject) = load(path, false, get)
+    suspend fun next(get: suspend (String) -> JSONObject) = load(query, true, get)
+
+    private suspend fun load(path: String, more: Boolean, get: suspend (String) -> JSONObject) {
+        if (more && index < pages.lastIndex) { index++; return }
+        if (path != query) {
+            pages.clear()
+            index = 0
+            query = path
+        }
+        val cursor = if (more) current?.next ?: return else null
+        val response = get(if (cursor == null) path else "$path&cursor=${Uri.encode(cursor)}")
+        val rows = response.getJSONArray("items").rows()
+        val next = response.textOrNull("nextCursor")?.takeUnless { it == cursor }
+        if (more && rows.isEmpty() && next == null) {
+            pages[index] = pages[index].copy(next = null)
+            return
+        }
+        if (!more) pages.clear()
+        pages.add(Page(rows, next, response.textOrNull("emptyReason")))
+        index = pages.lastIndex
+    }
+}
+
 internal class OutingWorkspace(private val f: FamilyWorkspace) {
-    val places = ServerList()
+    val places = PlacePages()
     val feed = ServerList()
     val mine = ServerList()
     var place by mutableStateOf<JSONObject?>(null)
     var child by mutableStateOf(f.family.children.firstOrNull()?.id.orEmpty())
-    var neighborhood by mutableStateOf("")
-    var district by mutableStateOf("")
+    private val prefs = f.context.getSharedPreferences("hosted-account-ui", Context.MODE_PRIVATE)
+    private val originKey = "${f.user}/${f.family.family.id}/outing-stations"
+    private val savedOrigins = JSONObject(prefs.getString(originKey, "{}") ?: "{}")
+    var stations by mutableStateOf(savedOrigins.keys().asSequence().sorted().toList())
+        private set
+    var station by mutableStateOf(prefs.getString("$originKey/selected", "").orEmpty())
+        private set
+    var neighborhood by mutableStateOf(savedOrigins.optJSONObject(station)?.optString("neighborhood").orEmpty())
+    var district by mutableStateOf(savedOrigins.optJSONObject(station)?.optString("district").orEmpty())
     var areas by mutableStateOf<List<JSONObject>?>(null)
     var recommended by mutableStateOf(false)
-    var emptyReason by mutableStateOf<String?>(null)
+        private set
     var policy by mutableStateOf<Boolean?>(null)
     var publicReview by mutableStateOf<JSONObject?>(null)
     var preview by mutableStateOf<JSONObject?>(null)
-    private var query = "places?limit=20"
-    fun search(matches: Boolean, more: Boolean = false) = f.request {
-        if(areas == null) areas=f.get("places/areas").getJSONArray("items").rows()
-        val path = if (more) query else buildString {
-            if (matches) append("${f.familyPath}/place-recommendations?childId=$child&limit=20")
-            else append("places?limit=20")
+
+    fun conditions() {
+        f.screen = "outingConditions"
+        if (areas == null) f.request { areas = f.get("places/areas").getJSONArray("items").rows() }
+    }
+
+    fun nextPage() = f.request { places.next(f::get) }
+
+    fun search(matches: Boolean) = f.request {
+        recommended = matches
+        val path = buildString {
+            if (matches) append("${f.familyPath}/place-recommendations?childId=$child&limit=3")
+            else append("places?limit=10")
             if (neighborhood.isNotBlank()) append("&neighborhood=${Uri.encode(neighborhood.trim())}")
             if (district.isNotBlank()) append("&district=${Uri.encode(district)}")
         }
-        val result = places.read(f, path, more)
-        query = path
-        if (!more) recommended = matches
-        emptyReason = result.textOrNull("emptyReason")
+        places.first(path, f::get)
         f.screen = "places"
     }
-    fun area(value:String){district=value;neighborhood="";search(false)}
-    fun neighborhood(value:String){neighborhood=value;search(false)}
-    fun resetArea(){district="";neighborhood="";search(false)}
+
+    fun addStation(input: String) {
+        val name = OutingConditions.stationName(input) ?: return
+        val existing = stations.firstOrNull { it.equals(name, ignoreCase = true) }
+        if (existing != null) { selectStation(existing); return }
+        savedOrigins.put(name, json("district" to district, "neighborhood" to neighborhood))
+        stations = savedOrigins.keys().asSequence().sorted().toList()
+        station = name
+        prefs.edit { putString(originKey, savedOrigins.toString()); putString("$originKey/selected", name) }
+    }
+    fun selectStation(name: String) {
+        val origin = savedOrigins.optJSONObject(name) ?: return
+        station = name
+        prefs.edit { putString("$originKey/selected", name) }
+        district = origin.getString("district")
+        neighborhood = origin.getString("neighborhood")
+        if (f.screen != "outingConditions") search(recommended)
+    }
+
+    private fun changeArea(region: String, local: String) {
+        station = ""
+        prefs.edit { remove("$originKey/selected") }
+        district = region
+        neighborhood = local
+        if (f.screen != "outingConditions") search(false)
+    }
+    fun area(value: String) = changeArea(value, "")
+    fun neighborhood(value: String) = changeArea(district, value)
+    fun resetArea() = changeArea("", "")
     fun detail(id: String) = f.request { place = f.get("places/$id"); f.screen = "place" }
     fun visit(catalog: Boolean) {
         if (!catalog) place = null

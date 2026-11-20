@@ -54,6 +54,12 @@ import java.time.ZoneId
         }
         return
     }
+    val desk = vm.desk
+    if (s.signedIn && !s.needsLoad && s.deletion == null && form == "desk" && desk != null &&
+        desk.screen in setOf("outingConditions", "places")) {
+        HostedOutingSearch(desk, s.busy, s.error) { HostedTabs(Screen.TOGETHER, s, vm) }
+        return
+    }
     val story = vm.storyFlow
     if (s.signedIn && !s.needsLoad && s.deletion == null && form == "stories" && story != null) {
         val screen = when (story.page) {
@@ -117,7 +123,7 @@ import java.time.ZoneId
 
 @Composable private fun HostedTabs(current: Screen, s: AccountUi, vm: HostedAccountModel) {
     BottomTabs(current, enabled = !s.busy) { tab ->
-        if (tab != current || s.form == "stories") when (tab) {
+        if (tab != current || s.form == "stories" || s.form == "desk") when (tab) {
             Screen.HOME -> vm.form(null)
             Screen.TOGETHER -> vm.form("together")
             Screen.MY -> vm.form("my")
@@ -193,7 +199,7 @@ import java.time.ZoneId
             else {
                 PrimaryButton("함께 놀이", { vm.openPlay(false) }, enabled = enabled && family.children.isNotEmpty(), secondary = true)
                 PrimaryButton("동화 책장", { vm.openStories(false) }, enabled = enabled, secondary = true)
-                PrimaryButton("나들이 장소", { vm.openDesk { it.screen = "places"; it.outings.search(false) } }, enabled = enabled, secondary = true)
+                PrimaryButton("나들이 장소", { vm.openDesk { it.outings.conditions() } }, enabled = enabled, secondary = true)
                 if (family.children.isEmpty()) AText("홈에서 아이를 등록하면 놀이 추천을 받을 수 있어요.")
             }
         }
@@ -232,7 +238,7 @@ import java.time.ZoneId
                 if (family.children.isEmpty()) AText("아이 프로필을 등록하면 놀이를 추천받을 수 있어요.", 12)
                 PrimaryButton("동화 책장", { vm.openStories(false) }, enabled = enabled, secondary = true)
                 PrimaryButton("가족 목소리", { vm.openStories(true) }, enabled = enabled, secondary = true)
-                PrimaryButton("나들이 장소", { vm.openDesk { it.screen = "places"; it.outings.search(false) } }, enabled = enabled, secondary = true)
+                PrimaryButton("나들이 장소", { vm.openDesk { it.outings.conditions() } }, enabled = enabled, secondary = true)
                 PrimaryButton("활동 기록", { vm.openPlay(true) }, enabled = enabled, secondary = true)
                 PrimaryButton("구성원·초대 관리", { vm.form("family") }, enabled = enabled, secondary = true)
                 WhiteCard {
