@@ -20,7 +20,9 @@ class HostedPlayDeviceTest {
     }
 
     private fun click(text: String) {
-        waitText(text)
+        compose.waitUntil(95_000) {
+            compose.onAllNodes(hasText(text) and hasClickAction() and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText(text).performScrollTo().performClick()
     }
 
@@ -43,7 +45,7 @@ class HostedPlayDeviceTest {
             // Preload only this test account's real session. MainActivity restores it as on relaunch.
             vault.save(test.store.load()!!)
             ActivityScenario.launch(MainActivity::class.java).use {
-                click("활동 기록")
+                click("성장 기록")
                 waitText("아직 활동 기록이 없어요")
                 click("돌아가기")
                 click("함께 놀이")

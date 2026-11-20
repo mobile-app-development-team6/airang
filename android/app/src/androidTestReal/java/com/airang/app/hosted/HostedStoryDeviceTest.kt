@@ -20,8 +20,9 @@ class HostedStoryDeviceTest {
         compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
     }
     private fun click(text: String) {
-        waitFor(text)
-        compose.onNodeWithText(text).performScrollTo().performClick()
+        val action = hasText(text) and hasClickAction() and isEnabled()
+        compose.waitUntil(30_000) { compose.onAllNodes(action).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(action).performScrollTo().performClick()
     }
 
     @Test fun familyStoryRoundTrip() {
@@ -50,7 +51,7 @@ class HostedStoryDeviceTest {
                 click("가족 목소리")
                 waitFor("아직 등록된 목소리가 없어요.")
                 click("돌아가기")
-                click("동화 책장")
+                click("목소리 동화")
                 if (books.isEmpty()) { waitFor("아직 게시된 동화가 없어요"); return@use }
                 click("가족 목소리로 읽어줘")
                 waitFor("동화 읽기")
