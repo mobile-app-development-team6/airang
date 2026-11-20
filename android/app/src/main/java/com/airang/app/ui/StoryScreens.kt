@@ -102,23 +102,22 @@ import java.time.format.DateTimeFormatter
             if (s.library.voices.values.none { it.selectable }) Notice("아직 등록된 가족 목소리가 없어요", "기본 데모 음성으로 듣거나, AI 없이 내 문장을 직접 읽을 수 있어요.")
         }
         StoryScreen.CAST -> if (b != null) {
-            Intro("누가 읽어줄까요?", "한 사람이 여러 역할을 맡아도 괜찮아요.", b.title)
-            b.roles.forEachIndexed { index, role -> ContentRow(role.name, vm.voiceLabel(reading?.casting?.get(role.id)), "목소리 고르기", "book",
-                { vm.chooseRole(role.id) }, listOf("story_book_40", "story_user_40", "story_record_40")[index % 3]) }
+            StoryCastIntro(b.title)
+            b.roles.forEachIndexed { index, role -> StoryRoleRow(index, role.name, vm.voiceLabel(reading?.casting?.get(role.id)), !s.busy) { vm.chooseRole(role.id) } }
             PrimaryButton("지난 배정 불러오기", vm::restoreCasting, secondary = true, enabled = !s.busy)
             PrimaryButton("모두 기본 음성으로 듣기", vm::useBasicForAll, secondary = true, enabled = !s.busy)
             Notice("역할마다 목소리를 골라주세요", "준비된 목소리와 직접 읽기를 선택할 수 있어요. Mock 가족 배정은 음성을 복제하지 않고 기본 데모 음성을 재생해요.")
         }
         StoryScreen.CHOICE -> {
-            Intro("어떤 목소리로 읽을까요?", "미리듣기는 선택을 바꾸지 않아요.", b?.roles?.find { it.id == s.role }?.name)
+            StoryChoiceIntro(b?.roles?.find { it.id == s.role }?.name)
             val choices = s.members.mapNotNull { member -> s.library.voices[member.userId]?.takeIf { it.selectable }?.let {
                 VoiceChoice(VoiceKind.FAMILY, member.userId, it.version)
             } } + VoiceChoice() + VoiceChoice(VoiceKind.DIRECT, s.actor, "direct-v1")
             choices.forEach { choice ->
                 val selected = choice == s.choice
-                ContentRow((if (selected) "✓ " else "") + vm.voiceLabel(choice), when(choice.kind) {
+                StoryChoiceRow(vm.voiceLabel(choice), when(choice.kind) {
                     VoiceKind.FAMILY -> "등록한 원본 녹음을 미리 들어요"; VoiceKind.BASIC -> "기기에 포함된 한국어 데모"; VoiceKind.DIRECT -> "AI 목소리 없이 내 문장을 녹음해요"
-                }, if (selected) "선택됨" else "선택하기", "book", { vm.choose(choice) }, when(choice.kind) { VoiceKind.FAMILY -> "story_user_40"; VoiceKind.BASIC -> "story_sound_40"; VoiceKind.DIRECT -> "story_record_40" })
+                }, selected, !s.busy, when(choice.kind) { VoiceKind.FAMILY -> "story_user_40"; VoiceKind.BASIC -> "story_sound_40"; VoiceKind.DIRECT -> "story_record_40" }) { vm.choose(choice) }
                 if (choice.kind != VoiceKind.DIRECT) PrimaryButton("${vm.voiceLabel(choice)} 미리듣기", { vm.previewChoice(choice) }, secondary = true, enabled = !s.busy)
             }
             if (s.playing || s.playLoading) PrimaryButton("미리듣기 멈추기", vm::pause, secondary = true)
@@ -126,9 +125,7 @@ import java.time.format.DateTimeFormatter
         }
         StoryScreen.PREPARE -> {
             val ready = reading?.prepared?.values?.count { it.file.isNotBlank() } ?: 0
-            StoryPreparationArt(ready, b?.sentences?.size ?: 0)
-            Notice("첫 페이지부터 들을 수 있어요", "다른 화면에 다녀와도 같은 작업을 이어가요. 준비되지 않은 문장은 자동으로 건너뛰지 않아요.")
-            ContentRow("이번 동화의 가족 캐스팅", vm.castingText(), "기기에 저장되는 데모 음성", "record", illustrationFile = "story_record_40")
+            StoryPreparation(ready, b?.sentences?.size ?: 0, vm.castingText(), "기기에 저장되는 데모 음성")
             PrimaryButton("책장으로 돌아가기", { vm.show(StoryScreen.SHELF) }, secondary = true)
         }
         StoryScreen.PLAYER -> if (b != null && reading != null) {
@@ -150,16 +147,9 @@ import java.time.format.DateTimeFormatter
             PrimaryButton("음성 준비 상태 보기", { vm.show(StoryScreen.PREPARE) }, secondary = true)
         }
         StoryScreen.SETTINGS -> {
-            Intro("우리에게 맞게 읽어요", "읽던 문장은 그대로 남아 있어요.")
-            Choices(listOf("천천히", "보통", "조금 빠르게"), when(reading?.speed) { .8f -> "천천히"; 1.2f -> "조금 빠르게"; else -> "보통" },
-                { vm.settings(speed = when(it) { "천천히" -> .8f; "조금 빠르게" -> 1.2f; else -> 1f }) }, "읽기 속도")
-            WhiteCard {
-                StoryToggle("페이지 자동 넘김", reading?.autoPage == true, !s.busy) { vm.settings(autoPage = it) }
-                StoryToggle("읽는 문장 강조", reading?.highlight == true, !s.busy) { vm.settings(highlight = it) }
-                AText("음성 종류 · 기본 데모 / 직접 읽기", 12, color = AirangColors.Secondary)
-            }
-            Notice("내 목소리 그대로 읽어줄게", "AI 목소리 없이도 내가 맡은 문장을 직접 녹음할 수 있어요.")
-            PrimaryButton("내 문장 직접 읽기", vm::openLines, secondary = true)
+            StoryReadingSettings(reading?.speed ?: 1f, reading?.autoPage == true, reading?.highlight == true,
+                !s.busy, "기본 데모 / 직접 읽기", { vm.settings(speed = it) }, { vm.settings(autoPage = it) },
+                { vm.settings(highlight = it) }, vm::openLines)
         }
         StoryScreen.COMPLETE -> {
             StoryCompleteArt(b?.title.orEmpty())
@@ -285,17 +275,12 @@ import java.time.format.DateTimeFormatter
             StoryScreen.REVIEW -> s.clip != null && s.clip?.issue(5_000) == null
             else -> true
         }
-        Box(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 24.dp, vertical = 16.dp)) {
-            PrimaryButton(action.first, action.second, enabled = enabled, loading = s.busy, tag = "story_primary")
-        }
+        StoryFooterButton(action.first, action.second, enabled, s.busy)
     }
 }
 private fun voiceStatus(p: VoiceProfile) = when(p.status) {
     VoiceJobState.NONE -> "목소리 등록 전"; VoiceJobState.QUEUED -> "Mock 준비 대기"; VoiceJobState.PROCESSING -> "Mock 준비 중"
     VoiceJobState.READY -> "Mock 가족 음성 · 준비됨"; VoiceJobState.FAILED -> "목소리 준비 실패"; VoiceJobState.DELETING -> "기기에서 삭제 중"
-}
-@Composable private fun StoryToggle(label: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { AText(label, modifier = Modifier.weight(1f)); Switch(checked, onChange, enabled = enabled) }
 }
 @Composable private fun RecordingPanel(s: StoryState) {
     val values = if (s.recording) s.meter.waveform else s.clip?.waveform.orEmpty()
