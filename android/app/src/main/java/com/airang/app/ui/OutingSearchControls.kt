@@ -1,5 +1,6 @@
 package com.airang.app.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -10,6 +11,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -33,7 +35,18 @@ import com.airang.app.domain.OutingConditions
                 stations.forEach { station -> DropdownMenuItem(text = { AText(station) }, onClick = { menu = false; select(station) }) }
             }
         }
-        TextButton(onClick = { input = ""; adding = true }, enabled = enabled) { AText("＋ 기준역 추가", 14, true, AirangColors.Primary) }
+        FilledTonalButton(
+            onClick = { input = ""; adding = true },
+            enabled = enabled,
+            modifier = Modifier.heightIn(min = 52.dp),
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = lerp(AirangColors.Soft, AirangColors.Primary, 0.12f),
+                contentColor = lerp(AirangColors.Primary, AirangColors.Ink, 0.35f)
+            ),
+            border = BorderStroke(1.dp, if (enabled) AirangColors.Primary.copy(alpha = 0.22f) else AirangColors.Line),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+        ) { AText("＋ 기준역 추가", 14, true, LocalContentColor.current) }
     }
     if (adding) {
         val name = OutingConditions.stationName(input)
