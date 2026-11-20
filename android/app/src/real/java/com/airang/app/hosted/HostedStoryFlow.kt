@@ -6,6 +6,8 @@ import androidx.compose.runtime.*
 import androidx.core.content.edit
 import org.json.JSONObject
 import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -24,6 +26,8 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
     var clips by mutableStateOf(emptyList<Clip>())
     var previousJob by mutableStateOf<String?>(null)
     var sound by mutableStateOf<SoundJob?>(null)
+    var statusNotice by mutableStateOf<String?>(null)
+        private set
     var child by mutableStateOf(family.children.firstOrNull()?.id)
     var reading by mutableStateOf<Reading?>(null)
     var reaction by mutableStateOf("")
@@ -49,6 +53,7 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
         clips = recordings
         casting = assignments
         choices = assignments.members
+        statusNotice = null
         previousJob = prefs.getString("job/$id", null)
         sound = null
         page = StoryPage.BOOK
@@ -57,12 +62,13 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
     fun saveCast() = request {
         casting = server.saveCast(book!!.row.id, casting.version, choices)
         choices = casting.members
+        statusNotice = null
         sound = null
         previousJob = null
         forget("job/${book!!.row.id}")
     }
-    fun showVoices() { page = StoryPage.VOICES; refreshVoices() }
-    fun refreshVoices() = request { voices = server.voices() }
+    fun showVoices() { statusNotice = null; page = StoryPage.VOICES; refreshVoices() }
+    fun refreshVoices() = request { voices = server.voices(); statusNotice = null }
     fun voiceAction(v: Voice, action: String) = request {
         when (action) {
             "retry" -> {
@@ -73,6 +79,7 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
             else -> server.voiceStatus(v.id)
         }
         voices = server.voices()
+        statusNotice = null
     }
     private val sessionSlot get() = "reading/${book!!.row.id}/$child"
     fun restart() { foreground(false); forget(sessionSlot); start() }
@@ -145,10 +152,77 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
         val id = book!!.row.id
         val slot = if (retry) "retry/${sound!!.id}" else "generate/$id"
         sound = if (retry) server.retryJob(sound!!.id, key(slot)) else server.generate(id, key(slot))
+        statusNotice = null
         previousJob = sound!!.id
         prefs.edit { putString("job/$id", sound!!.id); remove(slot) }
     }
-    fun refreshJob() = request { sound = server.status(checkNotNull(previousJob)) }
+    private suspend fun readJob() {
+        val id = previousJob ?: return
+        val bookId = book?.row?.id ?: return
+        try {
+            val result = server.status(id)
+            if (previousJob == id && book?.row?.id == bookId) {
+                sound = result
+                statusNotice = null
+            }
+        } catch (e: ApiError) {
+            if (e.status != 404) throw e
+            if (previousJob == id && book?.row?.id == bookId) {
+                previousJob = null
+                sound = null
+                forget("job/$bookId")
+                statusNotice = "이전 음성 작업을 찾을 수 없어요. 가족 목소리 동화를 다시 준비해 주세요."
+            }
+        }
+    }
+    fun refreshJob() = request { readJob() }
+
+    private fun Voice.isPending() = state in setOf("registering", "pending", "deletion_pending")
+    val needsStatus: Boolean get() = when (page) {
+        StoryPage.BOOK, StoryPage.READING -> previousJob != null && sound?.needsRefresh != false
+        StoryPage.VOICES -> voices.orEmpty().any { it.isPending() }
+        else -> false
+    }
+
+    private suspend fun readPendingVoices() {
+        var failure: Exception? = null
+        for (voice in voices.orEmpty().filter { it.isPending() }) {
+            val fresh = try {
+                server.voiceStatus(voice.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e is ApiError && e.status == 401) throw e
+                if (e !is ApiError || e.status != 404) { failure = e; continue }
+                null
+            }
+            voices = voices?.mapNotNull { current ->
+                if (current != voice) current else fresh?.takeUnless { it.state == "deleted" }
+            }
+        }
+        failure?.let { throw it }
+        statusNotice = null
+    }
+
+    suspend fun watchStatus() {
+        var interval = 3000L
+        while (needsStatus) {
+            try {
+                if (page == StoryPage.VOICES) readPendingVoices() else readJob()
+                interval = 3000L
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e is ApiError && e.status == 401) {
+                    request { throw e }
+                    return
+                }
+                statusNotice = "상태를 확인하지 못했어요. 잠시 후 자동으로 다시 확인해요."
+                interval = (interval * 2).coerceAtMost(30000L)
+            }
+            if (needsStatus) delay(interval)
+        }
+    }
 
     fun recordingTarget(sentence: String) = "${book!!.row.id}/$sentence"
     suspend fun pendingVoiceIsLongEnough() = withContext(Dispatchers.IO) {
@@ -201,7 +275,7 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
                 finally { foreground(false); page = StoryPage.BOOK }
             }
             StoryPage.COMPLETE -> page = StoryPage.BOOK
-            StoryPage.BOOK -> page = StoryPage.SHELF
+            StoryPage.BOOK -> { statusNotice = null; page = StoryPage.SHELF }
             else -> close()
         }
     }

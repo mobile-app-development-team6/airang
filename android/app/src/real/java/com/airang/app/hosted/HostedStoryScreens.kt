@@ -6,9 +6,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.Checkbox
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -30,15 +31,20 @@ import kotlinx.coroutines.launch
         f.foreground(true)
         onStopOrDispose { player.active = false; player.stop(); f.foreground(false) }
     }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(f, lifecycle, f.page, f.previousJob, f.needsStatus, busy) {
+        if (!busy && f.needsStatus) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { f.watchStatus() }
+    }
+    f.statusNotice?.let { Notice("음성 상태", it) }
     BackHandler { if (!busy) f.back() }
     if (player.playing) PrimaryButton("재생 멈추기", player::stop, secondary = true)
     if (playbackError) Notice("재생을 시작하지 못했어요", "기기 소리 설정을 확인하고 다시 시도해주세요.")
     when (f.page) {
         StoryPage.SHELF -> {
-            Feature("동화 책장", "함께 읽을 이야기를 골라주세요.", "book", 72.dp, assetFile = "story_book_80")
+            StoryShelfIntro()
             if (f.books?.isEmpty() == true) Notice("아직 게시된 동화가 없어요", "새 동화가 올라오면 여기에 표시돼요.")
-            f.books.orEmpty().forEach { b ->
-                ContentRow(b.title, b.description, "동화 열기", "book", { if (!busy) f.open(b.id) }, illustrationFile = "story_book_64")
+            f.books.orEmpty().forEachIndexed { index, b ->
+                StoryShelfItem(b.title, b.description, index == 0, enabled = !busy) { f.open(b.id) }
             }
             if (f.next != null) PrimaryButton("다음 동화 보기", { f.shelf(true) }, enabled = !busy)
             PrimaryButton("책장 새로고침", { f.shelf() }, enabled = !busy, secondary = true)
@@ -46,11 +52,12 @@ import kotlinx.coroutines.launch
         StoryPage.BOOK -> BookSetup(f, busy, my)
         StoryPage.READING -> Reader(f, busy, player, failed)
         StoryPage.COMPLETE -> {
-            Feature("동화를 다 읽었어요", "가족 활동 기록에 저장했어요.", "book", 72.dp, assetFile = "story_book_80")
+            StoryCompleteArt(f.book?.row?.title.orEmpty())
+            AText("가족 활동 기록에 저장했어요.")
             PrimaryButton("가족 화면으로", f.close)
         }
         StoryPage.VOICES -> {
-            Intro("가족 목소리", "본인이 녹음한 목소리를 가족 동화에 사용할 수 있어요.")
+            VoiceIntroArt()
             f.voices?.let { voices ->
                 if (voices.isEmpty()) AText("아직 등록된 목소리가 없어요.")
                 voices.forEach { v ->
@@ -82,7 +89,7 @@ import kotlinx.coroutines.launch
 
 @Composable private fun BookSetup(f: HostedStoryFlow, busy: Boolean, my: MyServices) {
     val book = f.book ?: return
-    Feature(book.row.title, book.row.description, "book", 72.dp, assetFile = "story_book_80")
+    StoryBookCover(book.row.title, book.row.description)
     FavoriteButton(my, book.row.id, "story", busy)
     if (book.lines.isEmpty()) Notice("등록된 문장이 없어요", "다른 동화를 선택해주세요.")
     if (f.family.children.isEmpty()) Notice("함께 읽을 아이를 등록해주세요", "가족 화면의 아이 프로필에서 등록할 수 있어요.")
@@ -93,6 +100,7 @@ import kotlinx.coroutines.launch
         }
         PrimaryButton("동화 읽기", f::start, enabled = !busy && book.lines.isNotEmpty() && f.child != null)
     }
+    Intro("누가 읽어줄까요?", "한 사람이 여러 역할을 맡아도 괜찮아요.", book.row.title)
     WhiteCard {
         AText("가족 배역", 16, true)
         book.roles.forEach { role ->
@@ -106,9 +114,10 @@ import kotlinx.coroutines.launch
         PrimaryButton("배역 다시 불러오기", f::reloadCast, secondary = true, enabled = !busy)
     }
     PrimaryButton("가족 목소리 동화 준비", { f.prepare() }, enabled = !busy && book.roles.isNotEmpty() &&
-        book.roles.all { it.id in f.casting.members } && f.choices == f.casting.members)
-    if (f.previousJob != null && f.sound == null) PrimaryButton("이전 생성 상태 확인", f::refreshJob, enabled = !busy, secondary = true)
+        book.roles.all { it.id in f.casting.members } && f.choices == f.casting.members && !f.needsStatus)
+    if (f.previousJob != null && f.sound == null) AText("이전 음성 작업을 확인하고 있어요.")
     f.sound?.let { job ->
+        if (job.needsRefresh) StoryPreparationArt(job.readySentences, book.lines.size)
         AText("음성 작업 · " + stateText(job.state))
         if (job.simulated) Notice("서버 모의 처리", "음성 파일은 생성되지 않아요. 직접 읽기와 문장 녹음을 이용할 수 있어요.")
         PrimaryButton("생성 상태 확인", f::refreshJob, secondary = true, enabled = !busy)
@@ -125,10 +134,8 @@ import kotlinx.coroutines.launch
     if (line != null) key(line.id) {
         DisposableEffect(line.id) { onDispose { player.stop() } }
         Intro(book.row.title, "${index + 1} / ${book.lines.size} 문장")
-        WhiteCard {
-            AText(book.roles.find { it.id == line.role }?.name.orEmpty(), 14, true)
-            AText(line.text, 20, true)
-        }
+        AText(book.roles.find { it.id == line.role }?.name.orEmpty(), 14, true)
+        StoryPageArt(line.text, book.row.title)
         val job = f.sound
         if (job != null && line.id in job.links) PrimaryButton("가족 목소리 듣기", {
             val token = player.token()
@@ -225,7 +232,7 @@ import kotlinx.coroutines.launch
                 else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startCapture()
                 else permission.launch(Manifest.permission.RECORD_AUDIO)
             }, secondary = true, enabled = !busy && !loadingFile)
-            if (isVoice) PrimaryButton("WAV 파일 선택", {
+            if (isVoice) PrimaryButton("녹음 파일 업로드 (WAV)", {
                 voicePicker.launch(arrayOf("audio/wav", "audio/x-wav", "audio/wave", "audio/*", "application/octet-stream"))
             }, secondary = true, enabled = !busy && capture == null && !loadingFile, loading = loadingFile)
             AText(if (isVoice) "목소리 등록은 ${StoryWav.minVoiceSeconds}초에서 2분까지 녹음해 주세요." else "1초에서 2분까지 녹음할 수 있어요.", 12)
@@ -251,19 +258,12 @@ import kotlinx.coroutines.launch
             AText(StoryWav.voiceLengthHint, 12)
         }
         if ((wav != null || pending) && capture == null && !loadingFile && (f.target == null || pending)) {
-            if (isVoice) Agreement("제 목소리 등록에 동의합니다.", consent, !busy) { consent = it }
-            Agreement(if (isVoice) "가족 동화에 제 목소리를 사용하는 데 동의합니다." else "이 녹음을 가족과 공유합니다.", sharing, !busy) { sharing = it }
+            if (isVoice) Consent("제 목소리 등록에 동의합니다.", consent, !busy, "voice_self", { consent = !consent })
+            Consent(if (isVoice) "가족 동화에 제 목소리를 사용하는 데 동의합니다." else "이 녹음을 가족과 공유합니다.", sharing, !busy, "voice_family", { sharing = !sharing })
             PrimaryButton(if (isVoice) "목소리 등록" else "문장 녹음 공유", {
                 f.publish(destination, wav) { wav = null; fromFile = false; consent = false; sharing = false }
             }, enabled = !busy && sharing && (!isVoice || consent) && voiceLongEnough)
         }
-    }
-}
-
-@Composable private fun Agreement(label: String, value: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(value, change, enabled = enabled)
-        AText(label, 13)
     }
 }
 
