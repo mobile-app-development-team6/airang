@@ -47,26 +47,6 @@ class HostedPlayDeviceTest {
         }
     }
 
-    private fun createPhoto(context: Context): Uri {
-        val resolver = context.contentResolver
-        val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, "airang-qa-${requestKey()}.png")
-            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-        }
-        val uri = checkNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values))
-        try {
-            checkNotNull(resolver.openOutputStream(uri)).use { out ->
-                val image = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
-                image.eraseColor(android.graphics.Color.MAGENTA)
-                check(image.compress(Bitmap.CompressFormat.PNG, 100, out))
-            }
-            return uri
-        } catch (e: Exception) {
-            resolver.delete(uri, null, null)
-            throw e
-        }
-    }
-
     @Test fun recommendationToFamilyHistory() {
         val args = InstrumentationRegistry.getArguments()
         assumeTrue(args.getString("hostedWrites") == "true")
@@ -119,7 +99,7 @@ class HostedPlayDeviceTest {
                 click("즐거워요")
                 // Supply the same content URI returned by Android's document picker.
                 if (args.getString("withPhoto") == "true") {
-                    val selected = createPhoto(context)
+                    val selected = createQaPhoto(context)
                     photo = selected
                     scenario.onActivity { ViewModelProvider(it)[HostedAccountModel::class.java].playFlow!!.photo(selected.toString()) }
                     waitText("사진 빼기")
@@ -178,5 +158,25 @@ class HostedPlayDeviceTest {
                 } finally { vault.clear() }
             }
         }
+    }
+}
+
+internal fun createQaPhoto(context: Context): Uri {
+    val resolver = context.contentResolver
+    val values = ContentValues().apply {
+        put(MediaStore.Images.Media.DISPLAY_NAME, "airang-qa-${requestKey()}.png")
+        put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+    }
+    val uri = checkNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values))
+    try {
+        checkNotNull(resolver.openOutputStream(uri)).use { out ->
+            val image = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+            image.eraseColor(android.graphics.Color.MAGENTA)
+            check(image.compress(Bitmap.CompressFormat.PNG, 100, out))
+        }
+        return uri
+    } catch (e: Exception) {
+        resolver.delete(uri, null, null)
+        throw e
     }
 }
