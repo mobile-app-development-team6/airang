@@ -23,6 +23,7 @@
     "story:report": "npm run -s build && node dist/parser/cli.js report",
     "integration:backend": "npm run build && node scripts/backend-integration.mjs",
     "integration:elevenlabs": "npm run build && node scripts/elevenlabs-check.mjs",
+    "integration:hosted": "node scripts/hosted-check.mjs",
     "integration:openai": "npm run build && node scripts/openai-check.mjs"
   },
   "dependencies": {
