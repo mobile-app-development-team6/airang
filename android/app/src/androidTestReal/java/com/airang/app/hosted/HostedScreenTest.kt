@@ -38,6 +38,12 @@ class HostedScreenTest {
         node.performSemanticsAction(SemanticsActions.OnClick)
     }
 
+    private fun openMyTab() {
+        val tab = hasTestTag("tab_마이") and isEnabled()
+        compose.waitUntil(90_000) { compose.onAllNodes(tab).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(tab).performClick()
+    }
+
     private fun input(label: String, value: String) {
         compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag(label) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag(label).performScrollTo().performTextReplacement(value)
@@ -79,13 +85,14 @@ class HostedScreenTest {
                 click("저장하고 다음")
                 click("지금은 건너뛰기")
                 click("AIRANG 시작하기")
-                waitFor("하루m")
+                waitFor("하루m와 함께하는 오늘")
                 waitFor("화면검증 가족")
                 assertTrue(vault.load() != null)
             }
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 scenario.onActivity { model = androidx.lifecycle.ViewModelProvider(it)[HostedAccountModel::class.java] }
                 waitFor("화면검증 가족")
+                openMyTab()
                 click("내 프로필")
                 input("닉네임", "보호자 수정")
                 click("프로필 저장")
@@ -96,8 +103,9 @@ class HostedScreenTest {
                 input("이메일", person.email)
                 input("비밀번호", person.password)
                 compose.onNode(hasText("로그인") and hasClickAction()).performClick()
-                waitFor("하루m")
-                waitFor("보호자 수정님, 반가워요")
+                waitFor("하루m와 함께하는 오늘")
+                openMyTab()
+                waitFor("보호자 수정")
                 assertTrue(vault.load() != null)
                 click("로그아웃")
                 compose.onNode(hasText("로그아웃") and hasAnyAncestor(isDialog())).performClick()
