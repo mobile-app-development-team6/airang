@@ -173,9 +173,9 @@ internal data class PlaySuggestion(val id: String, val title: String, val descri
 @Composable internal fun ReflectionContent(childName: String, author: String, title: String, icon: String,
     contextLabel: String, reaction: String, minutes: String, memo: String, enabled: Boolean,
     onReaction: (String) -> Unit, onMinutes: (String) -> Unit, onMemo: (String) -> Unit,
-    timeHint: String = "실제로 함께한 시간으로 바꿀 수 있어요.") {
+    timeHint: String = "실제로 함께한 시간으로 바꿀 수 있어요.", measuredDuration: String? = null) {
     Intro("${childName.withParticle("은", "는")} 어땠나요?", "작은 반응 하나만 남겨도 충분해요.")
-    ContentRow(title, "${author.withParticle("과", "와")} 함께", "$contextLabel · ${minutes.ifEmpty { "0" }}분", icon)
+    ContentRow(title, "${author.withParticle("과", "와")} 함께", "$contextLabel · ${measuredDuration ?: "${minutes.ifEmpty { "0" }}분"}", icon)
     Choices(PlayDraft.reactions, reaction, if (enabled) onReaction else null, "아이의 반응 · 필수")
     val invalidTime = minutes.toIntOrNull() !in 1..1440
     AirangField("함께한 시간", minutes, onMinutes,

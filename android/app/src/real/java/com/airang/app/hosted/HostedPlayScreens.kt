@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.airang.app.domain.PlayConditions
+import com.airang.app.domain.activityDurationLabel
 import com.airang.app.domain.Screen
 import com.airang.app.ui.*
 import kotlinx.coroutines.delay
@@ -218,10 +219,11 @@ private fun ServerPlay.suggestion(): PlaySuggestion {
 }
 
 @Composable private fun HostedReflection(flow: HostedPlayFlow, d: HostedPlayDraft, child: String, author: String, enabled: Boolean) {
+    val measured = if (d.editedMinutes == null) activityDurationLabel(d.seconds.toLong()) else null
     ReflectionContent(child, author, d.title, "play", "오늘", d.reaction, d.minutesInput, d.memo, enabled,
         { flow.reflect(it, d.memo) }, flow::minutes, { flow.reflect(d.reaction, it) },
-        if (d.editedMinutes == null) "수정하지 않으면 타이머로 잰 ${elapsedLabel(d.seconds.toLong())}를 저장해요."
-        else "수정한 시간으로 저장해요.")
+        if (measured != null) "타이머로 잰 시간은 ${measured}입니다. 분 단위로 수정할 수 있어요."
+        else "수정한 시간으로 저장해요.", measuredDuration = measured)
     val resolver = LocalContext.current.contentResolver
     var unavailable by rememberSaveable { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -244,8 +246,7 @@ private fun ServerPlay.suggestion(): PlaySuggestion {
 }
 
 @Composable internal fun HostedRecordDetail(r: ServerActivity, desk: FamilyWorkspace, busy: Boolean, edit: () -> Unit, delete: () -> Unit) {
-    RecordDetailContent(r.display(), "play", korea, if (r.kind == "memory") "가족 기록에 저장했어요." else "기본 이야기 · 가족 기록에 저장했어요.",
-        if (r.seconds % 60 == 0) "${r.seconds / 60}분" else elapsedLabel(r.seconds.toLong())) {
+    RecordDetailContent(r.display(), "play", korea, if (r.kind == "memory") "가족 기록에 저장했어요." else "기본 이야기 · 가족 기록에 저장했어요.") {
         r.photos.forEach { ServerPhoto(it, desk) }
     }
     if (r.authorId == desk.user) {
