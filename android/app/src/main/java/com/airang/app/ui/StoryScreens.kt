@@ -24,7 +24,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
@@ -42,21 +41,17 @@ import java.time.format.DateTimeFormatter
     var denied by rememberSaveable(screen) { mutableStateOf(false) }
     val holder = rememberSaveableStateHolder()
     BackHandler { if (s.dialog != null) vm.dismiss() else vm.back() }
-    Box(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), contentAlignment = Alignment.TopCenter) {
-        if (denied) {
-            MicrophoneRecovery(vm) { denied = false }
-            return@Box
+    val reading = s.session
+    val failed = screen == StoryScreen.PREPARE && reading != null && !reading.preparing && reading.prepared.values.any { it.error != null }
+    if (denied || failed) {
+        Box(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), contentAlignment = Alignment.TopCenter) {
+            if (denied) MicrophoneRecovery(vm) { denied = false } else FailedSentences(s, vm)
         }
-        val reading = s.session
-        if (screen == StoryScreen.PREPARE && reading != null && !reading.preparing && reading.prepared.values.any { it.error != null }) {
-            FailedSentences(s, vm)
-            return@Box
-        }
-        Column(Modifier.widthIn(max = 600.dp).fillMaxSize().background(AirangColors.Canvas).testTag("screen_${screen.specId}")) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = vm::back, Modifier.testTag("story_back")) { SvgAsset("pl01_icon_back", 24.dp, description = "뒤로") }
-                AText(screen.title, 18, true, modifier = Modifier.weight(1f)); AText("로컬", 10, color = AirangColors.Muted)
-            }
+    } else {
+        StoryFrame(screen, "로컬", true, vm::back, footer = {
+            StoryAction(s, vm, viewRecord)
+            if (screen == StoryScreen.SHELF) BottomTabs(Screen.TOGETHER) { vm.show(null); navigateTab(it) }
+        }) {
             RevealViewport(Modifier.weight(1f).fillMaxWidth().background(AirangColors.Background)) {
                 holder.SaveableStateProvider("${screen.name}_${if (screen == StoryScreen.SHELF) "" else s.reader.selectedBook}") {
                     Column(Modifier.fillMaxSize().screenEntrance(screen).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 12.dp, bottom = 24.dp),
@@ -70,8 +65,6 @@ import java.time.format.DateTimeFormatter
                     }
                 }
             }
-            StoryAction(s, vm, viewRecord)
-            if (screen == StoryScreen.SHELF) BottomTabs(Screen.TOGETHER) { vm.show(null); navigateTab(it) }
         }
     }
     s.dialog?.let { dialog ->
@@ -86,22 +79,20 @@ import java.time.format.DateTimeFormatter
     val b = s.book; val reading = s.session
     when (s.screen) {
         StoryScreen.SHELF -> {
-            Intro("익숙한 목소리로\n포근한 이야기", "오늘 밤, 함께 이야기 속으로 떠나요.", "가족 목소리 동화")
+            StoryShelfIntro()
             Choices(listOf("전체", "찜한 동화", "4–5세"), s.reader.filter, vm::filter)
             if (s.visibleBooks.isEmpty()) {
                 Notice("아직 담아둔 동화가 없어요", "전체 책장에서 마음에 드는 동화를 찾아보세요.")
                 PrimaryButton("전체 동화 보기", { vm.filter("전체") }, secondary = true)
             }
             s.visibleBooks.forEachIndexed { index, book ->
-                if (index == 0) {
-                    Feature(book.title, "데모 예문 · ${book.pages}쪽 · 역할 ${book.roles.size}개", "book", 80.dp, assetFile = "story_book_80")
-                    PrimaryButton("가족 목소리로 읽어줘", { vm.openBook(book.id) })
-                } else ContentRow(book.title, "${book.minAge}세부터 · 짧은 데모 동화", "함께 읽어보기", "book", { vm.openBook(book.id) }, "story_book_40")
+                val subtitle = if (index == 0) "데모 예문 · ${book.pages}쪽 · 역할 ${book.roles.size}개" else "${book.minAge}세부터 · 짧은 데모 동화"
+                StoryShelfItem(book.title, subtitle, index == 0) { vm.openBook(book.id) }
             }
             Notice("인터넷 없이 읽는 데모 책장", "창작 예문 3편을 담았어요. 가족 배정 음성은 기본 데모 음성으로 들려드려요. 직접 녹음한 문장은 내 목소리로 재생돼요.")
         }
         StoryScreen.DETAIL -> if (b != null) {
-            Feature(b.title, b.description, "book", 112.dp, assetFile = "story_book_112")
+            StoryBookCover(b.title, b.description)
             Choices(listOf("${b.pages}쪽", "짧은 데모", "역할 ${b.roles.size}개"), null)
             Notice("누가 읽어주면 좋을까요?", b.roles.joinToString(" · ") { it.name })
             AText(b.source, 12, color = AirangColors.Secondary)
@@ -134,8 +125,8 @@ import java.time.format.DateTimeFormatter
             PrimaryButton("내 목소리 등록·관리", vm::openVoice, secondary = true)
         }
         StoryScreen.PREPARE -> {
-            Feature("우리 가족의 목소리를\n한 문장씩 담고 있어요", "${reading?.prepared?.values?.count { it.file.isNotBlank() } ?: 0} / ${b?.sentences?.size ?: 0}문장 준비됨", "book", 104.dp, assetFile = "story_book_104")
-            LinearProgressIndicator(progress = { (reading?.prepared?.values?.count { it.file.isNotBlank() } ?: 0).toFloat() / (b?.sentences?.size ?: 1) }, modifier = Modifier.fillMaxWidth().height(8.dp), color = AirangColors.Primary)
+            val ready = reading?.prepared?.values?.count { it.file.isNotBlank() } ?: 0
+            StoryPreparationArt(ready, b?.sentences?.size ?: 0)
             Notice("첫 페이지부터 들을 수 있어요", "다른 화면에 다녀와도 같은 작업을 이어가요. 준비되지 않은 문장은 자동으로 건너뛰지 않아요.")
             ContentRow("이번 동화의 가족 캐스팅", vm.castingText(), "기기에 저장되는 데모 음성", "record", illustrationFile = "story_record_40")
             PrimaryButton("책장으로 돌아가기", { vm.show(StoryScreen.SHELF) }, secondary = true)
@@ -144,7 +135,7 @@ import java.time.format.DateTimeFormatter
             val line = b.sentences[reading.position.coerceIn(b.sentences.indices)]
             val prepared = reading.prepared[line.id]
             AText("${line.page + 1} / ${b.pages}쪽 · ${if (prepared?.fallback == true) "기본 음성으로 대체" else vm.voiceLabel(reading.casting[line.role])}", 12, true, AirangColors.Primary)
-            Feature(line.text, b.title, "book", 104.dp, assetFile = "story_book_104")
+            StoryPageArt(line.text, b.title)
             Notice("${b.roles.find { it.id == line.role }?.name}의 이야기", if (reading.casting[line.role]?.kind == VoiceKind.DIRECT && prepared?.fallback != true) "가족이 직접 읽은 문장이에요." else "한국어 데모 음성이에요. 가족의 목소리를 복제하지 않았어요.")
             LinearProgressIndicator(progress = { reading.position.toFloat() / b.sentences.size }, modifier = Modifier.fillMaxWidth().height(8.dp), color = AirangColors.Primary)
             PrimaryButton(if (s.playing) "일시정지" else if (s.playLoading) "재생 준비 중" else "재생", vm::togglePlay, Modifier.heightIn(min = 64.dp), tag = "story_play")
@@ -171,7 +162,7 @@ import java.time.format.DateTimeFormatter
             PrimaryButton("내 문장 직접 읽기", vm::openLines, secondary = true)
         }
         StoryScreen.COMPLETE -> {
-            Feature("이야기 한 편이\n우리의 추억이 됐어요", b?.title.orEmpty(), "record", 112.dp, celebrate = true, assetFile = "story_record_112")
+            StoryCompleteArt(b?.title.orEmpty())
             Notice("함께 읽은 가족", vm.castingText())
             PrimaryButton("다시 듣기", vm::replay, enabled = !s.busy, secondary = true)
             PrimaryButton("책장으로 돌아가기", { vm.show(StoryScreen.SHELF) }, secondary = true)
@@ -204,10 +195,10 @@ import java.time.format.DateTimeFormatter
             AText("이 녹음은 이 기기의 가족 동화에서 사용해요.", 12, color = AirangColors.Secondary)
         }
         StoryScreen.CONSENT -> {
-            Feature("멀리 있어도,\n목소리는 가까이", "나의 목소리로 우리 가족의 동화를 읽어요.", "sound", 88.dp, assetFile = "story_sound_88")
+            VoiceIntroArt()
             Notice("어디에 사용되나요?", "현재는 로컬 Mock 모드예요. 녹음은 이 기기에 저장되고 외부에 전송되지 않아요. AI 음성 복제 없이 기본 데모 음성을 사용해요. 내 목소리에서 샘플과 배정을 삭제할 수 있어요.")
-            StoryConsent("직접 녹음한 본인의 목소리입니다.", s.consentSelf, vm::consentSelf)
-            StoryConsent("목소리 준비 데모와 가족 내 사용에 동의합니다.", s.consentFamily, vm::consentFamily)
+            Consent("직접 녹음한 본인의 목소리입니다.", s.consentSelf, !s.busy, "voice_self", { vm.consentSelf(!s.consentSelf) })
+            Consent("목소리 준비 데모와 가족 내 사용에 동의합니다.", s.consentFamily, !s.busy, "voice_family", { vm.consentFamily(!s.consentFamily) })
             PrimaryButton("AI 없이 직접 읽어주기", vm::openLines, secondary = true)
             AText("실제 AI 서비스 연결 시 처리 업체·보관 기간을 안내하고 다시 동의를 받아요.", 12, color = AirangColors.Secondary)
         }
@@ -302,11 +293,6 @@ import java.time.format.DateTimeFormatter
 private fun voiceStatus(p: VoiceProfile) = when(p.status) {
     VoiceJobState.NONE -> "목소리 등록 전"; VoiceJobState.QUEUED -> "Mock 준비 대기"; VoiceJobState.PROCESSING -> "Mock 준비 중"
     VoiceJobState.READY -> "Mock 가족 음성 · 준비됨"; VoiceJobState.FAILED -> "목소리 준비 실패"; VoiceJobState.DELETING -> "기기에서 삭제 중"
-}
-@Composable private fun StoryConsent(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Checkbox) { onChange(!checked) }, verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(checked, onChange); AText(label, 12, modifier = Modifier.weight(1f), color = AirangColors.Secondary)
-    }
 }
 @Composable private fun StoryToggle(label: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { AText(label, modifier = Modifier.weight(1f)); Switch(checked, onChange, enabled = enabled) }

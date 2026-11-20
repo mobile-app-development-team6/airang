@@ -21,6 +21,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.airang.app.domain.IdentityRules
 import com.airang.app.domain.IdentityScreen
 import com.airang.app.domain.Screen
+import com.airang.app.domain.StoryScreen
 import com.airang.app.ui.*
 import java.time.LocalDate
 import java.time.ZoneId
@@ -53,6 +54,29 @@ import java.time.ZoneId
         }
         return
     }
+    val story = vm.storyFlow
+    if (s.signedIn && !s.needsLoad && s.deletion == null && form == "stories" && story != null) {
+        val screen = when (story.page) {
+            StoryPage.SHELF -> StoryScreen.SHELF
+            StoryPage.BOOK -> StoryScreen.DETAIL
+            StoryPage.READING -> StoryScreen.PLAYER
+            StoryPage.COMPLETE -> StoryScreen.COMPLETE
+            StoryPage.VOICES -> StoryScreen.VOICE
+        }
+        StoryFrame(screen, "실제 서버", !s.busy, story::back, footer = {
+            if (story.page == StoryPage.SHELF) HostedTabs(Screen.TOGETHER, s, vm)
+        }) {
+            key(story, story.page) {
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    s.error?.let { Notice("확인해주세요", it) }
+                    s.message?.let { Notice("안내", it) }
+                    HostedStoryScreens(story, s.busy, vm.my)
+                }
+            }
+        }
+        return
+    }
     Box(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 600.dp).fillMaxSize().background(AirangColors.Background)) {
             Row(Modifier.fillMaxWidth().background(Color.White).padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -61,7 +85,7 @@ import java.time.ZoneId
                 AText("AIRANG", 20, true, modifier = Modifier.weight(1f))
                 AText("실제 서버", 12, color = AirangColors.Primary)
             }
-            key(s.signedIn, s.form, s.data?.selected?.family?.id, if (s.form == "desk") vm.desk?.screen else if (s.form == "play") vm.playFlow?.screen else vm.storyFlow?.takeIf { s.form == "stories" }?.page) {
+            key(s.signedIn, s.form, s.data?.selected?.family?.id, if (s.form == "desk") vm.desk?.screen else if (s.form == "play") vm.playFlow?.screen else null) {
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     s.error?.takeIf { s.signedIn || s.googleError == null }?.let { Notice("확인해주세요", it) }
                     s.message?.let { Notice("안내",it) }
@@ -85,16 +109,20 @@ import java.time.ZoneId
                     "play" -> vm.playFlow?.screen?.takeIf { it == Screen.RECORDS }
                     else -> null
                 }
-                current?.let { BottomTabs(it, enabled = !s.busy) { tab ->
-                    if (current != tab) when (tab) {
-                        Screen.HOME -> vm.form(null)
-                        Screen.TOGETHER -> vm.form("together")
-                        Screen.MY -> vm.form("my")
-                        Screen.RECORDS -> if (s.data?.selected == null) vm.form("noFamilyRecords") else vm.openPlay(true)
-                        else -> Unit
-                    }
-                } }
+                current?.let { HostedTabs(it, s, vm) }
             }
+        }
+    }
+}
+
+@Composable private fun HostedTabs(current: Screen, s: AccountUi, vm: HostedAccountModel) {
+    BottomTabs(current, enabled = !s.busy) { tab ->
+        if (tab != current || s.form == "stories") when (tab) {
+            Screen.HOME -> vm.form(null)
+            Screen.TOGETHER -> vm.form("together")
+            Screen.MY -> vm.form("my")
+            Screen.RECORDS -> if (s.data?.selected == null) vm.form("noFamilyRecords") else vm.openPlay(true)
+            else -> Unit
         }
     }
 }
@@ -105,10 +133,6 @@ import java.time.ZoneId
     val enabled = !s.busy
     if (form == "desk") {
         vm.desk?.let { FamilyWorkspaceScreens(it, s.busy) }
-        return
-    }
-    if (form == "stories") {
-        vm.storyFlow?.let { HostedStoryScreens(it, s.busy, vm.my) }
         return
     }
     if (form == "play") {
