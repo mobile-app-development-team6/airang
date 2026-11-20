@@ -4,7 +4,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.airang.app.ui.*
-import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.LocalActivity
 
 @Composable internal fun FavoriteButton(my: MyServices, id: String, kind: String, busy: Boolean) {
     LaunchedEffect(id) { my.check(id, kind) }
@@ -28,7 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 }
 
 @Composable internal fun Withdraw(vm: HostedAccountModel, busy: Boolean) {
-    val context=LocalContext.current
+    val activity = checkNotNull(LocalActivity.current)
     val s by vm.state.collectAsState()
     var password by remember { mutableStateOf("") }
     var consent by remember { mutableStateOf(false) }
@@ -37,7 +37,7 @@ import androidx.compose.ui.platform.LocalContext
         keyboardType = KeyboardType.Password, transformation = PasswordVisualTransformation())
     ConsentRow("계정 삭제를 요청합니다.", consent, !busy) { consent = it }
     ConfirmWrite("탈퇴 요청", "복구할 수 없는 계정 삭제를 요청할까요?", busy || !consent || (s.data?.me?.passwordEnabled!=false && password.isEmpty())) {
-        if(s.data?.me?.passwordEnabled==false) vm.google(context,"delete") else vm.withdraw(password)
+        if(s.data?.me?.passwordEnabled==false) vm.google(activity,"delete") else vm.withdraw(password)
         password = ""
     }
 }
