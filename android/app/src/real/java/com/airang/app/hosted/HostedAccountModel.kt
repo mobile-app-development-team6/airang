@@ -1,5 +1,6 @@
 package com.airang.app.hosted
 
+import android.app.Activity
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -16,9 +17,16 @@ internal data class AccountUi(val signedIn: Boolean = false, val busy: Boolean =
     val data: AccountData? = null, val error: String? = null, val form: String? = null, val deletion: String? = null,val options:org.json.JSONObject?=null,val message:String?=null,
     val googleBusy: Boolean = false, val googleError: GoogleFeedback? = null)
 
-internal class HostedAccountModel(app: Application) : AndroidViewModel(app) {
-    private val vault = SessionVault(app)
-    private val api = HostedApi(RenderTransport(), vault)
+internal class HostedAccountModel(
+    app: Application,
+    private val vault: SessionVault,
+    private val api: HostedApi,
+    private val credential: suspend (Activity, String, String) -> String,
+) : AndroidViewModel(app) {
+    private constructor(app: Application, vault: SessionVault) :
+        this(app, vault, HostedApi(RenderTransport(), vault), ::googleCredential)
+    constructor(app: Application) : this(app, SessionVault(app))
+
     private val repository = AccountRepository(app, api)
     private val mutable = MutableStateFlow(AccountUi())
     val state = mutable.asStateFlow()
@@ -42,7 +50,7 @@ internal class HostedAccountModel(app: Application) : AndroidViewModel(app) {
                 if (e is ApiError && e.code == "SESSION_EXPIRED") {
                     selected = null
                     repository.forgetInviteToken()
-                    mutable.value = AccountUi(needsLoad = false)
+                    mutable.value = AccountUi(needsLoad = false, options = state.value.options)
                 }
                 val message = errorText(e)
                 mutable.value = mutable.value.copy(error = message,
@@ -74,7 +82,7 @@ internal class HostedAccountModel(app: Application) : AndroidViewModel(app) {
         val options=org.json.JSONObject(api.publicRequest("GET","auth/options"))
         mutable.value=mutable.value.copy(options=options)
         val receipt = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { vault.deletion() }
-        if (receipt != null) mutable.value = AccountUi(needsLoad = false, deletion = receipt.getString("state"))
+        if (receipt != null) mutable.value = AccountUi(needsLoad = false, deletion = receipt.getString("state"), options = options)
         else if (api.signedIn()) read() else mutable.value = AccountUi(needsLoad = false,options=options)
     }
     fun authenticate(email: String, password: String, name: String?,consents:org.json.JSONArray?=null) = run {
@@ -96,7 +104,7 @@ internal class HostedAccountModel(app: Application) : AndroidViewModel(app) {
         val user = checkNotNull(state.value.data).me.id
         val receipt = org.json.JSONObject(api.request("DELETE", "users/me", credentials))
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { vault.saveDeletion(receipt) }
-        mutable.value = AccountUi(needsLoad = false, deletion = receipt.getString("state"), busy = true)
+        mutable.value = AccountUi(needsLoad = false, deletion = receipt.getString("state"), busy = true, options = state.value.options)
         desk = null
         storyFlow = null
         playFlow = null
@@ -105,21 +113,56 @@ internal class HostedAccountModel(app: Application) : AndroidViewModel(app) {
         my.clear()
         clearUserFiles(getApplication(), user)
     }
-    fun google(activity:android.app.Activity,purpose:String="login",password:String="",consents:org.json.JSONArray?=null){
+    // The server rolls back challenge consumption when it requests policy consent.
+    // Keep the pending proof only in memory until the user submits or leaves the form.
+    private var pendingGoogleSignup: org.json.JSONObject? = null
+
+    fun google(activity: Activity, purpose: String = "login", password: String = "", consents: org.json.JSONArray? = null) {
         if (state.value.busy) return
         mutable.value = state.value.copy(googleBusy = true)
         run {
-            val options=state.value.options?:org.json.JSONObject(api.publicRequest("GET","auth/options"))
-            if(!options.getBoolean("googleEnabled"))throw ApiError(503,"GOOGLE_NOT_CONFIGURED")
-            val challenge=org.json.JSONObject(api.publicRequest("POST","auth/google/challenges"))
-            val idToken=googleCredential(activity,options.getString("googleClientId"),challenge.getString("nonce"))
-            val body=json("idToken" to idToken,"challengeId" to challenge.getString("id"))
-            when(purpose){
-                "link"->{api.request("POST","users/me/google",body.put("password",password));read()}
-                "delete"->finishWithdrawal(body.put("confirm",true))
-                else->{if(consents!=null)body.put("consents",consents);api.googleLogin(body);my.clear();mutable.value=AccountUi(signedIn=true,busy=true,options=options);read()}
+            val options = state.value.options ?: org.json.JSONObject(api.publicRequest("GET", "auth/options"))
+            if (!options.getBoolean("googleEnabled")) throw ApiError(503, "GOOGLE_NOT_CONFIGURED")
+            val challenge = org.json.JSONObject(api.publicRequest("POST", "auth/google/challenges"))
+            val token = credential(activity, options.getString("googleClientId"), challenge.getString("nonce"))
+            val body = json("idToken" to token, "challengeId" to challenge.getString("id"))
+            when (purpose) {
+                "link" -> { api.request("POST", "users/me/google", body.put("password", password)); read() }
+                "delete" -> finishWithdrawal(body.put("confirm", true))
+                else -> {
+                    if (consents != null) body.put("consents", consents)
+                    finishGoogleLogin(body)
+                }
             }
         }
+    }
+
+    fun completeGoogleSignup(consents: org.json.JSONArray) = run {
+        val proof = checkNotNull(pendingGoogleSignup)
+        finishGoogleLogin(proof.put("consents", consents))
+    }
+
+    private suspend fun finishGoogleLogin(body: org.json.JSONObject) {
+        try {
+            api.googleLogin(body)
+        } catch (error: ApiError) {
+            if (error.code == "POLICY_CONSENT_REQUIRED") {
+                val options = org.json.JSONObject(api.publicRequest("GET", "auth/options"))
+                pendingGoogleSignup = body
+                mutable.value = state.value.copy(options = options, form = "googleConsent",
+                    message = "가입에 필요한 동의를 확인해주세요.")
+                return
+            }
+            if (pendingGoogleSignup != null && error.code in setOf("GOOGLE_CHALLENGE_INVALID", "GOOGLE_TOKEN_INVALID")) {
+                pendingGoogleSignup = null
+                mutable.value = state.value.copy(form = "login", message = null)
+            }
+            throw error
+        }
+        pendingGoogleSignup = null
+        my.clear()
+        mutable.value = AccountUi(signedIn = true, busy = true, options = state.value.options)
+        read()
     }
     fun requestReset(email:String)=run{val r=org.json.JSONObject(api.publicRequest("POST","auth/password-reset/requests",json("email" to email.trim())));mutable.value=state.value.copy(message=r.getString("message"))}
     fun policies()=run{consentHistory=org.json.JSONObject(api.request("GET","users/me/consents")).getJSONArray("items").rows();mutable.value=state.value.copy(form="consents")}
@@ -132,12 +175,12 @@ internal class HostedAccountModel(app: Application) : AndroidViewModel(app) {
             vault.saveDeletion(receipt)
             result.getString("state")
         }
-        mutable.value = AccountUi(needsLoad = false, deletion = status, busy = true)
+        mutable.value = AccountUi(needsLoad = false, deletion = status, busy = true, options = state.value.options)
     }
     fun finishDeletion() = run {
         check(state.value.deletion != null)
         vault.clear()
-        mutable.value = AccountUi(needsLoad = false)
+        mutable.value = AccountUi(needsLoad = false, options = state.value.options)
     }
     var storyFlow: HostedStoryFlow? = null
         private set
@@ -173,7 +216,10 @@ internal class HostedAccountModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun form(value: String?) {
-        if (!state.value.busy) {clearInvitePreview();mutable.value = state.value.copy(form = value, error = null, googleError = null, message = null)}
+        if (state.value.busy) return
+        pendingGoogleSignup = null
+        clearInvitePreview()
+        mutable.value = state.value.copy(form = value, error = null, googleError = null, message = null)
     }
     fun select(id: String) = run { selected = id; read() }
     private fun update(returnTo: String? = null, action: suspend (AccountData) -> Unit) = run {
@@ -182,15 +228,27 @@ internal class HostedAccountModel(app: Application) : AndroidViewModel(app) {
         mutable.value = state.value.copy(form = returnTo)
         read()
     }
-    fun family(name: String) = update { selected = repository.createFamily(it.me.id, name) }
+    fun family(name: String) = update("setupChild") { selected = repository.createFamily(it.me.id, name) }
     fun previewInvite(token: String) = run { invitePreview = null; previewToken = null; val result = repository.preview(token); invitePreview = result; previewToken = token.trim() }
     fun clearInvitePreview() { invitePreview = null; previewToken = null }
     fun acceptPreview() = update { selected = repository.join(checkNotNull(previewToken)); clearInvitePreview() }
     fun join(token: String) = update { selected = repository.join(token) }
-    fun invite(role: String = "member") = update("family") { repository.invite(it.me.id, it.selected!!.family.id, role) }
-    fun revoke() = update("family") { val f = it.selected!!; repository.revoke(it.me.id, f.family.id, f.invite!!.id) }
+    fun invite(role: String = "member") = update("invite") { repository.invite(it.me.id, it.selected!!.family.id, role) }
+    fun revoke() = update("invite") { val f = it.selected!!; repository.revoke(it.me.id, f.family.id, f.invite!!.id) }
     fun member(id: String, owner: Boolean?) = update { repository.member(it.selected!!.family.id, id, owner) }
-    fun child(id: String?, name: String, date: String) = update { repository.child(it.me.id, it.selected!!.family.id, id, name, date) }
+    fun child(id: String?, name: String, date: String, setup: Boolean = false) = update(if (setup) "setupSupplies" else null) { repository.child(it.me.id, it.selected!!.family.id, id, name, date) }
+    fun setupSupplies(names: List<String>) = update("setupWelcome") { account ->
+        val id = checkNotNull(account.selected).family.id
+        // Reload before each attempt so retrying after a partial save reuses existing items.
+        val current = checkNotNull(repository.load(id).selected).supplies.associateBy { it.name }
+        for (name in com.airang.app.domain.IdentityRules.supplies) {
+            val item = current[name]
+            val available = name in names
+            if ((item?.available ?: false) != available) {
+                repository.supply(account.me.id, id, item?.id, name, available)
+            }
+        }
+    }
     fun supply(id: String?, name: String, available: Boolean) = update { repository.supply(it.me.id, it.selected!!.family.id, id, name, available) }
     fun removeChild(id: String) = update { repository.removeChild(it.selected!!.family.id, id) }
     fun removeSupply(id: String) = update { repository.removeSupply(it.selected!!.family.id, id) }
