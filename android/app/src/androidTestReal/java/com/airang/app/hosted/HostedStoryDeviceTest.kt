@@ -52,7 +52,7 @@ class HostedStoryDeviceTest {
                 click("돌아가기")
                 click("동화 책장")
                 if (books.isEmpty()) { waitFor("아직 게시된 동화가 없어요"); return@use }
-                click(books.first().title)
+                click("가족 목소리로 읽어줘")
                 waitFor("동화 읽기")
                 if (!seeded) return@use
 
@@ -71,7 +71,6 @@ class HostedStoryDeviceTest {
                 }
                 click("배역 다시 불러오기")
                 click("가족 목소리 동화 준비")
-                click("생성 상태 확인")
                 waitFor("서버 모의 처리")
                 click("동화 읽기")
                 waitFor(book.lines.first().text)
@@ -92,7 +91,7 @@ class HostedStoryDeviceTest {
                 click("즐거워요")
                 compose.onNodeWithTag("완독 메모").performScrollTo().performTextReplacement("함께 읽은 이야기")
                 click("완독 기록 저장")
-                waitFor("동화를 다 읽었어요")
+                waitFor("가족 활동 기록에 저장했어요.")
                 runBlocking {
                     val record = HostedPlayRepository(account.api, family).activities(null).items.single()
                     assertEquals("함께 읽은 이야기", record.memo)
