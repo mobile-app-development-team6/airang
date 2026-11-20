@@ -2,7 +2,15 @@
 
 홈·함께하기·놀이 완료에서 책장을 열고, 가족 역할을 배정한 뒤 동화를 듣고 기록에 저장합니다. 마이 또는 우리 가족의 **내 행**에서 목소리를 등록·관리합니다. API 키와 백엔드 없이 `mockDebug`에서 실행합니다.
 
-## 실행과 체험
+## 실제 서버에서 가족 동화 읽기
+
+`realDebug`에서 로그인한 뒤 함께하기 → 가족 목소리 동화 → 책장 열기 → 책 상세 → 가족 캐스팅 시작으로 이동합니다. 역할 카드를 눌러 가족을 고르고 **이 목소리 선택**으로 확정합니다. 등록이 끝난 목소리를 모든 낭독 배역에 배정하면 서버가 음성을 준비합니다. 배역을 바꾸지 않고 다시 들어오면 기존 작업 상태를 확인합니다.
+
+첫 문장에 재생 가능한 주소가 생기면 **준비된 페이지부터 듣기**가 열립니다. AI 사용을 껐거나 목소리 등록 전이면 **동화 직접 읽기**를 이용할 수 있습니다. 오프라인 한국어 음성이 설치된 기기에서는 **기기 기본 음성으로 듣기**도 제공됩니다. 공개 범위가 가족인 문장 녹음으로 낭독을 미리 들을 수 있습니다.
+
+듣기 → 보호자 읽기 설정 → 보호자예요에서 속도, 자동 넘김, 문장 강조를 바꿀 수 있습니다. 설정은 기기의 계정·가족별로 저장됩니다. 자동 넘김은 현재 음성이 끝나고 같은 종류의 다음 음성이 준비됐을 때 이어집니다. 마지막 문장에서는 아이의 반응을 선택한 뒤 **완독 기록 저장**을 눌러주세요.
+
+## 로컬 데모 실행과 체험
 
 - JDK 21, Android SDK 37, Build Tools 36.0.0, API 26 이상 기기. 앱 의존성은 추가하지 않았습니다.
 - `./gradlew :app:installMockDebug` → `adb shell am start -n com.airang.app.mock/com.airang.app.MainActivity`.
@@ -24,7 +32,7 @@
 
 **Mock 가족 배정은 사람의 목소리를 복제하지 않습니다.** 동화에서는 기본 데모 음성을, 프로필 미리듣기에서는 녹음 원본을 사용합니다. 화면에도 구분을 표시합니다. 녹음은 외부로 전송하지 않습니다. 소음 정밀 검사도 하지 않으며, 녹음 길이와 실제 진폭만 확인합니다.
 
-`realDebug`는 연동 설정 안내만 표시하며 Mock으로 대체하지 않습니다. `UnconfiguredStoryRepository`도 미설정 오류를 반환합니다. `StoryCatalogProvider`, `SentenceAudioProvider`, `FamilyVoiceProvider`, `StoryRepository`, `StoryAudioEngine`을 각각 교체할 수 있습니다.
+실제 서버 모드는 `HostedStoryFlow`와 `StoryServer`로 배역, 음성 작업, 읽기 세션, 녹음, 완독 기록을 연결합니다. `StoryCatalogProvider`, `SentenceAudioProvider`, `FamilyVoiceProvider`, `StoryRepository`, `StoryAudioEngine`을 각각 교체할 수 있습니다.
 
 ## 화면 ↔ Figma ↔ 코드
 
