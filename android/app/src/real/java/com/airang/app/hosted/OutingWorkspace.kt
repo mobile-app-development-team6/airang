@@ -98,7 +98,7 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
         recommended = matches
         val path = buildString {
             if (matches) append("${f.familyPath}/place-recommendations?childId=$child&limit=3")
-            else append("places?limit=10")
+            else append("places?limit=6")
             if (neighborhood.isNotBlank()) append("&neighborhood=${Uri.encode(neighborhood.trim())}")
             if (district.isNotBlank()) append("&district=${Uri.encode(district)}")
         }
