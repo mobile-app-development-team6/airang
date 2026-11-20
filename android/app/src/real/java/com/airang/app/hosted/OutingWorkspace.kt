@@ -3,6 +3,8 @@ package com.airang.app.hosted
 import android.content.Context
 import android.net.Uri
 import androidx.core.content.edit
+import androidx.core.net.toUri
+import java.time.LocalDate
 import com.airang.app.domain.OutingConditions
 import androidx.compose.runtime.*
 import org.json.JSONArray
@@ -66,7 +68,21 @@ internal class PlacePages {
 }
 
 internal class OutingWorkspace(private val f: FamilyWorkspace) {
-    val places = PlacePages()
+    private val catalog = PlacePages()
+    private val neighborhoodPlaces = PlacePages()
+    var browsingReviewArea by mutableStateOf(false)
+        private set
+    val places get() = if (browsingReviewArea) neighborhoodPlaces else catalog
+    var feedArea by mutableStateOf("")
+        private set
+    var feedAge by mutableStateOf("")
+        private set
+    var draftOrigin = "detail"
+        private set
+    var previewOrigin = "mine"
+        private set
+    var previewId by mutableStateOf<String?>(null)
+        private set
     val feed = ServerList()
     val mine = ServerList()
     var place by mutableStateOf<JSONObject?>(null)
@@ -84,10 +100,13 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
     var recommended by mutableStateOf(false)
         private set
     var policy by mutableStateOf<Boolean?>(null)
+    private val helpfulVotes = mutableStateMapOf<String, Boolean>()
+    val helpfulVote get() = helpfulVotes[reviewId]
     var publicReview by mutableStateOf<JSONObject?>(null)
     var preview by mutableStateOf<JSONObject?>(null)
 
     fun conditions() {
+        browsingReviewArea = false
         f.screen = "outingConditions"
         if (areas == null) f.request { areas = f.get("places/areas").getJSONArray("items").rows() }
     }
@@ -95,6 +114,7 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
     fun nextPage() = f.request { places.next(f::get) }
 
     fun search(matches: Boolean) = f.request {
+        browsingReviewArea = false
         recommended = matches
         val path = buildString {
             if (matches) append("${f.familyPath}/place-recommendations?childId=$child&limit=3")
@@ -139,35 +159,71 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
         if (!catalog) place = null
         f.screen = "visit"
     }
-    fun saveVisit(title: String, seconds: Int, reaction: String, memo: String, area: String) = f.request {
+    fun saveVisit(title: String, seconds: Int, reaction: String, memo: String, area: String,
+        visitedOn: LocalDate? = null, photoUri: String = "", photoKey: String = "") = f.request {
         val body = json("childId" to child, "durationSeconds" to seconds, "reaction" to reaction, "memo" to memo)
         place?.let { body.put("contentId", it.getString("id")) } ?: body.put("title", title.trim())
         if (area.isNotBlank()) body.put("neighborhood", area.trim())
+        visitedOn?.let { body.put("happenedAt", it.atStartOfDay(korea).toInstant().toString()) }
+        if (photoUri.isNotEmpty()) body.put("photoMediaIds", JSONArray().put(f.uploadPhoto(photoUri.toUri(), photoKey)))
         f.record = f.create("${f.familyPath}/outings", body)
-        f.screen = "detail"
+        f.screen = "outingSaved"
+    }
+    private fun feedQuery(area: String, age: String) = buildString {
+        append("public/reviews?limit=20")
+        if (area.isNotBlank()) append("&neighborhood=${Uri.encode(area)}")
+        if (age.isNotBlank()) append("&ageBand=${Uri.encode(age)}")
     }
     fun community() = f.request {
-        policy = f.get("${f.familyPath}/review-policy").getBoolean("enabled")
         f.screen = "community"
-        if (policy == true) feed.read(f, "public/reviews?limit=20")
+        policy = null
+        policy = f.get("${f.familyPath}/review-policy").getBoolean("enabled")
+        if (policy == true) feed.read(f, feedQuery(feedArea, feedAge))
     }
-    fun moreFeed() = f.request { feed.read(f, "public/reviews?limit=20", true) }
-    fun openReview(id: String) = f.request { publicReview = f.get("public/reviews/$id"); f.screen = "public" }
+    fun filterFeed(area: String, age: String) = f.request {
+        feed.read(f, feedQuery(area.trim(), age))
+        feedArea = area.trim()
+        feedAge = age
+    }
+    fun moreFeed() = f.request { feed.read(f, feedQuery(feedArea, feedAge), true) }
+    var reviewId by mutableStateOf<String?>(null)
+        private set
+    fun openReview(id: String) = f.request {
+        reviewId = id
+        publicReview = null
+        f.screen = "public"
+        publicReview = f.get("public/reviews/$id")
+    }
+    fun reviewAreaPlaces() = f.request {
+        val area = checkNotNull(publicReview).getString("neighborhood")
+        val field = if (area.endsWith("구") || area.endsWith("군")) "district" else "neighborhood"
+        neighborhoodPlaces.first("places?limit=6&$field=${Uri.encode(area)}", f::get)
+        browsingReviewArea = true
+        f.screen = "places"
+    }
     fun draft() = f.request {
         policy = f.get("${f.familyPath}/review-policy").getBoolean("enabled")
-        f.screen = if (policy == true) "draft" else "community"
+        draftOrigin = f.screen
+        f.screen = "draft"
     }
     fun previewDraft(title: String, body: String, area: String, photos: List<String>) = f.request {
         val draft = f.create("${f.familyPath}/review-drafts", json("activityId" to f.record!!.getString("id"),
             "title" to title.trim(), "body" to body.trim(), "neighborhood" to area.trim(), "photoMediaIds" to JSONArray(photos)))
-        preview = f.get("reviews/${draft.getString("id")}/preview")
-        f.screen = "preview"
+        previewOrigin = draftOrigin
+        loadPreview(draft.getString("id"))
     }
+    private suspend fun loadPreview(id: String) {
+        previewId = id
+        preview = null
+        f.screen = "preview"
+        preview = f.get("reviews/$id/preview")
+    }
+    fun refreshPreview() = f.request { loadPreview(checkNotNull(previewId)) }
     fun mine(more: Boolean = false) = f.request { mine.read(f, "users/me/reviews?limit=20", more); f.screen = "mine" }
-    fun own(id: String) = f.request { preview = f.get("reviews/$id/preview"); f.screen = "preview" }
+    fun own(id: String) = f.request { previewOrigin = "mine"; loadPreview(id) }
     fun publish(consent: Boolean, imageConsent: Boolean) = f.request {
         val r = checkNotNull(preview)
-        require(consent && (r.getInt("selectedImageCount") == 0 || imageConsent))
+        require(r.optBoolean("enabled") && consent && (r.getInt("selectedImageCount") == 0 || imageConsent))
         preview = JSONObject(f.api.request("POST", "reviews/${r.getString("id")}/publish",
             json("version" to r.getInt("version"), "consent" to consent, "imageConsent" to imageConsent)))
     }
@@ -189,7 +245,12 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
     fun helpful(add: Boolean) = f.request {
         val id = publicReview!!.getString("id")
         f.api.request(if (add) "PUT" else "DELETE", "reviews/$id/helpful")
-        publicReview = f.get("public/reviews/$id")
+        helpfulVotes[id] = add
+        publicReview = try { f.get("public/reviews/$id") }
+        catch (e: ApiError) {
+            if (e.status == 404) publicReview = null
+            throw e
+        }
     }
     fun report(reason: String, details: String) = f.request {
         f.api.request("POST", "reviews/${publicReview!!.getString("id")}/reports", json("reason" to reason, "details" to details))

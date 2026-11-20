@@ -82,6 +82,10 @@ import java.time.ZoneId
         HostedOutingSearch(desk, s.busy, s.error) { HostedTabs(Screen.TOGETHER, s, vm) }
         return
     }
+    if (s.signedIn && !s.needsLoad && s.deletion == null && form == "desk" && desk != null && desk.screen in outingDetailRoutes) {
+        HostedOutingDetails(desk, s.busy, s.error, { vm.openPlay(true) }) { HostedTabs(Screen.TOGETHER, s, vm) }
+        return
+    }
     val story = vm.storyFlow
     if (s.signedIn && !s.needsLoad && s.deletion == null && form == "stories" && story != null) {
         val screen = when (story.page) {
