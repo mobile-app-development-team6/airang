@@ -142,12 +142,12 @@ import java.time.ZoneId
         }
         form == "my" -> {
             Intro("마이", data.me.name)
-            MyRow("내 프로필", data.me.email) { vm.form("profile") }
-            MyRow("앱 설정", "›") { vm.form("settings") }
-            MyRow("약관 문서·동의 내역","›") {if(enabled)vm.policies()}
-            MyRow("내 찜 목록", "›") { if (enabled) { vm.form("favorites"); vm.my.list() } }
-            if (family != null) MyRow("가족이 찜한 장소",family.family.name) { if(enabled){vm.form("familyFavorites");vm.desk?.sharedPlaces?.list()} }
-            MyRow("회원 탈퇴", "›") { vm.form("withdraw") }
+            MyRow("내 프로필", data.me.email, enabled = enabled) { vm.form("profile") }
+            MyRow("앱 설정", "›", enabled = enabled) { vm.form("settings") }
+            MyRow("약관 문서·동의 내역","›", enabled = enabled) {if(enabled)vm.policies()}
+            MyRow("내 찜 목록", "›", enabled = enabled) { if (enabled) { vm.form("favorites"); vm.my.list() } }
+            if (family != null) MyRow("가족이 찜한 장소",family.family.name, enabled = enabled) { if(enabled){vm.form("familyFavorites");vm.desk?.sharedPlaces?.list()} }
+            MyRow("회원 탈퇴", "›", enabled = enabled) { vm.form("withdraw") }
             LogoutButton(vm)
         }
         form == "favorites" -> Favorites(vm.my, s.busy)
@@ -214,20 +214,20 @@ import java.time.ZoneId
                 WhiteCard {
                     AText("아이 프로필", 16, true)
                     if (family.children.isEmpty()) AText("등록된 아이가 없어요.")
-                    family.children.forEach { child -> MyRow(child.name, child.birthDate) { vm.form("child/${child.id}") } }
+                    family.children.forEach { child -> MyRow(child.name, child.birthDate, enabled = enabled) { vm.form("child/${child.id}") } }
                     if (family.family.owner) PrimaryButton("아이 추가", { vm.form("child/") }, enabled = enabled, secondary = true)
                 }
                 WhiteCard {
                     AText("우리 집 준비물", 16, true)
-                    family.supplies.forEach { supply -> MyRow(supply.name, if (supply.available) "사용 가능" else "사용 안 함") { vm.form("supply/${supply.id}") } }
+                    family.supplies.forEach { supply -> MyRow(supply.name, if (supply.available) "사용 가능" else "사용 안 함", enabled = enabled) { vm.form("supply/${supply.id}") } }
                     PrimaryButton("준비물 추가", { vm.form("supply/") }, enabled = enabled, secondary = true)
                 }
             }
             PrimaryButton("새 가족 만들기", { vm.form("newFamily") }, enabled = enabled, secondary = true)
             PrimaryButton("초대로 가족 참여", { vm.form("join") }, enabled = enabled, secondary = true)
             WhiteCard {
-                MyRow("내 프로필", data.me.name) { vm.form("profile") }
-                MyRow("앱 설정", "›") { vm.form("settings") }
+                MyRow("내 프로필", data.me.name, enabled = enabled) { vm.form("profile") }
+                MyRow("앱 설정", "›", enabled = enabled) { vm.form("settings") }
             }
             PrimaryButton("서버에서 새로고침", vm::reload, enabled = enabled, secondary = true)
             LogoutButton(vm)
