@@ -26,13 +26,13 @@ class LocalIdentityDraftStorage(context: Context, name: String = "airang_identit
             IdentityScreen.valueOf(o.getString("inviteReturnTo")), o.getBoolean("editing"), o.getString("loginEmail"),
             o.getString("signupEmail"), o.getString("resetEmail"), o.getString("childName"), o.getString("birthMonth"),
             o.getJSONArray("supplies").strings().toSet(), o.getString("inviteCode"), FamilyRole.valueOf(o.getString("inviteRole")),
-            o.getBoolean("adult"), o.getBoolean("terms"), o.getBoolean("privacy"))
+            o.getBoolean("adult"), o.getBoolean("terms"), o.getBoolean("privacy"), o.optInt("birthDay").takeIf { it in 1..31 })
     }
     override fun write(userId: String?, draft: IdentityDraft) {
         val o = JSONObject().apply {
             put("screen", draft.screen.name); put("returnTo", draft.returnTo.name); put("inviteReturnTo", draft.inviteReturnTo.name)
             put("editing", draft.editing); put("loginEmail", draft.loginEmail); put("signupEmail", draft.signupEmail); put("resetEmail", draft.resetEmail)
-            put("childName", draft.childName); put("birthMonth", draft.birthMonth); put("supplies", JSONArray(draft.supplies.toList()))
+            put("birthDay", draft.birthDay); put("childName", draft.childName); put("birthMonth", draft.birthMonth); put("supplies", JSONArray(draft.supplies.toList()))
             put("inviteCode", draft.inviteCode); put("inviteRole", draft.inviteRole.name)
             put("adult", draft.adult); put("terms", draft.terms); put("privacy", draft.privacy)
         }
@@ -51,7 +51,7 @@ internal object IdentityJson {
         put("accounts", d.accounts.json { JSONObject().put("id", it.id).put("email", it.email).put("name", it.name).put("district", it.district) })
         put("families", d.families.json { f -> JSONObject().apply {
             put("id", f.id); put("name", f.name); put("step", f.step.name); put("supplies", JSONArray(f.supplies.toList()))
-            put("child", f.child?.let { JSONObject().put("name", it.name).put("birthMonth", it.birthMonth) } ?: JSONObject.NULL)
+            put("child", f.child?.let { JSONObject().put("name", it.name).put("birthMonth", it.birthMonth).put("birthDay", it.birthDay) } ?: JSONObject.NULL)
             put("members", f.members.json { JSONObject().put("id", it.userId).put("name", it.name).put("role", it.role.name).put("voice", it.voice.name) })
         } })
         put("invites", d.invites.json { JSONObject().put("code", it.code).put("familyId", it.familyId).put("role", it.role.name).put("expiresAt", it.expiresAt).put("revoked", it.revoked) })
@@ -63,7 +63,7 @@ internal object IdentityJson {
         val d = IdentityData(o.getJSONArray("accounts").objects { LocalAccount(it.getString("id"), it.getString("email"), it.getString("name"), it.optString("district")) },
             o.getJSONArray("families").objects { f -> FamilyProfile(f.getString("id"), f.getString("name"),
                 f.getJSONArray("members").objects { FamilyMember(it.getString("id"), it.getString("name"), FamilyRole.valueOf(it.getString("role")), VoiceStatus.valueOf(it.getString("voice"))) },
-                f.optJSONObject("child")?.let { ChildProfile(it.getString("name"), it.getString("birthMonth")) },
+                f.optJSONObject("child")?.let { ChildProfile(it.getString("name"), it.getString("birthMonth"), it.optInt("birthDay").takeIf { day -> day in 1..31 }) },
                 f.getJSONArray("supplies").strings().toSet(), SetupStep.valueOf(f.getString("step"))) },
             o.getJSONArray("invites").objects { FamilyInvite(it.getString("code"), it.getString("familyId"), FamilyRole.valueOf(it.getString("role")), it.getLong("expiresAt"), it.getBoolean("revoked")) },
             if (o.isNull("activeUserId")) null else o.getString("activeUserId"), o.getLong("resetAvailableAt"))

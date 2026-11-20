@@ -28,7 +28,7 @@ data class IdentityState(
         IdentityScreen.SIGNUP -> IdentityRules.validEmail(draft.signupEmail) && IdentityRules.validPassword(password) && password == confirmation && draft.adult && draft.terms && draft.privacy
         IdentityScreen.RESET -> IdentityRules.validEmail(draft.resetEmail) && remainingResetSeconds == 0L
         IdentityScreen.CONNECT -> if (preview == null) draft.inviteCode.isNotBlank() else preview.invite.expiresAt > now
-        IdentityScreen.CHILD -> data.canManage && IdentityRules.childError(draft.childName, draft.birthMonth) == null && (!draft.editing || data.family?.child != ChildProfile(draft.childName.trim(), draft.birthMonth))
+        IdentityScreen.CHILD -> data.canManage && IdentityRules.childError(draft.childName, draft.birthMonth) == null && (!draft.editing || data.family?.child != ChildProfile(draft.childName.trim(), draft.birthMonth, draft.birthDay))
         IdentityScreen.SUPPLIES -> data.canManage && (!draft.editing || data.family?.supplies != draft.supplies)
         IdentityScreen.INVITE -> data.canManage && inviteUsable
         else -> true
@@ -126,7 +126,7 @@ class IdentityViewModel(
         request({ repository.reset(email) }) { s, _ -> s.copy(resetSent = true) }
     }
     fun createFamily() = request({ repository.createFamily() }) { s, data ->
-        s.copy(draft = s.draft.copy(screen = IdentityRules.entry(data), editing = false, childName = "", birthMonth = "", supplies = emptySet()), preview = null)
+        s.copy(draft = s.draft.copy(screen = IdentityRules.entry(data), editing = false, childName = "", birthMonth = "", birthDay = null, supplies = emptySet()), preview = null)
     }
     fun previewInvite() {
         val s = state.value; if (!s.ready) return
@@ -144,7 +144,7 @@ class IdentityViewModel(
     }
     fun saveChild(confirmedAge: Boolean = false) {
         val s = state.value
-        val profile = ChildProfile(s.draft.childName.trim(), s.draft.birthMonth)
+        val profile = ChildProfile(s.draft.childName.trim(), s.draft.birthMonth, s.draft.birthDay)
         val error = IdentityRules.childError(profile.name, profile.birthMonth, today())
         if (error != null) { set(s.copy(errorField = "child", error = error), false); return }
         if (!confirmedAge && profile.age(today()) !in 2..6) { dialog("age"); return }
@@ -186,7 +186,7 @@ class IdentityViewModel(
                 }
                 val next = state.value.copy(data = data, busy = false, loading = false, loadError = null, error = null, errorField = null,
                     draft = state.value.draft.copy(screen = screen, returnTo = returnTo, editing = screen in setOf(IdentityScreen.CHILD, IdentityScreen.SUPPLIES),
-                        childName = f.child?.name.orEmpty(), birthMonth = f.child?.birthMonth.orEmpty(), supplies = f.supplies), message = null)
+                        childName = f.child?.name.orEmpty(), birthMonth = f.child?.birthMonth.orEmpty(), birthDay = f.child?.birthDay, supplies = f.supplies), message = null)
                 set(next)
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { set(state.value.copy(busy = false, loading = false, loadError = "가족 정보를 불러오지 못했어요. 다시 불러온 뒤 변경할 수 있어요."), false) }
@@ -197,7 +197,7 @@ class IdentityViewModel(
         if (s.loadError != null) { load(); return }
         if (s.dialog != null && !discard) { dialog(null); return }
         val dirty = s.draft.editing && when(s.screen) {
-            IdentityScreen.CHILD -> s.data.canManage && s.data.family?.child != ChildProfile(s.draft.childName.trim(), s.draft.birthMonth)
+            IdentityScreen.CHILD -> s.data.canManage && s.data.family?.child != ChildProfile(s.draft.childName.trim(), s.draft.birthMonth, s.draft.birthDay)
             IdentityScreen.SUPPLIES -> s.data.canManage && s.data.family?.supplies != s.draft.supplies
             else -> false
         }
