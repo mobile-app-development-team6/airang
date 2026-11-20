@@ -34,6 +34,10 @@ import java.time.ZoneId
     }
     val family = s.data?.selected
     val form = s.form.orEmpty()
+    if (s.signedIn && !s.needsLoad && s.deletion == null && s.data != null && (s.form == null || form == "together")) {
+        HostedHomeTabs(s, s.data!!, vm) { HostedTabs(it, s, vm) }
+        return
+    }
     val identityScreen = when {
         form in setOf("newFamily", "join") -> IdentityScreen.CONNECT
         family == null -> null
@@ -108,8 +112,6 @@ import java.time.ZoneId
             }
             if (s.signedIn && !s.needsLoad) {
                 val current = when (s.form) {
-                    null -> Screen.HOME
-                    "together" -> Screen.TOGETHER
                     "my" -> Screen.MY
                     "noFamilyRecords" -> Screen.RECORDS
                     "play" -> vm.playFlow?.screen?.takeIf { it == Screen.RECORDS }
@@ -173,6 +175,7 @@ import java.time.ZoneId
         form == "my" -> {
             Intro("마이", data.me.name)
             MyRow("내 프로필", data.me.email, enabled = enabled) { vm.form("profile") }
+            MyRow("우리 가족", family?.family?.name ?: "가족 연결", enabled = enabled) { vm.form("household") }
             MyRow("앱 설정", "›", enabled = enabled) { vm.form("settings") }
             MyRow("약관 문서·동의 내역","›", enabled = enabled) {if(enabled)vm.policies()}
             MyRow("내 찜 목록", "›", enabled = enabled) { if (enabled) { vm.form("favorites"); vm.my.list() } }
@@ -193,16 +196,6 @@ import java.time.ZoneId
         }
         form == "withdraw" -> Withdraw(vm, s.busy)
         form == "noFamilyRecords" -> Notice("가족을 연결해주세요", "홈에서 가족을 만들거나 초대로 참여하면 활동 기록을 볼 수 있어요.")
-        form == "together" -> {
-            Intro("함께하기", "오늘 가족과 함께할 활동을 골라보세요.")
-            if (family == null) Notice("가족을 연결해주세요", "홈에서 가족을 만들거나 초대로 참여해주세요.")
-            else {
-                PrimaryButton("함께 놀이", { vm.openPlay(false) }, enabled = enabled && family.children.isNotEmpty(), secondary = true)
-                PrimaryButton("동화 책장", { vm.openStories(false) }, enabled = enabled, secondary = true)
-                PrimaryButton("나들이 장소", { vm.openDesk { it.outings.conditions() } }, enabled = enabled, secondary = true)
-                if (family.children.isEmpty()) AText("홈에서 아이를 등록하면 놀이 추천을 받을 수 있어요.")
-            }
-        }
         form == "profile" -> Profile(data.me, vm, enabled)
         form == "settings" -> SettingsForm(data.me.settings, vm, enabled)
         form == "setupWelcome" -> {
@@ -224,8 +217,8 @@ import java.time.ZoneId
         form == "family" && family != null -> FamilyMembers(family, vm, enabled)
         form?.startsWith("child/") == true && family != null -> ChildForm(family, form.substringAfter('/'), vm, enabled)
         form?.startsWith("supply/") == true && family != null -> SupplyForm(family, form.substringAfter('/'), vm, enabled)
-        else -> {
-            Intro("${data.me.name}님, 반가워요", "함께할 가족과 아이를 확인해요.")
+        form == "household" -> {
+            Intro("우리 가족", "함께할 가족과 아이를 확인해요.")
             if (data.families.size > 1) WhiteCard {
                 AText("가족 선택", 16, true)
                 data.families.forEach { item -> PrimaryButton(item.name, { vm.select(item.id) }, secondary = item.id != family?.family?.id, enabled = enabled && item.id != family?.family?.id) }
@@ -233,13 +226,6 @@ import java.time.ZoneId
             if (family == null) ConnectArtwork()
             else {
                 Feature(family.family.name, "구성원 ${family.members.size}명 · ${if (family.family.owner) "가족 관리자" else "가족 구성원"}", "user", 64.dp, assetFile = "auth_user_64")
-                vm.desk?.let { Dashboard(it, s.busy) { vm.openDesk { } } }
-                PrimaryButton("함께 놀이", { vm.openPlay(false) }, enabled = enabled && family.children.isNotEmpty())
-                if (family.children.isEmpty()) AText("아이 프로필을 등록하면 놀이를 추천받을 수 있어요.", 12)
-                PrimaryButton("동화 책장", { vm.openStories(false) }, enabled = enabled, secondary = true)
-                PrimaryButton("가족 목소리", { vm.openStories(true) }, enabled = enabled, secondary = true)
-                PrimaryButton("나들이 장소", { vm.openDesk { it.outings.conditions() } }, enabled = enabled, secondary = true)
-                PrimaryButton("활동 기록", { vm.openPlay(true) }, enabled = enabled, secondary = true)
                 PrimaryButton("구성원·초대 관리", { vm.form("family") }, enabled = enabled, secondary = true)
                 WhiteCard {
                     AText("아이 프로필", 16, true)
@@ -255,12 +241,7 @@ import java.time.ZoneId
             }
             PrimaryButton("새 가족 만들기", { vm.form("newFamily") }, enabled = enabled, secondary = true)
             PrimaryButton("초대로 가족 참여", { vm.form("join") }, enabled = enabled, secondary = true)
-            WhiteCard {
-                MyRow("내 프로필", data.me.name, enabled = enabled) { vm.form("profile") }
-                MyRow("앱 설정", "›", enabled = enabled) { vm.form("settings") }
-            }
             PrimaryButton("서버에서 새로고침", vm::reload, enabled = enabled, secondary = true)
-            LogoutButton(vm)
         }
     }
     if (form != null) PrimaryButton("돌아가기", back, enabled = enabled, secondary = true)
