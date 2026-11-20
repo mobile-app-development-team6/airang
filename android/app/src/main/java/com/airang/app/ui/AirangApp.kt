@@ -168,7 +168,7 @@ import com.airang.app.domain.*
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val asset = when {
                     active == Screen.MY && icon == "user" -> "my_icon_user"
-                    active == Screen.MY && icon == "record" -> "hm01_icon_record"
+                    active == Screen.MY && icon == "record" -> "my_tab_record"
                     else -> "${prefix}_icon_$icon"
                 }
                 SvgAsset(asset, 22.dp)

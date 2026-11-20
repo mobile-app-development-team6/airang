@@ -135,9 +135,9 @@ fun illustration(name: String, size: Dp = 40.dp): String = when (name) {
     }
 }
 
-@Composable fun Notice(title: String, body: String, modifier: Modifier = Modifier) {
+@Composable fun Notice(title: String, body: String, modifier: Modifier = Modifier, background: Color = AirangColors.Soft) {
     RevealOnScroll(modifier) {
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(AirangColors.Soft).padding(16.dp),
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(background).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(AirangSpacing.Sm)) {
             AText(title, 14, true); AText(body, 12, color = AirangColors.Secondary)
         }
