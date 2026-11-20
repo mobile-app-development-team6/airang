@@ -25,7 +25,8 @@ class LocalOutingStorage(context:Context, name:String) : OutingStorage {
                 r.getJSONObject("previews").objects { p -> OutingPreview(p.getString("placeId"),p.getString("reaction"),p.getString("ageBand"),
                     p.getString("nickname"),p.getString("neighborhood"),p.getString("body"),p.getString("photoUri"),p.getBoolean("photoConfirmed")) },
                 ReviewFilter(f.getString("ageBand"),f.getString("neighborhood")),r.getString("selectedReview"),r.getBoolean("favoritesOnly"),
-                r.getJSONArray("helpful").strings().toSet(),r.getJSONObject("reports").stringMap(),r.getJSONObject("reportDrafts").stringMap())
+                r.getJSONArray("helpful").strings().toSet(),r.getJSONObject("reports").stringMap(),r.getJSONObject("reportDrafts").stringMap(),
+                r.optJSONArray("addedStations")?.strings().orEmpty())
         })
     }
     override suspend fun write(library:OutingLibrary):Unit = withContext(Dispatchers.IO) {
@@ -33,6 +34,7 @@ class LocalOutingStorage(context:Context, name:String) : OutingStorage {
         library.readers.forEach { (id,r) -> readers.put(id,JSONObject().apply {
             put("screen",r.screen?.name ?: "");put("selectedPlace",r.selectedPlace);put("placeOrigin",r.placeOrigin.name)
             put("conditions",JSONObject().apply { put("station",r.conditions.station);put("minutes",r.conditions.minutes);put("space",r.conditions.space);put("stroller",r.conditions.stroller) })
+            put("addedStations", JSONArray(r.addedStations))
             put("filter",JSONObject().apply { put("ageBand",r.filter.ageBand);put("neighborhood",r.filter.neighborhood) })
             put("selectedReview",r.selectedReview);put("favoritesOnly",r.favoritesOnly);put("helpful",JSONArray(r.helpful.toList()))
             put("reports",JSONObject(r.reports));put("reportDrafts",JSONObject(r.reportDrafts))

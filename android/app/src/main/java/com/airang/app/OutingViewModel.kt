@@ -16,8 +16,10 @@ data class OutingState(val reader:OutingReader=OutingReader(), val favorites:Set
     val initializing:Boolean=true, val loading:Boolean=false, val busy:Boolean=false, val ready:Boolean=false,
     val error:String?=null, val message:String?=null, val places:List<OutingPlace> = emptyList(),
     val place:OutingPlace?=null, val reviews:List<OutingReview> = emptyList(), val review:OutingReview?=null,
-    val dialog:String?=null, val childName:String="", val age:Int=4) {
+    val dialog:String?=null, val childName:String="", val age:Int=4, val page:Int=0) {
     val screen get()=reader.screen
+    val lastPage get() = (places.size - 1).coerceAtLeast(0) / 3
+    val visiblePlaces get() = places.drop(page * 3).take(3)
 }
 
 class OutingViewModel(private val repository:OutingRepository, private val records:AirangRepository,
@@ -65,6 +67,16 @@ class OutingViewModel(private val repository:OutingRepository, private val recor
     }
     fun syncFamily(value:FamilyPlayContext) { family=value;update { it.copy(childName=value.child.name,age=value.child.age()) } }
     fun conditions(change:(OutingConditions)->OutingConditions) = edit { it.copy(conditions=change(it.conditions)) }
+    fun addStation(input: String) {
+        val name = OutingConditions.stationName(input) ?: return
+        edit { reader ->
+            val known = OutingConditions.stations + reader.addedStations
+            val existing = known.firstOrNull { it.equals(name, ignoreCase = true) }
+            reader.copy(addedStations = if (existing == null) reader.addedStations + name else reader.addedStations,
+                conditions = reader.conditions.copy(station = existing ?: name))
+        }
+    }
+    fun changePage(number: Int) = update { it.copy(page = number.coerceIn(0, it.lastPage)) }
     fun show(screen:OutingScreen?) {
         if(state.value.busy) return
         if (!state.value.ready && screen==null) { requestedOpen=false;closedDuringLoad=true }
@@ -101,7 +113,7 @@ class OutingViewModel(private val repository:OutingRepository, private val recor
     fun search(favorites:Boolean=false) {
         if(!state.value.ready || state.value.busy) return
         if(!favorites && !state.value.reader.conditions.valid) { message("출발 기준역과 이동 조건을 선택해주세요.");return }
-        edit { it.copy(screen=OutingScreen.RESULTS,favoritesOnly=favorites) };update { it.copy(places=emptyList()) };recommend()
+        edit { it.copy(screen=OutingScreen.RESULTS,favoritesOnly=favorites) };update { it.copy(places=emptyList(),page=0) };recommend()
     }
     private fun recommend() {
         val reader=state.value.reader
@@ -109,7 +121,7 @@ class OutingViewModel(private val repository:OutingRepository, private val recor
         fetch({
             val places=if(reader.favoritesOnly) state.value.favorites.mapNotNull { repository.place(it) }
                 else repository.recommend(reader.conditions,state.value.age,records.records(),today())
-            update { it.copy(places=places) }
+            update { state -> state.copy(places=places).let { it.copy(page=it.page.coerceAtMost(it.lastPage)) } }
         },::recommend)
     }
     fun openPlace(id:String,origin:OutingScreen=state.value.screen ?: OutingScreen.RESULTS, fromFavorites: Boolean = false) {

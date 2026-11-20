@@ -49,27 +49,22 @@ import java.time.format.DateTimeFormatter
     val records = { vm.show(null);navigateTab(Screen.RECORDS) }
     val back = { if(!s.busy) { if(s.dialog!=null) vm.dismiss() else if(screen==OutingScreen.SAVED) records() else vm.back() } }
     BackHandler(onBack=back)
-    Box(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(),contentAlignment=Alignment.TopCenter) {
-        Column(Modifier.widthIn(max=600.dp).fillMaxSize().background(AirangColors.Canvas).testTag("screen_${screen.specId}")) {
-            Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(end=16.dp),verticalAlignment=Alignment.CenterVertically) {
-                IconButton(onClick=back,enabled=!s.busy,modifier=Modifier.testTag("outing_back")) { SvgAsset("pl01_icon_back",24.dp,description="뒤로") }
-                AText(screen.title,18,true,modifier=Modifier.weight(1f));AText("예시 · 로컬",10,color=AirangColors.Muted)
-            }
-            RevealViewport(Modifier.weight(1f).fillMaxWidth().background(AirangColors.Background)) {
-                holder.SaveableStateProvider("${screen.name}_${s.reader.selectedPlace}_${s.reader.selectedReview}") {
-                    Column(Modifier.fillMaxSize().screenEntrance(screen).verticalScroll(rememberScrollState())
-                        .padding(horizontal=24.dp).padding(top=12.dp,bottom=24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
-                        s.error?.let { ErrorNotice(it,vm::retry) }
-                        s.message?.let { AText(it,12,color=AirangColors.Primary,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite }) }
-                        if(s.loading) SkeletonRows()
-                        else if(s.ready) OutingContent(s,vm,profile,records,
-                            { runCatching { privatePhoto.launch(arrayOf("image/*")) }.onFailure { vm.message("사진 선택기를 열 수 없어요. 사진 없이 저장할 수 있어요.") } },
-                            { runCatching { publicPhoto.launch(arrayOf("image/*")) }.onFailure { vm.message("사진 선택기를 열 수 없어요. 미리보기는 계속할 수 있어요.") } })
-                    }
+    OutingFrame(screen, "예시 · 로컬", !s.busy, back, footer = {
+        OutingAction(s,vm,records)
+        if(screen in listOf(OutingScreen.RESULTS,OutingScreen.FEED)) BottomTabs(Screen.TOGETHER) { vm.show(null);navigateTab(it) }
+    }) {
+        RevealViewport(Modifier.weight(1f).fillMaxWidth().background(AirangColors.Background)) {
+            holder.SaveableStateProvider("${screen.name}_${s.reader.selectedPlace}_${s.reader.selectedReview}_${if (screen == OutingScreen.RESULTS) s.page else 0}") {
+                Column(Modifier.fillMaxSize().screenEntrance(screen).verticalScroll(rememberScrollState())
+                    .padding(horizontal=24.dp).padding(top=12.dp,bottom=24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+                    s.error?.let { ErrorNotice(it,vm::retry) }
+                    s.message?.let { AText(it,12,color=AirangColors.Primary,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite }) }
+                    if(s.loading) SkeletonRows()
+                    else if(s.ready) OutingContent(s,vm,profile,records,
+                        { runCatching { privatePhoto.launch(arrayOf("image/*")) }.onFailure { vm.message("사진 선택기를 열 수 없어요. 사진 없이 저장할 수 있어요.") } },
+                        { runCatching { publicPhoto.launch(arrayOf("image/*")) }.onFailure { vm.message("사진 선택기를 열 수 없어요. 미리보기는 계속할 수 있어요.") } })
                 }
             }
-            OutingAction(s,vm,records)
-            if(screen in listOf(OutingScreen.RESULTS,OutingScreen.FEED)) BottomTabs(Screen.TOGETHER) { vm.show(null);navigateTab(it) }
         }
     }
     if (s.dialog == "discardMemory") ConfirmDialog("작성 중인 기억을 나갈까요?", "나가면 입력한 방문 기억을 지워요.",
@@ -90,8 +85,11 @@ import java.time.format.DateTimeFormatter
     when(s.screen) {
         OutingScreen.CONDITIONS -> {
             Intro("주말에는\n어디로 가볼까요?","우리 가족에게 맞는 곳을 찾아요.")
-            Choices(OutingConditions.stations,r.conditions.station,{ station -> vm.conditions { it.copy(station=station) } },"출발 기준역")
-            AText("현재 위치 대신 기준역을 골라요.",11,color=AirangColors.Muted)
+            StationPicker(OutingConditions.stations + r.addedStations, r.conditions.station, !s.busy,
+                "이 기기에 기준역을 저장해요.", { name -> vm.conditions { it.copy(station = name) } }, vm::addStation)
+            val knownTravel = r.conditions.station in OutingConditions.stations
+            AText(if (knownTravel) "현재 위치 대신 기준역을 골라요." else "추가한 역은 예시 이동시간이 없어 연령·공간·유모차 조건으로 찾아요.", 11, color = AirangColors.Muted)
+            if (knownTravel)
             Choices(listOf("30분","1시간","90분"),if(r.conditions.minutes==60) "1시간" else "${r.conditions.minutes}분",{ value -> vm.conditions { it.copy(minutes=when(value) { "1시간"->60;"30분"->30;else->90 }) } },"이동할 수 있는 시간")
             Choices(listOf("실내","실외","무관"),r.conditions.space,{ value -> vm.conditions { it.copy(space=value) } },"어떤 공간이 좋나요?")
             Choices(listOf("가져가요","안 가져가요"),if(r.conditions.stroller) "가져가요" else "안 가져가요",{ value -> vm.conditions { it.copy(stroller=value=="가져가요") } },"유모차를 가져가나요?")
@@ -103,12 +101,14 @@ import java.time.format.DateTimeFormatter
         OutingScreen.RESULTS -> {
             Intro(if(r.favoritesOnly) "가족이 담아둔 곳" else "같이 가면 더 좋은 곳","${s.childName}와 새로운 추억을 만들어봐요.",if(r.favoritesOnly) "가족 찜 · 로컬" else r.conditions.summary)
             if(s.places.isEmpty() && s.error==null) { Notice(if(r.favoritesOnly) "아직 찜한 장소가 없어요" else "조건에 맞는 장소가 없어요","이동시간이나 공간 조건을 바꿔보세요.");PrimaryButton("조건 바꾸기",{vm.show(OutingScreen.CONDITIONS)},secondary=true) }
-            s.places.forEachIndexed { index,place ->
+            s.visiblePlaces.forEachIndexed { index,place ->
+                val travel = place.travel[r.conditions.station]?.let { "이동 약 ${it}분" } ?: "이동시간 미확인"
                 if(index==0) {
-                    PlaceFeature(place.title,"이동 약 ${place.travel[r.conditions.station]}분 · 만 ${place.minAge}–${place.maxAge}세\n${if(place.stroller==true) "유모차 이용 가능" else "유모차 정보 확인"} · 요금 확인 필요 · 예시",88)
+                    PlaceFeature(place.title,"$travel · 만 ${place.minAge}–${place.maxAge}세\n${if(place.stroller==true) "유모차 이용 가능" else "유모차 정보 확인"} · 요금 확인 필요 · 예시",88)
                     PrimaryButton("이 장소 자세히 보기",{vm.openPlace(place.id)})
-                } else ContentRow(place.title,"이동 약 ${place.travel[r.conditions.station]}분 · 약 ${place.stayMinutes}분 이용","가상 장소 · ${place.type}",place.icon,{vm.openPlace(place.id)},place.rowAsset)
+                } else ContentRow(place.title,"$travel · 약 ${place.stayMinutes}분 이용","가상 장소 · ${place.type}",place.icon,{vm.openPlace(place.id)},place.rowAsset)
             }
+            if (s.lastPage > 0) PlacePager(s.page, s.page < s.lastPage, !s.busy, { vm.changePage(s.page - 1) }, { vm.changePage(s.page + 1) })
             if(s.places.isNotEmpty()) { PrimaryButton("조건 바꾸기",{vm.show(OutingScreen.CONDITIONS)},secondary=true);AText("최근 56일 방문과 반응을 반영했어요. 장소와 이동시간은 모두 예시예요.",12,color=AirangColors.Muted) }
         }
         OutingScreen.PLACE -> if(p!=null) {
@@ -207,7 +207,7 @@ import java.time.format.DateTimeFormatter
 }
 
 private val OutingGradient=Brush.linearGradient(listOf(Color(0xFFE7F5EF),Color(0xFFF3F8EF)))
-@Composable private fun PlaceFeature(title:String,body:String,size:Int) = Feature(title,body,"pin",size.dp,assetFile="outing_pin_$size",background=OutingGradient)
+@Composable internal fun PlaceFeature(title:String,body:String,size:Int) = Feature(title,body,"pin",size.dp,assetFile="outing_pin_$size",background=OutingGradient)
 @Composable private fun PlaceFact(label:String,value:String) {
     Row(Modifier.fillMaxWidth().padding(vertical=8.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
         AText(label,14,modifier=Modifier.weight(1f));AText(value,12,color=AirangColors.Muted,modifier=Modifier.weight(1f))
