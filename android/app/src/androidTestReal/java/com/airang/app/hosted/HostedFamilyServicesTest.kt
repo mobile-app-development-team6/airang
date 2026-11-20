@@ -57,10 +57,12 @@ class HostedFamilyServicesTest {
             assertNotNull(outings.areas)
             outings.search(false)
             val first = requireNotNull(outings.places.items).map { it.getString("id") }
-            assertTrue("배포 장소 목록의 두 페이지를 검증하려면 게시된 장소가 11개 이상 필요합니다.", outings.places.hasNext)
+            assertTrue("배포 장소 목록의 두 페이지를 검증하려면 게시된 장소가 7개 이상 필요합니다.", outings.places.hasNext)
+            assertEquals(6, first.size)
             outings.nextPage()
             val second = requireNotNull(outings.places.items).map { it.getString("id") }
-            assertTrue(second.isNotEmpty() && first.intersect(second.toSet()).isEmpty())
+            assertTrue(second.size in 1..6)
+            assertTrue(first.intersect(second.toSet()).isEmpty())
             outings.detail(second.first())
             f.back()
             assertEquals(1, outings.places.index)

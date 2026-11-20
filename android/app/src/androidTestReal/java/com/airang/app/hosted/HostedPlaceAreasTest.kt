@@ -82,7 +82,7 @@ class HostedPlaceAreasTest {
         assertEquals("상도동", restored.neighborhood)
         assertTrue(workspace("other-$user").outings.stations.isEmpty())
         o.resetArea()
-        assertEquals("places?limit=10", paths.last())
+        assertEquals("places?limit=6", paths.last())
         assertEquals(0, o.places.index)
         o.selectStation("장승배기역")
         assertEquals("동작구", o.district)
