@@ -15,7 +15,7 @@ internal data class Voice(val id: String, val owner: String, val state: String, 
 internal data class Clip(val id: String, val sentence: String, val media: String, val owner: String)
 internal data class Reading(val id: String, val position: Int, val seconds: Int, val version: Int, val completed: Boolean)
 internal data class SoundJob(val id: String, val state: String, val simulated: Boolean, val links: Map<String, String>,
-    val needsRefresh: Boolean, val readySentences: Int)
+    val needsRefresh: Boolean)
 
 private fun bookRow(o: JSONObject) = BookRow(o.getString("id"), o.getString("title"), o.getString("description"))
 private fun reading(raw: String) = JSONObject(raw).let {
@@ -27,13 +27,17 @@ private fun cast(raw: String) = JSONObject(raw).let {
 private fun voice(o: JSONObject) = Voice(o.getString("id"), o.getString("ownerId"), o.getString("state"), o.getBoolean("simulated"), o.optString("errorCode").takeIf { it.isNotBlank() })
 private fun job(raw: String) = JSONObject(raw).let { o ->
     val sentences = o.getJSONArray("sentences").rows()
-    val links = if (o.getBoolean("simulated") || !o.getBoolean("audioReady")) emptyMap() else
-        sentences.filter { !it.isNull("audioUrl") && Uri.parse(it.getString("audioUrl")).scheme == "https" }
-            .associate { it.getString("sentenceId") to it.getString("audioUrl") }
     val state = o.getString("state")
+    // audioReady describes the whole book. A completed sentence can already have a signed URL.
+    val links = if (o.getBoolean("simulated") || state == "invalidated") emptyMap() else
+        sentences.filter { row ->
+            val complete = row.optString("state") == "completed" || (row.isNull("state") && o.getBoolean("audioReady"))
+            complete && !row.isNull("audioUrl") && Uri.parse(row.getString("audioUrl")).scheme == "https"
+        }
+            .associate { it.getString("sentenceId") to it.getString("audioUrl") }
     val pending = state == "queued" || state == "running" ||
         (state == "partial" && sentences.any { it.optString("state") == "pending" })
-    SoundJob(o.getString("id"), state, o.getBoolean("simulated"), links, pending, sentences.count { it.optString("state") == "completed" })
+    SoundJob(o.getString("id"), state, o.getBoolean("simulated"), links, pending)
 }
 
 internal class StoryServer(private val api: HostedApi, private val family: String) {

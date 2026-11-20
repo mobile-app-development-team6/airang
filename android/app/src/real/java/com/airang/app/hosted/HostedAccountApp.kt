@@ -23,7 +23,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.airang.app.domain.IdentityRules
 import com.airang.app.domain.IdentityScreen
 import com.airang.app.domain.Screen
-import com.airang.app.domain.StoryScreen
 import com.airang.app.ui.*
 import java.time.LocalDate
 import java.time.ZoneId
@@ -105,25 +104,7 @@ import java.time.ZoneId
     }
     val story = vm.storyFlow
     if (s.signedIn && !s.needsLoad && s.deletion == null && form == "stories" && story != null) {
-        val screen = when (story.page) {
-            StoryPage.SHELF -> StoryScreen.SHELF
-            StoryPage.BOOK -> StoryScreen.DETAIL
-            StoryPage.READING -> StoryScreen.PLAYER
-            StoryPage.COMPLETE -> StoryScreen.COMPLETE
-            StoryPage.VOICES -> StoryScreen.VOICE
-        }
-        StoryFrame(screen, "실제 서버", !s.busy, story::back, footer = {
-            if (story.page == StoryPage.SHELF) HostedTabs(Screen.TOGETHER, s, vm)
-        }) {
-            key(story, story.page) {
-                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    s.error?.let { Notice("확인해주세요", it) }
-                    s.message?.let { Notice("안내", it) }
-                    HostedStoryScreens(story, s.busy, vm.my)
-                }
-            }
-        }
+        HostedStoryFrame(story, s.busy, vm.my, s.error, s.message) { HostedTabs(Screen.TOGETHER, s, vm) }
         return
     }
     Box(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), contentAlignment = Alignment.TopCenter) {

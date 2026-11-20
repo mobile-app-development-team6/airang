@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import androidx.compose.runtime.*
 import androidx.core.content.edit
+import com.airang.app.domain.StoryScreen
 import org.json.JSONObject
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -11,7 +12,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-internal enum class StoryPage { SHELF, BOOK, READING, COMPLETE, VOICES }
+internal enum class StoryPage(val screen: StoryScreen) {
+    SHELF(StoryScreen.SHELF), BOOK(StoryScreen.DETAIL), CAST(StoryScreen.CAST), CHOICE(StoryScreen.CHOICE),
+    PREPARE(StoryScreen.PREPARE), READING(StoryScreen.PLAYER), SETTINGS(StoryScreen.SETTINGS),
+    RECORD(StoryScreen.LINE_RECORD), COMPLETE(StoryScreen.COMPLETE), VOICES(StoryScreen.VOICE)
+}
 internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val user: String,
     val server: StoryServer, val request: (suspend () -> Unit) -> Unit, val close: () -> Unit) {
     private val prefs = context.getSharedPreferences("server-story/$user/${family.family.id}".replace('/', '_'), Context.MODE_PRIVATE)
@@ -23,6 +28,23 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
     var book by mutableStateOf<Book?>(null)
     var casting by mutableStateOf(Cast(0, emptyMap()))
     var choices by mutableStateOf(emptyMap<String, String>())
+    var role by mutableStateOf<Role?>(null)
+        private set
+    var candidate by mutableStateOf<String?>(null)
+    private var voiceReturn = StoryPage.SHELF
+    var speed by mutableFloatStateOf(prefs.getFloat("speed", 1f))
+        private set
+    var autoPage by mutableStateOf(prefs.getBoolean("autoPage", true))
+        private set
+    var highlight by mutableStateOf(prefs.getBoolean("highlight", true))
+        private set
+    fun setReadingOptions(rate: Float = speed, auto: Boolean = autoPage, emphasis: Boolean = highlight) {
+        require(rate in listOf(.8f, 1f, 1.2f))
+        prefs.edit { putFloat("speed", rate); putBoolean("autoPage", auto); putBoolean("highlight", emphasis) }
+        speed = rate
+        autoPage = auto
+        highlight = emphasis
+    }
     var voices by mutableStateOf<List<Voice>?>(null)
     var clips by mutableStateOf(emptyList<Clip>())
     var previousJob by mutableStateOf<String?>(null)
@@ -61,16 +83,62 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
         sound = null
         page = StoryPage.BOOK
     }
-    fun reloadCast() = request { casting = server.casting(book!!.row.id); choices = casting.members }
-    fun saveCast() = request {
-        casting = server.saveCast(book!!.row.id, casting.version, choices)
-        choices = casting.members
+    fun openCast() = request {
+        val id = checkNotNull(book).row.id
+        val current = server.casting(id)
+        voices = server.voices()
+        loadCasting(current)
+        page = StoryPage.CAST
+    }
+    private fun loadCasting(current: Cast) {
+        if (current != casting) clearJob()
+        casting = current
+        choices = current.members.filterValues { id -> family.members.any { it.id == id } }
+    }
+    fun reloadCast() = request {
+        val current = server.casting(checkNotNull(book).row.id)
+        voices = server.voices()
+        loadCasting(current)
+    }
+    fun chooseRole(selected: Role) {
+        role = selected
+        candidate = choices[selected.id]
+        page = StoryPage.CHOICE
+    }
+    fun confirmChoice() {
+        val selected = candidate ?: return
+        val roleId = role?.id ?: return
+        if (family.members.none { it.id == selected }) return
+        choices = choices + (roleId to selected)
+        page = StoryPage.CAST
+    }
+    val allCast get() = book?.roles?.let { roles -> roles.isNotEmpty() && roles.all { it.id in choices } } == true
+    fun readyVoice(member: String?) = voices.orEmpty().firstOrNull { it.owner == member && it.state == "ready" }
+    val canGenerate get() = voiceSetting.enabled && allCast && book?.lines?.isNotEmpty() == true &&
+        book!!.lines.all { readyVoice(choices[it.role]) != null }
+    val firstPlayable get() = book?.lines?.firstOrNull()?.let { it.id in sound?.links.orEmpty() } == true
+    fun prepareCast() = request {
+        if (!allCast) return@request
+        val id = checkNotNull(book).row.id
+        if (choices != casting.members) {
+            casting = server.saveCast(id, casting.version, choices)
+            clearJob()
+        }
+        page = StoryPage.PREPARE
+        if (canGenerate && (previousJob == null || sound?.state == "invalidated")) submitJob(false)
+    }
+    private fun clearJob() {
         statusNotice = null
         sound = null
         previousJob = null
-        forget("job/${book!!.row.id}")
+        prefs.edit { remove("job/${book!!.row.id}"); remove("generate/${book!!.row.id}") }
     }
-    fun showVoices() { statusNotice = null; page = StoryPage.VOICES; refreshVoices() }
+    fun showVoices() {
+        voiceReturn = page
+        statusNotice = null
+        page = StoryPage.VOICES
+        refreshVoices()
+    }
     fun refreshVoices() = request { voices = server.voices(); statusNotice = null }
     fun voiceAction(v: Voice, action: String) = request {
         when (action) {
@@ -139,7 +207,9 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
             throw e
         }
     }
-    fun position(p: Int) = request { advance(p) }
+    fun position(p: Int, arrived: () -> Unit = {}) = request {
+        if (advance(p).position == p) arrived()
+    }
     fun complete() = request {
         val current = server.session(reading!!.id)
         if (!current.completed) {
@@ -151,8 +221,9 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
         forget(sessionSlot)
         page = StoryPage.COMPLETE
     }
-    fun prepare(retry: Boolean = false) = request {
-        if (!voiceSetting.enabled) return@request
+    fun prepare(retry: Boolean = false) = request { submitJob(retry) }
+    private suspend fun submitJob(retry: Boolean) {
+        if (!voiceSetting.enabled) return
         val id = book!!.row.id
         val slot = if (retry) "retry/${sound!!.id}" else "generate/$id"
         sound = if (retry) server.retryJob(sound!!.id, key(slot)) else server.generate(id, key(slot))
@@ -183,8 +254,8 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
 
     private fun Voice.isPending() = state in setOf("registering", "pending", "deletion_pending")
     val needsStatus: Boolean get() = when (page) {
-        StoryPage.BOOK, StoryPage.READING -> previousJob != null && sound?.needsRefresh != false
-        StoryPage.VOICES -> voices.orEmpty().any { it.isPending() }
+        StoryPage.BOOK, StoryPage.PREPARE, StoryPage.READING -> previousJob != null && sound?.needsRefresh != false
+        StoryPage.CHOICE, StoryPage.VOICES -> voices.orEmpty().any { it.isPending() }
         else -> false
     }
 
@@ -212,7 +283,7 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
         var interval = 3000L
         while (needsStatus) {
             try {
-                if (page == StoryPage.VOICES) readPendingVoices() else readJob()
+                if (page == StoryPage.VOICES || page == StoryPage.CHOICE) readPendingVoices() else readJob()
                 interval = 3000L
             } catch (e: CancellationException) {
                 throw e
@@ -278,6 +349,11 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
                 try { advance(checkNotNull(reading).position) }
                 finally { foreground(false); page = StoryPage.BOOK }
             }
+            StoryPage.CHOICE -> page = StoryPage.CAST
+            StoryPage.CAST, StoryPage.PREPARE -> page = StoryPage.BOOK
+            StoryPage.SETTINGS -> page = StoryPage.READING
+            StoryPage.RECORD -> page = StoryPage.SETTINGS
+            StoryPage.VOICES -> if (voiceReturn == StoryPage.CHOICE) page = voiceReturn else close()
             StoryPage.COMPLETE -> page = StoryPage.BOOK
             StoryPage.BOOK -> { statusNotice = null; if (favoriteDetail) close() else page = StoryPage.SHELF }
             else -> close()
