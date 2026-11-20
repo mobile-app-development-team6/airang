@@ -123,4 +123,3 @@ import java.time.format.DateTimeFormatter
         TextButton(onClick = remove, enabled = enabled) { AText("찜 해제", 12, color = AirangColors.Primary) }
     }
 }
-
