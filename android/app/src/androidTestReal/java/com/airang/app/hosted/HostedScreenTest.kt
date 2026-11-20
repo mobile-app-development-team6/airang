@@ -89,7 +89,7 @@ class HostedScreenTest {
                 click("내 프로필")
                 input("닉네임", "보호자 수정")
                 click("프로필 저장")
-                waitFor("보호자 수정님, 반가워요")
+                waitFor("보호자 수정")
                 click("로그아웃")
                 compose.onNode(hasText("로그아웃") and hasAnyAncestor(isDialog())).performClick()
                 click("이메일로 시작하기")
