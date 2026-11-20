@@ -80,12 +80,13 @@ internal class FamilyWorkspace(val context: Context, val family: FamilyDetails, 
     fun back() {
         when (screen) {
             "editor" -> if (editing) screen = "detail" else close()
-            "places", "community", "familyFavorites" -> outings.conditions()
+            "places" -> if (outings.browsingReviewArea) screen = "public" else outings.conditions()
+            "community", "familyFavorites" -> outings.conditions()
             "place" -> screen = "places"
             "visit" -> screen = if (outings.place == null) "outingConditions" else "place"
-            "draft" -> screen = "detail"
+            "draft" -> screen = outings.draftOrigin
             "reviewEdit" -> screen = "preview"
-            "preview" -> outings.mine()
+            "preview" -> if (outings.previewOrigin == "mine") outings.mine() else screen = outings.previewOrigin
             "mine", "public" -> outings.community()
             "reported", "reportReview" -> screen = "public"
             else -> close()
