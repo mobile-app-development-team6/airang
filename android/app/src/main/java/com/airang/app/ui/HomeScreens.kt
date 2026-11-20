@@ -59,11 +59,7 @@ fun weeklyRecords(records: List<ActivityRecord>): List<ActivityRecord> {
     }
 }
 
-private fun withCompanion(name: String): String {
-    val last = name.lastOrNull()
-    val particle = if (last != null && last in '가'..'힣' && (last - '가') % 28 != 0) "과" else "와"
-    return "$name$particle 함께"
-}
+private fun withCompanion(name: String) = "${name.withParticle("과", "와")} 함께"
 
 @Composable internal fun HomeIntro(name: String) {
     RevealOnScroll {

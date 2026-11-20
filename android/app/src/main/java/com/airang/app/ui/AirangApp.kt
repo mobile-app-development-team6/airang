@@ -90,22 +90,28 @@ import com.airang.app.domain.*
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable private fun AppBar(state: AppState, vm: AirangViewModel, onProfile: (() -> Unit)?) {
-    val root = state.screen in listOf(Screen.HOME, Screen.TOGETHER, Screen.RECORDS, Screen.MY)
     if (state.screen == Screen.HOME) {
         HomeAppBar("로컬", "${state.childName} · ${state.conditions.age}세",
             onProfile = { if (onProfile != null) onProfile() else vm.comingSoon("가족 프로필") },
             onBell = { vm.comingSoon("알림") }, onDebug = { vm.dialog("debug") })
         return
     }
+    ActivityAppBar(state.screen, true, vm::back, vm::toggleBookmark) { vm.dialog("debug") }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable internal fun ActivityAppBar(screen: Screen, enabled: Boolean, back: () -> Unit, bookmarks: () -> Unit,
+    debug: (() -> Unit)? = null) {
+    val root = screen in listOf(Screen.TOGETHER, Screen.RECORDS, Screen.MY)
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
-        .background(if (state.screen == Screen.RECOMMENDATIONS) Color.White else AirangColors.Canvas)
+        .background(if (screen == Screen.RECOMMENDATIONS) Color.White else AirangColors.Canvas)
         .padding(horizontal = if (root) 20.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (!root) IconButton(onClick = vm::back, Modifier.testTag("back")) { SvgAsset(if (state.screen == Screen.RECOMMENDATIONS) "pl02_icon_back" else "pl01_icon_back",
-            if (state.screen == Screen.RECOMMENDATIONS) 22.dp else 24.dp, description = "뒤로") }
-        AText(state.screen.title, if (state.screen == Screen.RECOMMENDATIONS) 17 else 18, true,
-            align = if (state.screen == Screen.RECOMMENDATIONS) TextAlign.Center else null,
-            modifier = Modifier.weight(1f).combinedClickable(onClick = {}, onLongClick = { vm.dialog("debug") }))
-        if (state.screen == Screen.RECOMMENDATIONS) IconButton(onClick = vm::toggleBookmark) {
+        if (!root) IconButton(onClick = back, modifier = Modifier.testTag("back"), enabled = enabled) { SvgAsset(if (screen == Screen.RECOMMENDATIONS) "pl02_icon_back" else "pl01_icon_back",
+            if (screen == Screen.RECOMMENDATIONS) 22.dp else 24.dp, description = "뒤로") }
+        AText(screen.title, if (screen == Screen.RECOMMENDATIONS) 17 else 18, true,
+            align = if (screen == Screen.RECOMMENDATIONS) TextAlign.Center else null,
+            modifier = Modifier.weight(1f).then(if (debug == null) Modifier else Modifier.combinedClickable(onClick = {}, onLongClick = debug)))
+        if (screen == Screen.RECOMMENDATIONS) IconButton(onClick = bookmarks, enabled = enabled) {
             SvgAsset("pl02_icon_bookmark", 22.dp, description = "찜 목록")
         }
     }
