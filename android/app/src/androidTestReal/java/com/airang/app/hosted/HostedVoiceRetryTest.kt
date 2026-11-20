@@ -1,6 +1,7 @@
 package com.airang.app.hosted
 
 import android.content.Context
+import android.net.Uri
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -103,11 +104,33 @@ class HostedVoiceRetryTest {
         compose.waitUntil(5_000) { compose.onAllNodesWithText(hint).fetchSemanticsNodes().isNotEmpty() }
         val checkboxes = compose.onAllNodes(isToggleable())
         checkboxes.assertCountEquals(2)
-        checkboxes[0].performScrollTo().performClick()
-        checkboxes[1].performScrollTo().performClick()
+        compose.onNodeWithText("제 목소리 등록에 동의합니다.").performScrollTo().performClick()
+        checkboxes[0].assertIsOn()
+        compose.onNodeWithText("가족 동화에 제 목소리를 사용하는 데 동의합니다.").performScrollTo().performClick()
+        checkboxes[1].assertIsOn()
         compose.onNodeWithText("목소리 등록").assertIsNotEnabled()
         compose.onNodeWithText("기기 초안 삭제").assertIsEnabled()
         assertEquals(listOf("GET families/family/voices"), calls)
+    }
+
+    @Test fun importsExistingWavAndRejectsShortFileEvenAtHigherSampleRate() {
+        val file = File.createTempFile("voice-import", ".wav", context.cacheDir)
+        val rate = 44100
+        try {
+            file.writeBytes(StoryWav.encode(ByteArray(rate * 2 * 59), rate))
+            assertThrows(StoryWav.InvalidVoiceFile::class.java) {
+                runBlocking { StoryWav.importVoice(context, Uri.fromFile(file)) }
+            }
+            assertTrue(calls.isEmpty())
+            val original = StoryWav.encode(ByteArray(rate * 2 * 60), rate)
+            file.writeBytes(original)
+            val wav = runBlocking { StoryWav.importVoice(context, Uri.fromFile(file)) }
+            assertArrayEquals(original, wav)
+            reopen().publish("voice", wav) {}
+            assertEquals(listOf("upload voice", "POST families/family/voices", "GET families/family/voices"), calls)
+        } finally {
+            file.delete()
+        }
     }
 
     @Test fun exactMinuteUploadsAndRegisters() {
