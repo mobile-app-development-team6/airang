@@ -55,6 +55,12 @@ data class PlayDraft(
     companion object { val reactions = listOf("즐거워요", "괜찮아요", "아쉬워요") }
 }
 
+internal fun activityDurationLabel(seconds: Long): String = when {
+    seconds < 60 -> "${seconds}초"
+    seconds % 60 == 0L -> "${seconds / 60}분"
+    else -> "${seconds / 60}분 ${seconds % 60}초"
+}
+
 data class ActivityRecord(
     val id: String, val playId: String, val title: String, val createdAt: Long,
     val durationSeconds: Long, val reaction: String, val memo: String,

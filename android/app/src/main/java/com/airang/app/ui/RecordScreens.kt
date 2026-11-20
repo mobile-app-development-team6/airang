@@ -79,7 +79,7 @@ private fun dateOf(epoch: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(
         records.forEach { r ->
             key(r.id) {
                 ContentRow(r.title, if (r.memo.isBlank()) "함께한 순간을 남겼어요." else "“${r.memo}”",
-                    if (r.kind == "기억") "${r.authorName} · 가족 기억" else "${r.authorName} · ${if (r.kind == "나들이") "방문 기록" else "${r.minutes}분"} · ${r.reaction} · $storage", if (r.kind == "동화") "book" else if (r.kind == "나들이") "pin" else playIcon(r.playId), if (loading) null else ({ onOpen(r.id) }))
+                    if (r.kind == "기억") "${r.authorName} · 가족 기억" else "${r.authorName} · ${if (r.kind == "나들이") "방문 기록" else activityDurationLabel(r.durationSeconds)} · ${r.reaction} · $storage", if (r.kind == "동화") "book" else if (r.kind == "나들이") "pin" else playIcon(r.playId), if (loading) null else ({ onOpen(r.id) }))
             }
         }
     }
@@ -119,9 +119,9 @@ private fun dateOf(epoch: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(
 }
 
 @Composable internal fun RecordDetailContent(r: ActivityRecord, playIcon: String, zone: ZoneId, storage: String,
-    duration: String = "${r.minutes}분", photos: @Composable () -> Unit) {
+    photos: @Composable () -> Unit) {
     Feature(r.title, "${dateOf(r.createdAt, zone).format(DateTimeFormatter.ofPattern("yyyy.MM.dd"))} · ${r.authorName.withParticle("과", "와")} ${r.childName}", if (r.kind == "동화") "book" else if (r.kind == "나들이") "pin" else playIcon, 88.dp, assetFile = when (r.kind) { "동화" -> "auth_book_88"; "나들이" -> "outing_pin_88"; else -> null })
-    if (r.kind != "기억") Choices(if (r.kind == "나들이") listOf("나들이", r.reaction) else listOf(duration, r.reaction), null)
+    if (r.kind != "기억") Choices(if (r.kind == "나들이") listOf("나들이", r.reaction) else listOf(activityDurationLabel(r.durationSeconds), r.reaction), null)
     if (r.kind == "나들이" && r.visitedOn.isNotBlank()) Notice("방문 기억", "방문일 · ${r.visitedOn}\n유모차 경험 · ${r.strollerExperience.ifBlank { "기록 없음" }}")
     Notice("기억할 한 줄", r.memo.ifBlank { "한 줄 대신 함께한 마음을 남겼어요." })
     photos()
