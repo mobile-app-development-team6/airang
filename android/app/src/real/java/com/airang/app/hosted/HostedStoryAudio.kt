@@ -3,6 +3,7 @@ package com.airang.app.hosted
 import androidx.compose.runtime.*
 import android.annotation.SuppressLint
 import android.content.Context
+import android.net.Uri
 import android.media.*
 import android.os.Handler
 import android.os.Looper
@@ -20,14 +21,67 @@ internal object StoryWav {
     const val minVoiceSeconds = 60
     const val voiceLengthHint = "목소리 등록은 ${minVoiceSeconds}초 이상 녹음해 주세요."
 
-    // encode() writes a fixed 44-byte header followed by 16-bit mono PCM.
+    // Capture uses 16 kHz and a fixed 44-byte header; imported files are validated separately.
     fun isVoiceLongEnough(wavBytes: Long) = wavBytes >= 44L + rate * 2 * minVoiceSeconds
 
-    internal fun encode(pcm: ByteArray): ByteArray = ByteBuffer.allocate(44 + pcm.size).order(ByteOrder.LITTLE_ENDIAN).apply {
+    private const val maxBytes = 12 * 1024 * 1024
+    internal class InvalidVoiceFile(message: String) : Exception(message)
+    internal fun encode(pcm: ByteArray, sampleRate: Int = rate): ByteArray = ByteBuffer.allocate(44 + pcm.size).order(ByteOrder.LITTLE_ENDIAN).apply {
         put("RIFF".toByteArray()); putInt(36 + pcm.size); put("WAVEfmt ".toByteArray()); putInt(16)
-        putShort(1); putShort(1); putInt(rate); putInt(rate * 2); putShort(2); putShort(16)
+        putShort(1); putShort(1); putInt(sampleRate); putInt(sampleRate * 2); putShort(2); putShort(16)
         put("data".toByteArray()); putInt(pcm.size); put(pcm)
     }.array()
+
+    suspend fun importVoice(context: Context, uri: Uri): ByteArray = withContext(Dispatchers.IO) {
+        val stream = context.contentResolver.openInputStream(uri)
+            ?: throw InvalidVoiceFile("선택한 파일을 열 수 없어요. 다른 WAV 파일을 선택해주세요.")
+        val bytes = ByteArrayOutputStream()
+        stream.use { input ->
+            val block = ByteArray(8192)
+            while (true) {
+                val count = input.read(block)
+                if (count < 0) break
+                if (bytes.size() + count > maxBytes)
+                    throw InvalidVoiceFile("WAV 파일은 12MB 이하여야 해요.")
+                bytes.write(block, 0, count)
+            }
+        }
+        validateVoice(bytes.toByteArray())
+    }
+
+    internal fun validateVoice(bytes: ByteArray): ByteArray {
+        fun invalid(): Nothing = throw InvalidVoiceFile("16비트 모노 PCM WAV 파일을 선택해주세요.")
+        if (bytes.size < 44 || bytes.size > maxBytes || String(bytes, 0, 4, Charsets.US_ASCII) != "RIFF" ||
+            String(bytes, 8, 4, Charsets.US_ASCII) != "WAVE") invalid()
+        val wav = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        if ((wav.getInt(4).toLong() and 0xffffffffL) != bytes.size.toLong() - 8) invalid()
+        var position = 12
+        var format = -1
+        var data = -1
+        var dataLength = 0
+        while (position + 8 <= bytes.size) {
+            val name = String(bytes, position, 4, Charsets.US_ASCII)
+            val length = wav.getInt(position + 4).toLong() and 0xffffffffL
+            val end = position.toLong() + 8 + length
+            if (end > bytes.size) invalid()
+            when (name) {
+                "fmt " -> { if (format != -1 || length < 16) invalid(); format = position + 8 }
+                "data" -> { if (data != -1) invalid(); data = position + 8; dataLength = length.toInt() }
+            }
+            position = (end + length % 2).toInt()
+        }
+        if (position != bytes.size || format < 0 || data < 0 || wav.getShort(format).toInt() != 1 ||
+            wav.getShort(format + 2).toInt() != 1 || wav.getShort(format + 12).toInt() != 2 ||
+            wav.getShort(format + 14).toInt() != 16) invalid()
+        val sampleRate = wav.getInt(format + 4)
+        if (sampleRate !in setOf(16000, 22050, 24000, 44100, 48000) ||
+            wav.getInt(format + 8) != sampleRate * 2 || dataLength % 2 != 0) invalid()
+        if (dataLength < sampleRate * 2 * 60)
+            throw InvalidVoiceFile("목소리 등록용 파일은 60초 이상이어야 해요.")
+        if (dataLength > sampleRate * 2 * 120)
+            throw InvalidVoiceFile("목소리 등록용 파일은 2분 이하여야 해요.")
+        return encode(bytes.copyOfRange(data, data + dataLength), sampleRate)
+    }
 
     @SuppressLint("MissingPermission") // The capture button checks RECORD_AUDIO before launching this coroutine.
     suspend fun capture(stopping: () -> Boolean): ByteArray = withContext(Dispatchers.IO) {
