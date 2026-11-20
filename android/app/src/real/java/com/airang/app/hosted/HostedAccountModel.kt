@@ -189,8 +189,9 @@ internal class HostedAccountModel(
         if (state.value.busy) return
         val data = state.value.data ?: return
         val family = data.selected ?: return
+        val origin = state.value.form.takeIf { it == "together" }
         val flow = HostedStoryFlow(getApplication(), family, data.me.id, StoryServer(api, family.family.id), ::run) {
-            form(null)
+            form(origin)
             storyFlow = null
         }
         storyFlow = flow
@@ -206,8 +207,9 @@ internal class HostedAccountModel(
         val data = state.value.data ?: return
         val family = data.selected ?: return
         val store = HostedPlayDraftStore(getApplication(), data.me.id, family.family.id)
+        val origin = state.value.form.takeIf { it == "together" }
         val flow = HostedPlayFlow(family, HostedPlayRepository(api, family.family.id), store, ::run) {
-            form(null)
+            form(origin)
             playFlow = null
         }
         playFlow = flow

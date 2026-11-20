@@ -56,7 +56,7 @@ import java.time.LocalDate
     PrimaryButton("돌아가기", f::back, enabled = !busy, secondary = true)
 }
 
-@Composable internal fun Dashboard(f: FamilyWorkspace, busy: Boolean, enter: () -> Unit = {}) {
+@Composable private fun Dashboard(f: FamilyWorkspace, busy: Boolean) {
     LaunchedEffect(f) { f.home() }
     f.dashboard?.let { d ->
         val today = d.getJSONObject("today")
@@ -64,11 +64,11 @@ import java.time.LocalDate
         val recent = d.getJSONArray("recentActivities").rows()
         if (recent.isEmpty()) AText("아직 함께한 기록이 없어요.")
         recent.forEach { row ->
-            MyRow(row.getString("title"), row.getString("childName")) { if (!busy) { enter(); f.detail(row.getString("id")) } }
+            MyRow(row.getString("title"), row.getString("childName"), enabled = !busy) { f.detail(row.getString("id")) }
         }
     }
-    PrimaryButton("주간 리포트", { enter(); f.weekly(LocalDate.now(korea)) }, enabled = !busy, secondary = true)
-    PrimaryButton("가족 기억 작성", { enter(); f.editor(false) }, enabled = !busy && f.family.children.isNotEmpty())
+    PrimaryButton("주간 리포트", { f.weekly(LocalDate.now(korea)) }, enabled = !busy, secondary = true)
+    PrimaryButton("가족 기억 작성", { f.editor(false) }, enabled = !busy && f.family.children.isNotEmpty())
     PrimaryButton("홈 새로고침", f::home, enabled = !busy, secondary = true)
 }
 

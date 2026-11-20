@@ -42,7 +42,10 @@ internal class FamilyWorkspace(val context: Context, val family: FamilyDetails, 
         pending.edit { remove(slot) }
         return result
     }
-    fun home() = request { dashboard = get("$familyPath/dashboard") }
+    fun home() = request {
+        dashboard = null
+        dashboard = get("$familyPath/dashboard")
+    }
     fun weekly(date: LocalDate) = request {
         report = get("$familyPath/weekly-report?weekOf=$date")
         week = LocalDate.parse(report!!.getString("weekStart"))
