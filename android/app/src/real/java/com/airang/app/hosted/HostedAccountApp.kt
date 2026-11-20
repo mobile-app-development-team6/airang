@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -16,18 +15,44 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import android.content.ActivityNotFoundException
 import androidx.activity.compose.LocalActivity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.airang.app.domain.Screen
 import com.airang.app.domain.IdentityRules
+import com.airang.app.domain.IdentityScreen
+import com.airang.app.domain.Screen
 import com.airang.app.ui.*
 import java.time.LocalDate
 import java.time.ZoneId
 
 @Composable internal fun HostedAccountApp(vm: HostedAccountModel) {
     val s by vm.state.collectAsStateWithLifecycle()
+    if (!s.signedIn && !s.needsLoad && s.deletion == null) {
+        HostedAuthScreen(s, vm)
+        return
+    }
+    val family = s.data?.selected
+    val form = s.form.orEmpty()
+    val identityScreen = when {
+        form in setOf("newFamily", "join") -> IdentityScreen.CONNECT
+        family == null -> null
+        form == "family" -> IdentityScreen.FAMILY
+        form == "setupWelcome" -> IdentityScreen.WELCOME
+        form == "invite" -> IdentityScreen.INVITE
+        form == "setupSupplies" -> IdentityScreen.SUPPLIES
+        form == "setupChild" || form.startsWith("child/") -> IdentityScreen.CHILD
+        form.startsWith("supply/") -> IdentityScreen.SUPPLIES
+        else -> null
+    }
+    if (s.signedIn && identityScreen != null && s.data != null && !s.needsLoad) {
+        key(form, family?.family?.id) {
+            IdentityFrame(identityScreen, "실제 서버", !s.busy, { vm.form(null) }) {
+                s.error?.let { Notice("확인해주세요", it) }
+                SignedIn(s, s.data!!, vm)
+            }
+        }
+        return
+    }
     Box(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 600.dp).fillMaxSize().background(AirangColors.Background)) {
             Row(Modifier.fillMaxWidth().background(Color.White).padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -47,7 +72,6 @@ import java.time.ZoneId
                             if (s.busy) SkeletonRows() else PrimaryButton("다시 불러오기", vm::reload)
                             if (s.signedIn && !s.busy) LogoutButton(vm)
                         }
-                        !s.signedIn -> AuthForm(s, vm)
                         s.data != null -> SignedIn(s, s.data!!, vm)
                     }
                 }
@@ -75,80 +99,6 @@ import java.time.ZoneId
     }
 }
 
-@Composable private fun AuthForm(s: AccountUi, vm: HostedAccountModel) {
-    val signup = s.form == "signup"
-    val activity = checkNotNull(LocalActivity.current)
-    var email by rememberSaveable { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var confirmation by remember { mutableStateOf("") }
-    var name by rememberSaveable { mutableStateOf("") }
-    var adult by rememberSaveable { mutableStateOf(false) }
-    var accepted by rememberSaveable { mutableStateOf(listOf<String>()) }
-    val documents=s.options?.optJSONArray("policies")?.rows().orEmpty()
-    val readyConsents=documents.filter{it.getBoolean("required")}.all{it.getString("id") in accepted}
-    fun consentPayload()=org.json.JSONArray(documents.map{json("policyId" to it.getString("id"),"version" to it.getString("version"),"accepted" to (it.getString("id") in accepted))})
-    BackHandler(signup || s.form=="reset") { vm.form(null) }
-    if(s.form=="reset"){
-        var until by rememberSaveable { mutableLongStateOf(0L) }
-        var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-        LaunchedEffect(until){while(now<until){kotlinx.coroutines.delay(1000);now=System.currentTimeMillis()}}
-        Intro("비밀번호 재설정","가입한 이메일로 안내를 요청합니다. 메일 링크에서 새 비밀번호를 저장한 뒤 앱으로 돌아와 로그인해주세요.")
-        AirangField("이메일",email,{email=it.take(254)},"",singleLine=true,enabled=!s.busy,keyboardType=KeyboardType.Email)
-        if(s.options?.optBoolean("passwordResetEnabled")!=true) Notice("재설정 메일을 준비 중이에요","이메일 발송 설정이 완료되면 이용할 수 있어요.")
-        PrimaryButton(if(now<until) "${((until-now+999)/1000)}초 후 다시 요청" else "재설정 안내 요청",{until=System.currentTimeMillis()+60000;now=System.currentTimeMillis();vm.requestReset(email)},enabled=!s.busy&&now>=until&&IdentityRules.validEmail(email)&&s.options?.optBoolean("passwordResetEnabled")==true,loading=s.busy)
-        PrimaryButton("로그인으로 돌아가기",{vm.form(null)},enabled=!s.busy,secondary=true)
-        return
-    }
-    Feature(if (signup) "우리 가족의 첫걸음" else "다시 만나 반가워요", if (signup) "보호자 계정을 만들어주세요." else "이메일로 우리 가족의 하루를 이어가요.", "smile", 72.dp, assetFile = "auth_smile_72")
-    AirangField("이메일", email, { email = it.take(254) }, "", singleLine = true, enabled = !s.busy, keyboardType = KeyboardType.Email)
-    if (signup) AirangField("닉네임", name, { name = it.take(80) }, "가족에게 보이는 이름이에요.", singleLine = true, enabled = !s.busy)
-    AirangField("비밀번호", password, { password = it.take(128) }, "12~128자", singleLine = true, keyboardType = KeyboardType.Password, transformation = PasswordVisualTransformation(), enabled = !s.busy)
-    if (signup) {
-        AirangField("비밀번호 확인", confirmation, { confirmation = it.take(128) }, "", singleLine = true,
-            keyboardType = KeyboardType.Password, transformation = PasswordVisualTransformation(), enabled = !s.busy)
-        Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(adult, { adult = it }, enabled = !s.busy); AText("성인 보호자입니다.") }
-        if(s.options?.optBoolean("registrationEnabled")!=true) Notice("신규 가입을 사용할 수 없어요","서버 상태를 확인한 뒤 다시 시도해주세요.")
-        PolicyChoices(documents,accepted,!s.busy){id->accepted=if(id in accepted)accepted-id else accepted+id}
-    }
-    PrimaryButton(if (signup) "계정 만들기" else "로그인", { vm.authenticate(email, password, if (signup) name else null,if(signup)consentPayload() else null) },
-        enabled = !s.busy && IdentityRules.validEmail(email) && IdentityRules.validPassword(password) &&
-            (!signup || (adult && name.isNotBlank() && password == confirmation && readyConsents && s.options?.optBoolean("registrationEnabled")==true)), loading = s.busy && !s.googleBusy)
-    val googleAvailable = s.options?.optBoolean("googleEnabled") == true
-    val googleSignupReady = !signup || (adult && readyConsents && s.options?.optBoolean("registrationEnabled") == true)
-    PrimaryButton("Google로 계속하기",{vm.google(activity,consents=if(signup)consentPayload() else null)},
-        enabled=!s.busy && googleAvailable && googleSignupReady, loading=s.googleBusy, secondary=true)
-    if (signup && googleAvailable && !adult) AText("Google로 가입하려면 성인 보호자 여부를 확인해주세요.", 12)
-    if (!googleAvailable) Notice("Google 로그인을 사용할 수 없어요", "서버의 Google 로그인 설정을 확인해주세요.")
-    if (signup && adult && !readyConsents) AText("Google로 가입하려면 필수 약관에 동의해주세요.", 12)
-    s.googleError?.let { feedback ->
-        if (feedback.canAddAccount) {
-            var prompt by rememberSaveable { mutableStateOf(true) }
-            var unavailable by rememberSaveable { mutableStateOf(false) }
-            if (prompt) ConfirmDialog(
-                title = "Google 계정을 추가할까요?",
-                body = "이 기기에서 선택할 수 있는 Google 계정을 찾지 못했어요. 계정을 추가하고 AIRANG으로 돌아와 ‘Google로 계속하기’를 다시 눌러주세요.",
-                confirmLabel = "Google 계정 추가",
-                confirm = {
-                    prompt = false
-                    try {
-                        activity.startActivity(addGoogleAccountIntent())
-                    } catch (_: ActivityNotFoundException) {
-                        unavailable = true
-                    } catch (_: SecurityException) {
-                        unavailable = true
-                    }
-                },
-                cancel = { prompt = false },
-            )
-            if (unavailable) Notice("기기 설정을 확인해주세요", "기기 설정에서 Google 계정을 추가한 뒤 돌아와 주세요.")
-        } else {
-            Notice("Google 로그인 안내", feedback.message)
-        }
-    }
-    if(!signup) PrimaryButton("비밀번호를 잊었어요",{vm.form("reset")},enabled=!s.busy,secondary=true)
-    PrimaryButton(if (signup) "로그인으로 돌아가기" else "회원가입", { vm.form(if (signup) null else "signup") }, enabled = !s.busy, secondary = true)
-}
-
 @Composable private fun SignedIn(s: AccountUi, data: AccountData, vm: HostedAccountModel) {
     val form = s.form
     val family = data.selected
@@ -174,7 +124,7 @@ import java.time.ZoneId
         form == "newFamily" || form == "join" -> {
             val join = form == "join"
             var value by remember { mutableStateOf("") }
-            Intro(if (join) "가족 초대 수락" else "우리 가족 만들기", if (join) "보호자가 공유한 초대 토큰을 붙여 넣어주세요." else "가족에게 보일 이름을 정해주세요.")
+            ConnectArtwork()
             AirangField(if (join) "초대 토큰" else "가족 이름", value, { value = it.take(80); if (join) vm.clearInvitePreview() },
                 if (join) "영문 대소문자를 그대로 입력해요." else "최대 80자", singleLine = true, enabled = enabled)
             PrimaryButton(if (join) "초대 확인" else "가족 만들기", { if (join) vm.previewInvite(value) else vm.family(value) },
@@ -225,6 +175,22 @@ import java.time.ZoneId
         }
         form == "profile" -> Profile(data.me, vm, enabled)
         form == "settings" -> SettingsForm(data.me.settings, vm, enabled)
+        form == "setupWelcome" -> {
+            WelcomeFamilyArtwork()
+            PrimaryButton("가족 초대하기", { vm.form("invite") }, enabled = enabled)
+            PrimaryButton("AIRANG 시작하기", { vm.form(null) }, secondary = true, enabled = enabled)
+        }
+        form == "setupSupplies" && family != null -> {
+            var supplies by rememberSaveable { mutableStateOf(family.supplies.filter { it.available }.map { it.name }) }
+            SuppliesIntro(editing = false)
+            SupplyChoices(supplies.toSet(), enabled && family.family.owner) { item ->
+                supplies = if (item in supplies) supplies - item else supplies + item
+            }
+            PrimaryButton("준비물 저장", { vm.setupSupplies(supplies) }, enabled = enabled && family.family.owner)
+            PrimaryButton("지금은 건너뛰기", { vm.form("setupWelcome") }, enabled = enabled, secondary = true)
+        }
+        form == "setupChild" && family != null -> ChildForm(family, "", vm, enabled, setup = true)
+        form == "invite" && family != null && family.family.owner -> FamilyInvite(family, vm, enabled)
         form == "family" && family != null -> FamilyMembers(family, vm, enabled)
         form?.startsWith("child/") == true && family != null -> ChildForm(family, form.substringAfter('/'), vm, enabled)
         form?.startsWith("supply/") == true && family != null -> SupplyForm(family, form.substringAfter('/'), vm, enabled)
@@ -234,7 +200,7 @@ import java.time.ZoneId
                 AText("가족 선택", 16, true)
                 data.families.forEach { item -> PrimaryButton(item.name, { vm.select(item.id) }, secondary = item.id != family?.family?.id, enabled = enabled && item.id != family?.family?.id) }
             }
-            if (family == null) Notice("가족을 연결해주세요", "새 가족을 만들거나 초대 토큰으로 참여할 수 있어요.")
+            if (family == null) ConnectArtwork()
             else {
                 Feature(family.family.name, "구성원 ${family.members.size}명 · ${if (family.family.owner) "가족 관리자" else "가족 구성원"}", "user", 64.dp, assetFile = "auth_user_64")
                 vm.desk?.let { Dashboard(it, s.busy) { vm.openDesk { } } }
@@ -287,12 +253,12 @@ import java.time.ZoneId
     }
 }
 
-@Composable private fun PolicyChoices(documents:List<org.json.JSONObject>,selected:List<String>,enabled:Boolean,toggle:(String)->Unit){
+@Composable internal fun PolicyChoices(documents:List<org.json.JSONObject>,selected:List<String>,enabled:Boolean,toggle:(String)->Unit){
     val uri=LocalUriHandler.current
     documents.forEach { d ->
         val id=d.getString("id")
-        Row(verticalAlignment=Alignment.CenterVertically){Checkbox(id in selected,{toggle(id)},enabled=enabled);AText("${d.getString("title")} (${if(d.getBoolean("required")) "필수" else "선택"}) · ${d.getString("version")}")}
-        PrimaryButton("${d.getString("title")} 문서 보기",{uri.openUri(d.getString("url"))},enabled=enabled,secondary=true)
+        val label = "${d.getString("title")} (${if (d.getBoolean("required")) "필수" else "선택"})"
+        Consent(label, id in selected, enabled, "policy_$id", { toggle(id) }, { uri.openUri(d.getString("url")) })
     }
 }
 
@@ -310,7 +276,7 @@ import java.time.ZoneId
 }
 
 @Composable private fun FamilyMembers(f: FamilyDetails, vm: HostedAccountModel, enabled: Boolean) {
-    Intro("우리 가족", f.family.name)
+    FamilyIntro(f.family.name)
     val owners = f.members.count { it.owner }
     f.members.forEach { member ->
         WhiteCard {
@@ -323,36 +289,42 @@ import java.time.ZoneId
             }
         }
     }
-    if (f.family.owner) {
-        var inviteRole by rememberSaveable { mutableStateOf("가족 구성원") }
-        val invite = f.invite
-        if (invite == null) {
-            Choices(listOf("가족 구성원","가족 관리자"),inviteRole,{if(enabled)inviteRole=it})
-            if (inviteRole == "가족 관리자") Notice("관리 권한도 함께 초대해요", "가족 관리자에게는 구성원 초대·제외와 권한 변경 권한이 있어요. 호칭과는 별개예요.")
-            PrimaryButton("초대 발급", {vm.invite(if(inviteRole == "가족 관리자") "owner" else "member")}, enabled = enabled)
-        }
-        else WhiteCard {
-            AText("가족 초대", 16, true)
-            invite.token?.let { token -> SelectionContainer { AText(token) } }
-            AText(if (invite.token == null) "초대 토큰은 발급할 때만 확인할 수 있어요." else "길게 눌러 토큰을 복사한 뒤 가족에게 전달해주세요.", 12)
-            AText("만료 시각 · ${invite.expiry}", 12)
-            ConfirmAction("초대 취소", "이 초대를 취소할까요?", enabled, vm::revoke)
-        }
+    f.children.forEach { child ->
+        ContentRow(child.name, child.birthDate, "아이 프로필", "smile",
+            { vm.form("child/${child.id}") }, "auth_smile_40")
+    }
+    if (f.family.owner) PrimaryButton("함께할 가족 초대", { vm.form("invite") }, enabled = enabled)
+}
+
+@Composable private fun FamilyInvite(f: FamilyDetails, vm: HostedAccountModel, enabled: Boolean) {
+    FamilyInviteIntro()
+    var inviteRole by rememberSaveable { mutableStateOf("가족 구성원") }
+    val invite = f.invite
+    if (invite == null) {
+        Choices(listOf("가족 구성원","가족 관리자"),inviteRole,{if(enabled)inviteRole=it})
+        if (inviteRole == "가족 관리자") Notice("관리 권한도 함께 초대해요", "가족 관리자에게는 구성원 초대·제외와 권한 변경 권한이 있어요. 호칭과는 별개예요.")
+        PrimaryButton("초대 발급", {vm.invite(if(inviteRole == "가족 관리자") "owner" else "member")}, enabled = enabled)
+    }
+    else WhiteCard {
+        AText("가족 초대", 16, true)
+        invite.token?.let { token -> SelectionContainer { AText(token) } }
+        AText(if (invite.token == null) "초대 토큰은 발급할 때만 확인할 수 있어요." else "길게 눌러 토큰을 복사한 뒤 가족에게 전달해주세요.", 12)
+        AText("만료 시각 · ${invite.expiry}", 12)
+        ConfirmAction("초대 취소", "이 초대를 취소할까요?", enabled, vm::revoke)
     }
 }
 
-@Composable private fun ChildForm(f: FamilyDetails, id: String, vm: HostedAccountModel, enabled: Boolean) {
+@Composable private fun ChildForm(f: FamilyDetails, id: String, vm: HostedAccountModel, enabled: Boolean, setup: Boolean = false) {
     val child = f.children.find { it.id == id }
     val writable = enabled && f.family.owner
     var name by rememberSaveable { mutableStateOf(child?.name.orEmpty()) }
     var date by rememberSaveable { mutableStateOf(child?.birthDate.orEmpty()) }
     val day = runCatching { LocalDate.parse(date) }.getOrNull()
     val validDate = day != null && day.year >= 1900 && day <= LocalDate.now(ZoneId.of("Asia/Seoul"))
-    Intro("아이 프로필", f.family.name)
-    AirangField("아이 이름 / 별명", name, { name = it.take(40) }, "", singleLine = true, enabled = writable)
-    AirangField("생년월일", date, { date = it.take(10) }, "YYYY-MM-DD", singleLine = true, enabled = writable)
+    ChildIdentityFields(name, date.take(7), day?.dayOfMonth, writable, child != null,
+        onName = { name = it }, onBirth = { date = it.toString() })
     if (f.family.owner) {
-        PrimaryButton("아이 프로필 저장", { vm.child(child?.id, name, date) },
+        PrimaryButton(if (setup) "저장하고 다음" else "아이 프로필 저장", { vm.child(child?.id, name, date, setup) },
             enabled = writable && validDate && name.isNotBlank() && (child?.name != name.trim() || child.birthDate != date))
         if (child != null) ConfirmAction("아이 프로필 삭제", "${child.name}의 프로필을 삭제할까요?", writable) { vm.removeChild(child.id) }
     }
@@ -362,7 +334,7 @@ import java.time.ZoneId
     val item = f.supplies.find { it.id == id }
     var name by rememberSaveable { mutableStateOf(item?.name.orEmpty()) }
     var available by rememberSaveable { mutableStateOf(item?.available ?: true) }
-    Intro("우리 집 준비물", f.family.name)
+    SuppliesIntro(editing = true)
     AirangField("준비물 이름", name, { name = it.take(80) }, "", singleLine = true, enabled = enabled)
     Toggle("사용 가능", available, enabled) { available = it }
     PrimaryButton("준비물 저장", { vm.supply(item?.id, name, available) },

@@ -1,0 +1,161 @@
+package com.airang.app.hosted
+
+import android.content.ActivityNotFoundException
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import com.airang.app.domain.IdentityRules
+import com.airang.app.domain.IdentityScreen
+import com.airang.app.ui.*
+import kotlinx.coroutines.delay
+import org.json.JSONArray
+
+@Composable internal fun HostedAuthScreen(s: AccountUi, vm: HostedAccountModel) {
+    val screen = when (s.form) {
+        "signup", "googleConsent" -> IdentityScreen.SIGNUP
+        "login" -> IdentityScreen.LOGIN
+        "reset" -> IdentityScreen.RESET
+        else -> IdentityScreen.START
+    }
+    val activity = checkNotNull(LocalActivity.current)
+    val googleOnly = s.form == "googleConsent"
+    val enabled = !s.busy
+    val back = { vm.form(if (screen == IdentityScreen.SIGNUP || screen == IdentityScreen.RESET) "login" else null) }
+    BackHandler(screen != IdentityScreen.START) { back() }
+    var email by rememberSaveable { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf("") }
+    var password by remember(s.form) { mutableStateOf("") }
+    var confirmation by remember(s.form) { mutableStateOf("") }
+    var adult by rememberSaveable(s.form) { mutableStateOf(false) }
+    var accepted by rememberSaveable(s.form) { mutableStateOf(listOf<String>()) }
+    var until by rememberSaveable { mutableLongStateOf(0L) }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(until) {
+        while (now < until) { delay(1000); now = System.currentTimeMillis() }
+    }
+    val documents = s.options?.optJSONArray("policies")?.rows().orEmpty()
+    val policiesReady = documents.all { !it.getBoolean("required") || it.getString("id") in accepted }
+    fun consents() = JSONArray(documents.map {
+        json("policyId" to it.getString("id"), "version" to it.getString("version"), "accepted" to (it.getString("id") in accepted))
+    })
+    val registration = s.options?.optBoolean("registrationEnabled") == true
+    val resetEnabled = s.options?.optBoolean("passwordResetEnabled") == true
+    val signup = screen == IdentityScreen.SIGNUP
+    val emailReady = IdentityRules.validEmail(email) && IdentityRules.validPassword(password)
+    val signupReady = registration && adult && policiesReady
+    val googleEnabled = s.options?.optBoolean("googleEnabled") == true
+    val footerLabel = when (screen) {
+        IdentityScreen.START -> "이메일로 시작하기"
+        IdentityScreen.RESET -> if (now < until) "${(until - now + 999) / 1000}초 후 다시 요청" else "재설정 메일 보내기"
+        IdentityScreen.SIGNUP -> if (googleOnly) "동의하고 시작하기" else "계정 만들기"
+        else -> "로그인"
+    }
+    val canSubmit = when (screen) {
+        IdentityScreen.START -> true
+        IdentityScreen.RESET -> resetEnabled && now >= until && IdentityRules.validEmail(email)
+        IdentityScreen.SIGNUP -> signupReady && (googleOnly || (emailReady && name.isNotBlank() && password == confirmation))
+        else -> emailReady
+    }
+    val signupHint = when {
+        !signup -> null
+        !registration -> "현재 신규 가입을 사용할 수 없어요."
+        !googleOnly && !IdentityRules.validEmail(email) -> "가입에 사용할 이메일 주소를 확인해주세요."
+        !googleOnly && name.isBlank() -> "가족에게 보일 닉네임을 입력해주세요."
+        !googleOnly && !IdentityRules.validPassword(password) -> "비밀번호를 12~128자로 입력해주세요."
+        !googleOnly && password != confirmation -> "두 비밀번호가 같은지 확인해주세요."
+        !adult || !policiesReady -> "보호자 확인과 필수 동의를 완료해주세요."
+        else -> null
+    }
+    IdentityFrame(screen, "실제 서버", enabled, back, footer = {
+        Column(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 24.dp, vertical = 16.dp)) {
+            val feedback = s.error.takeIf { s.googleError == null } ?: signupHint
+            feedback?.let { AText(it, 12, modifier = Modifier.padding(bottom = 6.dp)) }
+            PrimaryButton(footerLabel, {
+                when (screen) {
+                    IdentityScreen.START -> vm.form("login")
+                    IdentityScreen.RESET -> {
+                        now = System.currentTimeMillis(); until = now + 60000
+                        vm.requestReset(email)
+                    }
+                    IdentityScreen.SIGNUP -> if (googleOnly) vm.completeGoogleSignup(consents())
+                        else vm.authenticate(email, password, name, consents())
+                    else -> vm.authenticate(email, password, null)
+                }
+            }, enabled = enabled && canSubmit, loading = s.busy && !s.googleBusy)
+        }
+    }) {
+        when (screen) {
+            IdentityScreen.START -> WelcomeArtwork()
+            IdentityScreen.RESET -> {
+                ResetArtwork()
+                IdentityEmail("가입한 이메일", email, { email = it.take(254) }, "이메일 주소를 확인해주세요.", enabled, "이메일")
+                if (!resetEnabled) Notice("재설정 메일을 준비 중이에요", "이메일 발송 설정이 완료되면 이용할 수 있어요.")
+            }
+            else -> {
+                AuthIntro(signup)
+                if (!googleOnly) {
+                    IdentityEmail("이메일", email, { email = it.take(254) }, "로그인에 사용할 이메일을 입력해주세요.", enabled, "이메일")
+                    if (signup) AirangField("닉네임", name, { name = it.take(80) }, "가족에게 보일 이름을 입력해주세요.", singleLine = true, enabled = enabled)
+                    IdentityPassword("비밀번호", password, { password = it.take(128) }, enabled, "비밀번호")
+                    if (signup) IdentityPassword("비밀번호 확인", confirmation, { confirmation = it.take(128) }, enabled, "비밀번호 확인", original = password)
+                }
+                if (signup) {
+                    Consent("성인 보호자입니다. (필수)", adult, enabled, "consent_adult", { adult = !adult })
+                    PolicyChoices(documents, accepted, enabled) { id -> accepted = if (id in accepted) accepted - id else accepted + id }
+                    if (!registration) Notice("가입을 준비 중이에요", "서버에서 신규 가입을 사용할 수 없어요.")
+                }
+            }
+        }
+        if (screen != IdentityScreen.RESET && !googleOnly) {
+            PrimaryButton("Google로 계속하기", { vm.google(activity, consents = if (signup) consents() else null) },
+                enabled = enabled && googleEnabled && (!signup || signupReady), secondary = true, loading = s.googleBusy)
+            if (!googleEnabled) Notice("Google 로그인을 사용할 수 없어요", "서버 설정을 확인해주세요.")
+        }
+        when (screen) {
+            IdentityScreen.START -> TextButton(onClick = { vm.form("login") }, enabled = enabled) { AText("이미 계정이 있나요?  이메일 로그인", 12, color = AirangColors.Primary) }
+            IdentityScreen.LOGIN -> {
+                PrimaryButton("비밀번호를 잊으셨나요?", { vm.form("reset") }, enabled = enabled, secondary = true)
+                PrimaryButton("회원가입", { vm.form("signup") }, enabled = enabled, secondary = true)
+            }
+            else -> PrimaryButton("로그인으로 돌아가기", back, enabled = enabled, secondary = true)
+        }
+        s.message?.let { Notice("안내", it) }
+        GoogleNotice(s)
+    }
+}
+
+@Composable private fun GoogleNotice(s: AccountUi) {
+    val activity = checkNotNull(LocalActivity.current)
+    s.googleError?.let { feedback ->
+        if (feedback.canAddAccount) {
+            var prompt by rememberSaveable { mutableStateOf(true) }
+            var unavailable by rememberSaveable { mutableStateOf(false) }
+            if (prompt) ConfirmDialog(
+                title = "Google 계정을 추가할까요?",
+                body = "이 기기에서 선택할 수 있는 Google 계정을 찾지 못했어요. 계정을 추가하고 AIRANG으로 돌아와 ‘Google로 계속하기’를 다시 눌러주세요.",
+                confirmLabel = "Google 계정 추가",
+                confirm = {
+                    prompt = false
+                    try {
+                        activity.startActivity(addGoogleAccountIntent())
+                    } catch (_: ActivityNotFoundException) {
+                        unavailable = true
+                    } catch (_: SecurityException) {
+                        unavailable = true
+                    }
+                },
+                cancel = { prompt = false },
+            )
+            if (unavailable) Notice("기기 설정을 확인해주세요", "기기 설정에서 Google 계정을 추가한 뒤 돌아와 주세요.")
+        } else {
+            Notice("Google 로그인 안내", feedback.message)
+        }
+    }
+}
