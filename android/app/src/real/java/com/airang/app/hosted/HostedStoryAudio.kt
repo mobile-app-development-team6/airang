@@ -2,6 +2,9 @@ package com.airang.app.hosted
 
 import androidx.compose.runtime.*
 import android.annotation.SuppressLint
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import java.util.Locale
 import android.content.Context
 import android.net.Uri
 import android.media.*
@@ -121,24 +124,82 @@ internal class StoryPlayer(private val context: Context) {
         private set
     var active = false
     private var generation = 0
-    fun token() = generation
+    private var speech: TextToSpeech? = null
+    private val main = Handler(Looper.getMainLooper())
+    var deviceVoiceReady by mutableStateOf(false)
+        private set
+    private var speechFinished: (() -> Unit)? = null
+    private var speechFailed: (() -> Unit)? = null
+
+    fun loadDeviceVoice() {
+        if (speech != null) return
+        speech = TextToSpeech(context) { status ->
+            main.post {
+                val engine = speech ?: return@post
+                if (status != TextToSpeech.SUCCESS) return@post
+                val korean = engine.voices.orEmpty().firstOrNull {
+                    it.locale.language == Locale.KOREAN.language && !it.isNetworkConnectionRequired &&
+                        TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty()
+                } ?: return@post
+                deviceVoiceReady = engine.setVoice(korean) == TextToSpeech.SUCCESS
+                engine.setAudioAttributes(attributes)
+                engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {}
+                    override fun onDone(utteranceId: String?) = finish(utteranceId, true)
+                    @Deprecated("Required by UtteranceProgressListener")
+                    override fun onError(utteranceId: String?) = finish(utteranceId, false)
+                    private fun finish(id: String?, success: Boolean) {
+                        main.post {
+                            if (active && id == generation.toString()) {
+                                val callback = if (success) speechFinished else speechFailed
+                                stop()
+                                callback?.invoke()
+                            }
+                        }
+                    }
+                })
+            }
+        }
+    }
+    fun releaseDeviceVoice() {
+        stop()
+        speech?.shutdown()
+        speech = null
+        deviceVoiceReady = false
+    }
+    fun speak(text: String, speed: Float, error: () -> Unit, finished: () -> Unit) {
+        val engine = speech ?: return
+        val id = token().toString()
+        if (!active || !deviceVoiceReady) return
+        if (manager.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) { error(); return }
+        speechFinished = finished
+        speechFailed = error
+        if (engine.setSpeechRate(speed) == TextToSpeech.SUCCESS &&
+            engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, id) == TextToSpeech.SUCCESS) playing = true
+        else { stop(); error() }
+    }
+    fun isCurrent(token: Int) = token == generation
+    fun token(): Int { stop(); return generation }
     fun stop() {
         playing = false
         generation++
+        speechFinished = null
+        speechFailed = null
+        speech?.stop()
         player?.release()
         player = null
         manager.abandonAudioFocusRequest(focus)
     }
-    fun play(bytes: ByteArray, token: Int, error: () -> Unit) = play(token, error) { p ->
+    fun play(bytes: ByteArray, token: Int, error: () -> Unit, speed: Float = 1f, finished: () -> Unit = {}) = play(token, error, speed, finished) { p ->
         val file = File.createTempFile("story-", ".wav", context.cacheDir)
         try { file.writeBytes(bytes); file.inputStream().use { p.setDataSource(it.fd) } }
         finally { file.delete() }
     }
-    fun play(url: String, token: Int, error: () -> Unit) = play(token, error) { p ->
+    fun play(url: String, token: Int, error: () -> Unit, speed: Float = 1f, finished: () -> Unit = {}) = play(token, error, speed, finished) { p ->
         require(android.net.Uri.parse(url).scheme == "https")
         p.setDataSource(url) // Provider-signed URL. Never forward an AIRANG bearer token.
     }
-    private fun play(token: Int, error: () -> Unit, source: (MediaPlayer) -> Unit) {
+    private fun play(token: Int, error: () -> Unit, speed: Float, finished: () -> Unit, source: (MediaPlayer) -> Unit) {
         if (!active || token != generation) return
         stop()
         if (manager.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) { error(); return }
@@ -147,8 +208,16 @@ internal class StoryPlayer(private val context: Context) {
             player = p
             p.setAudioAttributes(attributes)
             source(p)
-            p.setOnPreparedListener { if (player === it && active) { it.start(); playing = true } }
-            p.setOnCompletionListener { if (player === it) stop() }
+            p.setOnPreparedListener {
+                if (player === it && active) {
+                    try {
+                        it.playbackParams = it.playbackParams.setSpeed(speed)
+                        it.start()
+                        playing = true
+                    } catch (_: RuntimeException) { stop(); error() }
+                }
+            }
+            p.setOnCompletionListener { if (player === it && active) { stop(); finished() } }
             p.setOnErrorListener { failed, _, _ ->
                 if (player === failed) { stop(); error() }
                 true

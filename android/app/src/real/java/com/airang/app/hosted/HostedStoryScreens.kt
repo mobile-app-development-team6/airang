@@ -5,7 +5,11 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -14,18 +18,37 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleStartEffect
-import com.airang.app.domain.PlayDraft
 import com.airang.app.ui.*
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
+@Composable internal fun HostedStoryFrame(f: HostedStoryFlow, busy: Boolean, my: MyServices,
+    error: String?, message: String?, shelfTabs: @Composable () -> Unit) {
+    StoryFrame(f.page.screen, "실제 서버", !busy, f::back, footer = {
+        HostedStoryAction(f, busy)
+        if (f.page == StoryPage.SHELF) shelfTabs()
+    }) {
+        RevealViewport(Modifier.weight(1f).fillMaxWidth().background(AirangColors.Background)) {
+            key(f, f.page) {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)
+                    .padding(top = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    error?.let { Notice("확인해주세요", it) }
+                    message?.let { Notice("안내", it) }
+                    HostedStoryScreens(f, busy, my)
+                }
+            }
+        }
+    }
+}
+
 @Composable internal fun HostedStoryScreens(f: HostedStoryFlow, busy: Boolean, my: MyServices) {
     val context = LocalContext.current
     val player = remember { StoryPlayer(context.applicationContext) }
     var playbackError by remember { mutableStateOf(false) }
     val failed = { playbackError = true }
+    LaunchedEffect(player.playing) { if (player.playing) playbackError = false }
     LifecycleStartEffect(f, f.page) {
         player.active = true
         f.foreground(true)
@@ -50,6 +73,19 @@ import kotlinx.coroutines.launch
             PrimaryButton("책장 새로고침", { f.shelf() }, enabled = !busy, secondary = true)
         }
         StoryPage.BOOK -> BookSetup(f, busy, my)
+        StoryPage.CAST -> HostedCasting(f, busy)
+        StoryPage.CHOICE -> HostedVoiceChoice(f, busy, player, failed)
+        StoryPage.PREPARE -> HostedPreparation(f, busy)
+        StoryPage.SETTINGS -> StoryReadingSettings(f.speed, f.autoPage, f.highlight, !busy,
+            "가족 음성 / 직접 녹음 / 기기 기본 음성", { f.setReadingOptions(rate = it) },
+            { f.setReadingOptions(auto = it) }, { f.setReadingOptions(emphasis = it) }, { f.page = StoryPage.RECORD })
+        StoryPage.RECORD -> {
+            val line = f.book?.lines?.find { it.position == f.reading?.position }
+            if (line != null) {
+                StoryPageArt(line.text, f.book!!.row.title)
+                CaptureForm(f, f.recordingTarget(line.id), busy, player, failed)
+            }
+        }
         StoryPage.READING -> Reader(f, busy, player, failed)
         StoryPage.COMPLETE -> {
             StoryCompleteArt(f.book?.row?.title.orEmpty())
@@ -84,7 +120,8 @@ import kotlinx.coroutines.launch
         else ConfirmStory("기기 초안 삭제", "업로드 결과를 확인하지 못했어요. 이 기기의 녹음 초안을 지울까요?", busy, f::cancelUpload)
     }
     if (busy) SkeletonRows()
-    PrimaryButton("돌아가기", f::back, enabled = !busy, secondary = true)
+    if (f.page == StoryPage.VOICES || f.page == StoryPage.SHELF)
+        PrimaryButton("돌아가기", f::back, enabled = !busy, secondary = true)
 }
 
 @Composable private fun BookSetup(f: HostedStoryFlow, busy: Boolean, my: MyServices) {
@@ -100,79 +137,18 @@ import kotlinx.coroutines.launch
         }
         PrimaryButton("동화 읽기", f::start, enabled = !busy && book.lines.isNotEmpty() && f.child != null)
     }
-    Intro("누가 읽어줄까요?", "한 사람이 여러 역할을 맡아도 괜찮아요.", book.row.title)
-    WhiteCard {
-        AText("가족 배역", 16, true)
-        book.roles.forEach { role ->
-            AText(role.name)
-            f.family.members.forEach { member ->
-                PrimaryButton(member.name, { f.choices = f.choices + (role.id to member.id) },
-                    enabled = !busy, secondary = f.choices[role.id] != member.id)
-            }
-        }
-        PrimaryButton("배역 저장", f::saveCast, enabled = !busy && book.roles.isNotEmpty() && book.roles.all { it.id in f.choices } && f.choices != f.casting.members)
-        PrimaryButton("배역 다시 불러오기", f::reloadCast, secondary = true, enabled = !busy)
-    }
-    if (!f.voiceSetting.enabled) Notice("새 AI 음성 생성이 꺼져 있어요", "앱 설정에서 다시 켤 수 있어요. 기존 음성과 직접 녹음은 계속 사용할 수 있어요.")
-    PrimaryButton("가족 목소리 동화 준비", { f.prepare() }, enabled = !busy && f.voiceSetting.enabled && book.roles.isNotEmpty() &&
-        book.roles.all { it.id in f.casting.members } && f.choices == f.casting.members && !f.needsStatus)
-    if (f.previousJob != null && f.sound == null) AText("이전 음성 작업을 확인하고 있어요.")
-    f.sound?.let { job ->
-        if (job.needsRefresh) StoryPreparationArt(job.readySentences, book.lines.size)
-        AText("음성 작업 · " + stateText(job.state))
-        if (job.simulated) Notice("서버 모의 처리", "음성 파일은 생성되지 않아요. 직접 읽기와 문장 녹음을 이용할 수 있어요.")
-        PrimaryButton("생성 상태 확인", f::refreshJob, secondary = true, enabled = !busy)
-        if (job.state in setOf("failed", "partial", "running", "queued"))
-            PrimaryButton("생성 재시도", { f.prepare(true) }, enabled = !busy && f.voiceSetting.enabled, secondary = true)
-    }
+    if (book.roles.isNotEmpty()) Notice("누가 읽어주면 좋을까요?", book.roles.joinToString(" · ") { it.name })
+    if (f.previousJob != null)
+        PrimaryButton("음성 준비 상태 보기", { f.page = StoryPage.PREPARE }, secondary = true, enabled = !busy)
 }
 
-@Composable private fun Reader(f: HostedStoryFlow, busy: Boolean, player: StoryPlayer, failed: () -> Unit) {
-    val book = f.book ?: return
-    val r = f.reading ?: return
-    val index = book.lines.indexOfFirst { it.position == r.position }
-    val line = book.lines.getOrNull(index)
-    if (line != null) key(line.id) {
-        DisposableEffect(line.id) { onDispose { player.stop() } }
-        Intro(book.row.title, "${index + 1} / ${book.lines.size} 문장")
-        AText(book.roles.find { it.id == line.role }?.name.orEmpty(), 14, true)
-        StoryPageArt(line.text, book.row.title)
-        val job = f.sound
-        if (job != null && line.id in job.links) PrimaryButton("가족 목소리 듣기", {
-            val token = player.token()
-            f.request {
-                val fresh = f.server.status(job.id)
-                f.sound = fresh
-                fresh.links[line.id]?.let { player.play(it, token, failed) } ?: failed()
-            }
-        }, enabled = !busy)
-        f.clips.filter { it.sentence == line.id }.forEach { clip ->
-            val who = f.family.members.find { it.id == clip.owner }?.name ?: "가족"
-            PrimaryButton("${who}의 낭독 듣기", {
-                val token = player.token()
-                f.request { player.play(f.server.audio(clip.media), token, failed) }
-            }, secondary = true, enabled = !busy)
-            if (clip.owner == f.user) ConfirmStory("낭독 삭제", "공유한 이 문장의 녹음을 지울까요?", busy) { f.removeClip(clip) }
-        }
-        CaptureForm(f, f.recordingTarget(line.id), busy, player, failed)
-        if (index > 0) PrimaryButton("이전 문장", { f.position(book.lines[index - 1].position) }, secondary = true, enabled = !busy)
-        if (index < book.lines.lastIndex) PrimaryButton("다음 문장", { f.position(book.lines[index + 1].position) }, enabled = !busy)
-        else {
-            Choices(PlayDraft.reactions, f.reaction, { if (!busy) f.reaction = it }, "아이의 반응")
-            AirangField("완독 메모", f.memo, { f.memo = it.take(200) }, "${f.memo.length} / 200자", enabled = !busy)
-            PrimaryButton("완독 기록 저장", f::complete, enabled = !busy && f.reaction in PlayDraft.reactions)
-        }
-    }
-    ConfirmStory("처음부터 새로 읽기", "이번 진행을 닫고 첫 문장부터 시작할까요?", busy, f::restart)
-}
-
-@Composable private fun ConfirmStory(label: String, prompt: String, busy: Boolean, action: () -> Unit) {
+@Composable internal fun ConfirmStory(label: String, prompt: String, busy: Boolean, action: () -> Unit) {
     var opened by remember { mutableStateOf(false) }
     PrimaryButton(label, { opened = true }, secondary = true, enabled = !busy)
     if (opened) ConfirmDialog(prompt, "", label, { opened = false; action() }, { opened = false })
 }
 
-@Composable private fun CaptureForm(f: HostedStoryFlow, destination: String, busy: Boolean, player: StoryPlayer, failed: () -> Unit) {
+@Composable internal fun CaptureForm(f: HostedStoryFlow, destination: String, busy: Boolean, player: StoryPlayer, failed: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val stopping = remember { AtomicBoolean(false) }
@@ -268,7 +244,7 @@ import kotlinx.coroutines.launch
     }
 }
 
-private fun stateText(state: String) = when (state) {
+internal fun stateText(state: String) = when (state) {
     "registering", "queued", "pending" -> "대기 중"
     "running" -> "생성 중"
     "ready" -> "등록 완료"
