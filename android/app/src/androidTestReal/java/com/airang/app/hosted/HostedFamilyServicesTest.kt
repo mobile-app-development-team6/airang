@@ -1,6 +1,7 @@
 package com.airang.app.hosted
 
 import android.graphics.Bitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
@@ -74,6 +75,97 @@ class HostedFamilyServicesTest {
         } finally {
             runBlocking { account.cleanup() }
         }
+    }
+
+    @Test fun deployedPrivateVisitToUnpublishedReview() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("hostedWrites") == "true")
+        val vault = SessionVault(context)
+        assumeTrue(vault.load() == null && vault.deletion() == null)
+        val owner = DeploymentAccount()
+        var registered = false
+        try {
+            runBlocking { owner.register() }
+            registered = true
+            val family = workspace(owner)
+            vault.save(owner.store.load()!!)
+            ActivityScenario.launch(MainActivity::class.java).use {
+                waitFor("이번 주, 함께한 순간")
+                openTab("함께하기")
+                click("장소와 후기 둘러보기")
+                tapEnabled("우리 가족 장소 찾기")
+                tapEnabled("이 장소 자세히 보기")
+                captureOuting("OT-03")
+                tapEnabled("다녀왔어요 · 기록 남기기")
+                replace("방문 시간(분)", "17")
+                tapEnabled("즐거워요")
+                replace("outing_memo", "가족에게만 남기는 메모")
+                tapEnabled("가족 기록에 저장")
+                waitFor("다른 부모에게도 알려줄까요?")
+                captureOuting("SH-01")
+                tapEnabled("공유할 내용 고르기")
+                compose.onNodeWithTag("outing_public_body").assertTextEquals("")
+                compose.onNodeWithText("가족에게만 남기는 메모").assertDoesNotExist()
+                replace("후기 제목", "산책하기 좋은 곳")
+                replace("공개할 동네", "상도동")
+                replace("outing_public_body", "그늘에서 쉬기 좋았어요")
+                tapEnabled("공개 미리보기")
+                waitFor("공개할 한 줄 후기")
+                compose.waitUntil(60_000) { compose.onAllNodesWithText("공개 사진 0장", substring = true).fetchSemanticsNodes().isNotEmpty() }
+                captureOuting("SH-02")
+                tapEnabled("미리보기 닫기")
+                compose.waitUntil(60_000) { compose.onAllNodesWithTag("screen_RC-01").fetchSemanticsNodes().isNotEmpty() }
+            }
+            runBlocking {
+                val record = family.get("${family.familyPath}/activities?kind=outing&limit=10").getJSONArray("items").rows().single()
+                assertEquals("가족에게만 남기는 메모", record.getString("memo"))
+                assertEquals(1020, record.getInt("durationSeconds"))
+                val review = family.get("users/me/reviews?limit=20").getJSONArray("items").rows().single()
+                val preview = family.get("reviews/${review.getString("id")}/preview")
+                assertEquals("draft", preview.getString("state"))
+                assertEquals(0, preview.getInt("selectedImageCount"))
+                assertEquals("그늘에서 쉬기 좋았어요", preview.getJSONObject("publicPreview").getString("body"))
+                assertFalse(preview.toString().contains("가족에게만 남기는 메모"))
+                val photo = createQaPhoto(context)
+                try {
+                    val o = family.outings
+                    o.visit(false)
+                    o.saveVisit("사진 산책", 60, "즐거워요", "가족 사진", "상도동", LocalDate.now(korea), photo.toString(), requestKey())
+                    val mediaId = family.record!!.ids("photoMediaIds").single()
+                    assertTrue(owner.api.audio(mediaId).isNotEmpty())
+                    o.draft()
+                    o.previewDraft("산책 사진", "햇살이 좋아요", "상도동", listOf(mediaId))
+                    assertEquals(1, o.preview!!.getInt("selectedImageCount"))
+                    assertEquals("draft", o.preview!!.getString("state"))
+                } finally { context.contentResolver.delete(photo, null, null) }
+            }
+        } finally {
+            try { runBlocking { owner.cleanup() } }
+            catch (e: ApiError) { if (registered || e.code != "INVALID_CREDENTIALS") throw e }
+            finally { vault.clear() }
+        }
+    }
+
+    private fun captureOuting(id: String) {
+        if (InstrumentationRegistry.getArguments().getString("captureOutings") != "true") return
+        compose.waitUntil(60_000) { compose.onAllNodesWithTag("screen_$id").fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodes(hasScrollAction()).onFirst().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.ScrollBy) { it(0f, -10000f) }
+        compose.mainClock.advanceTimeBy(500)
+        java.io.File(context.filesDir, "live-$id.png").outputStream().use { file ->
+            compose.onNodeWithTag("screen_$id").captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, file)
+        }
+    }
+
+    private fun tapEnabled(text: String) {
+        val matcher = hasText(text) and hasClickAction() and isEnabled()
+        compose.waitUntil(95_000) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+        val node = compose.onNode(matcher)
+        if (compose.onAllNodes(matcher and hasAnyAncestor(hasScrollAction())).fetchSemanticsNodes().isNotEmpty()) node.performScrollTo()
+        node.performClick()
+    }
+
+    private fun replace(tag: String, value: String) {
+        compose.waitUntil(60_000) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag(tag).performScrollTo().performTextReplacement(value)
     }
 
     @Test fun privateServicesAndTabs() {
