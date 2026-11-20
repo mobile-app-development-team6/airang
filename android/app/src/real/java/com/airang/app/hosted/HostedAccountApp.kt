@@ -37,7 +37,7 @@ import java.time.ZoneId
             }
             key(s.signedIn, s.form, s.data?.selected?.family?.id, if (s.form == "desk") vm.desk?.screen else if (s.form == "play") vm.playFlow?.screen else vm.storyFlow?.takeIf { s.form == "stories" }?.page) {
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    s.error?.let { Notice("확인해주세요", it) }
+                    s.error?.takeIf { s.signedIn || s.googleError == null }?.let { Notice("확인해주세요", it) }
                     s.message?.let { Notice("안내",it) }
                     when {
                         s.deletion != null -> DeletionStatus(vm, s)
@@ -112,7 +112,13 @@ import java.time.ZoneId
     PrimaryButton(if (signup) "계정 만들기" else "로그인", { vm.authenticate(email, password, if (signup) name else null,if(signup)consentPayload() else null) },
         enabled = !s.busy && IdentityRules.validEmail(email) && IdentityRules.validPassword(password) &&
             (!signup || (adult && name.isNotBlank() && password == confirmation && readyConsents && s.options?.optBoolean("registrationEnabled")==true)), loading = s.busy)
-    PrimaryButton("Google로 계속하기",{vm.google(context,consents=if(signup)consentPayload() else null)},enabled=!s.busy&&s.options?.optBoolean("googleEnabled")==true&&(!signup||(adult&&readyConsents&&s.options.optBoolean("registrationEnabled"))),secondary=true)
+    val googleAvailable = s.options?.optBoolean("googleEnabled") == true
+    val googleSignupReady = !signup || (adult && readyConsents && s.options?.optBoolean("registrationEnabled") == true)
+    PrimaryButton("Google로 계속하기",{vm.google(context,consents=if(signup)consentPayload() else null)},
+        enabled=!s.busy && googleAvailable && googleSignupReady, loading=s.googleBusy, secondary=true)
+    if (signup && googleAvailable && !adult) AText("Google로 가입하려면 성인 보호자 여부를 확인해주세요.", 12)
+    if (!googleAvailable) Notice("Google 로그인을 사용할 수 없어요", "서버의 Google 로그인 설정을 확인해주세요.")
+    s.googleError?.let { Notice("Google 로그인 실패", it) }
     if(!signup) PrimaryButton("비밀번호를 잊었어요",{vm.form("reset")},enabled=!s.busy,secondary=true)
     PrimaryButton(if (signup) "로그인으로 돌아가기" else "회원가입", { vm.form(if (signup) null else "signup") }, enabled = !s.busy, secondary = true)
 }

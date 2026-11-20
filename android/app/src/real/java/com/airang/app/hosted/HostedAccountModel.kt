@@ -11,7 +11,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 internal data class AccountUi(val signedIn: Boolean = false, val busy: Boolean = false, val needsLoad: Boolean = true,
-    val data: AccountData? = null, val error: String? = null, val form: String? = null, val deletion: String? = null,val options:org.json.JSONObject?=null,val message:String?=null)
+    val data: AccountData? = null, val error: String? = null, val form: String? = null, val deletion: String? = null,val options:org.json.JSONObject?=null,val message:String?=null,
+    val googleBusy: Boolean = false, val googleError: String? = null)
 
 internal class HostedAccountModel(app: Application) : AndroidViewModel(app) {
     private val vault = SessionVault(app)
@@ -30,7 +31,7 @@ internal class HostedAccountModel(app: Application) : AndroidViewModel(app) {
 
     private fun run(action: suspend () -> Unit) {
         if (mutable.value.busy) return
-        mutable.value = mutable.value.copy(busy = true, error = null)
+        mutable.value = mutable.value.copy(busy = true, error = null, googleError = null)
         viewModelScope.launch {
             try { action() }
             catch (e: CancellationException) { throw e }
@@ -41,8 +42,10 @@ internal class HostedAccountModel(app: Application) : AndroidViewModel(app) {
                     repository.forgetInviteToken()
                     mutable.value = AccountUi(needsLoad = false)
                 }
-                mutable.value = mutable.value.copy(error = errorText(e))
-            } finally { mutable.value = mutable.value.copy(busy = false) }
+                val message = errorText(e)
+                mutable.value = mutable.value.copy(error = message,
+                    googleError = message.takeIf { mutable.value.googleBusy })
+            } finally { mutable.value = mutable.value.copy(busy = false, googleBusy = false) }
         }
     }
     var desk: FamilyWorkspace? = null
@@ -100,16 +103,20 @@ internal class HostedAccountModel(app: Application) : AndroidViewModel(app) {
         my.clear()
         clearUserFiles(getApplication(), user)
     }
-    fun google(context:android.content.Context,purpose:String="login",password:String="",consents:org.json.JSONArray?=null)=run{
-        val options=state.value.options?:org.json.JSONObject(api.publicRequest("GET","auth/options"))
-        if(!options.getBoolean("googleEnabled"))throw ApiError(503,"GOOGLE_NOT_CONFIGURED")
-        val challenge=org.json.JSONObject(api.publicRequest("POST","auth/google/challenges"))
-        val idToken=googleCredential(context,options.getString("googleClientId"),challenge.getString("nonce"))
-        val body=json("idToken" to idToken,"challengeId" to challenge.getString("id"))
-        when(purpose){
-            "link"->{api.request("POST","users/me/google",body.put("password",password));read()}
-            "delete"->finishWithdrawal(body.put("confirm",true))
-            else->{if(consents!=null)body.put("consents",consents);api.googleLogin(body);my.clear();mutable.value=AccountUi(signedIn=true,busy=true,options=options);read()}
+    fun google(context:android.content.Context,purpose:String="login",password:String="",consents:org.json.JSONArray?=null){
+        if (state.value.busy) return
+        mutable.value = state.value.copy(googleBusy = true)
+        run {
+            val options=state.value.options?:org.json.JSONObject(api.publicRequest("GET","auth/options"))
+            if(!options.getBoolean("googleEnabled"))throw ApiError(503,"GOOGLE_NOT_CONFIGURED")
+            val challenge=org.json.JSONObject(api.publicRequest("POST","auth/google/challenges"))
+            val idToken=googleCredential(context,options.getString("googleClientId"),challenge.getString("nonce"))
+            val body=json("idToken" to idToken,"challengeId" to challenge.getString("id"))
+            when(purpose){
+                "link"->{api.request("POST","users/me/google",body.put("password",password));read()}
+                "delete"->finishWithdrawal(body.put("confirm",true))
+                else->{if(consents!=null)body.put("consents",consents);api.googleLogin(body);my.clear();mutable.value=AccountUi(signedIn=true,busy=true,options=options);read()}
+            }
         }
     }
     fun requestReset(email:String)=run{val r=org.json.JSONObject(api.publicRequest("POST","auth/password-reset/requests",json("email" to email.trim())));mutable.value=state.value.copy(message=r.getString("message"))}
@@ -196,6 +203,9 @@ private fun errorText(e: Exception): String {
     return when (e.code) {
         "GOOGLE_NOT_CONFIGURED" -> "Google 로그인 설정을 준비 중이에요. 이메일 로그인을 이용해주세요."
         "GOOGLE_CANCELLED" -> "Google 로그인을 취소했어요."
+        "GOOGLE_NO_CREDENTIAL" -> "Google 계정 선택을 열 수 없어요. 기기 계정과 앱의 Google 설정을 확인해주세요."
+        "GOOGLE_PROVIDER_UNAVAILABLE" -> "기기에서 Google 로그인 서비스를 사용할 수 없어요. Google Play 서비스를 확인해주세요."
+        "GOOGLE_CREDENTIAL_FAILED" -> "Google 계정 선택을 시작하지 못했어요. 앱의 Google 로그인 설정을 확인해주세요."
         "GOOGLE_TOKEN_INVALID", "GOOGLE_CHALLENGE_INVALID" -> "Google 확인이 만료됐어요. 다시 시도해주세요."
         "GOOGLE_LINK_REQUIRED" -> "같은 이메일의 계정이 있어요. 이메일로 로그인한 뒤 내 프로필에서 Google을 연결해주세요."
         "GOOGLE_ACCOUNT_CONFLICT", "GOOGLE_EMAIL_MISMATCH" -> "현재 계정과 같은 이메일의 Google 계정을 선택해주세요. 다른 계정에 연결된 계정은 사용할 수 없어요."
