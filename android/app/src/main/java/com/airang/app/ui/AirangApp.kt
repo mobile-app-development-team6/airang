@@ -91,44 +91,61 @@ import com.airang.app.domain.*
 @OptIn(ExperimentalFoundationApi::class)
 @Composable private fun AppBar(state: AppState, vm: AirangViewModel, onProfile: (() -> Unit)?) {
     val root = state.screen in listOf(Screen.HOME, Screen.TOGETHER, Screen.RECORDS, Screen.MY)
-    if (state.screen == Screen.HOME && (LocalDensity.current.fontScale > 1.2f || state.childName.length > 8)) {
-        Column(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 24.dp, vertical = 8.dp)) {
-            Row(Modifier.fillMaxWidth().combinedClickable(onClick = {}, onLongClick = { vm.dialog("debug") }),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SvgAsset("hm01_icon_heart", 22.dp); AText("AIRANG", 20, true); AText("로컬", 10, color = AirangColors.Muted)
-            }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                AText("${state.childName} · ${state.conditions.age}세", 12, color = AirangColors.Secondary, modifier = Modifier.weight(1f).clickable { if (onProfile != null) onProfile() else vm.comingSoon("가족 프로필") })
-                IconButton(onClick = { vm.comingSoon("알림") }) { SvgAsset("hm01_icon_bell", 22.dp, description = "알림") }
-            }
-        }
+    if (state.screen == Screen.HOME) {
+        HomeAppBar("로컬", "${state.childName} · ${state.conditions.age}세",
+            onProfile = { if (onProfile != null) onProfile() else vm.comingSoon("가족 프로필") },
+            onBell = { vm.comingSoon("알림") }, onDebug = { vm.dialog("debug") })
         return
     }
-    Row(Modifier.fillMaxWidth().heightIn(min = if (state.screen == Screen.HOME) 60.dp else 56.dp)
-        .background(if (state.screen in listOf(Screen.HOME, Screen.RECOMMENDATIONS)) Color.White else AirangColors.Canvas)
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
+        .background(if (state.screen == Screen.RECOMMENDATIONS) Color.White else AirangColors.Canvas)
         .padding(horizontal = if (root) 20.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (!root) IconButton(onClick = vm::back, Modifier.testTag("back")) { SvgAsset(if (state.screen == Screen.RECOMMENDATIONS) "pl02_icon_back" else "pl01_icon_back",
             if (state.screen == Screen.RECOMMENDATIONS) 22.dp else 24.dp, description = "뒤로") }
-        if (state.screen == Screen.HOME) {
-            Row(Modifier.weight(1f).combinedClickable(onClick = {}, onLongClick = { vm.dialog("debug") }), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SvgAsset("hm01_icon_heart", 22.dp)
-                AText("AIRANG", 20, true)
-                AText("로컬", 9, color = AirangColors.Muted)
-            }
+        AText(state.screen.title, if (state.screen == Screen.RECOMMENDATIONS) 17 else 18, true,
+            align = if (state.screen == Screen.RECOMMENDATIONS) TextAlign.Center else null,
+            modifier = Modifier.weight(1f).combinedClickable(onClick = {}, onLongClick = { vm.dialog("debug") }))
+        if (state.screen == Screen.RECOMMENDATIONS) IconButton(onClick = vm::toggleBookmark) {
+            SvgAsset("pl02_icon_bookmark", 22.dp, description = "찜 목록")
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable internal fun HomeAppBar(mode: String, profile: String, enabled: Boolean = true,
+    onProfile: () -> Unit, onBell: () -> Unit, bellLabel: String = "알림", onDebug: (() -> Unit)? = null) {
+    val stacked = LocalDensity.current.fontScale > 1.2f || profile.length > 16
+    val brand: @Composable (Modifier) -> Unit = { modifier ->
+        Row(modifier.then(if (onDebug != null) Modifier.combinedClickable(onClick = {}, onLongClick = onDebug) else Modifier),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SvgAsset("hm01_icon_heart", 22.dp)
+            AText("AIRANG", 20, true)
+            AText(mode, 10, color = AirangColors.Muted)
+        }
+    }
+    val actions: @Composable RowScope.() -> Unit = {
+        Box(Modifier.weight(1f), contentAlignment = if (stacked) Alignment.CenterStart else Alignment.CenterEnd) {
             Row(Modifier.clip(RoundedCornerShape(100.dp)).background(AirangColors.Canvas)
-                .clickable { if (onProfile != null) onProfile() else vm.comingSoon("가족 프로필") }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                AText("${state.childName} · ${state.conditions.age}세", 11, color = AirangColors.Secondary)
-                Spacer(Modifier.width(4.dp)); SvgAsset("hm01_icon_down", 12.dp)
+                .clickable(enabled = enabled, onClick = onProfile).padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                AText(profile, 11, color = AirangColors.Secondary, modifier = Modifier.weight(1f, fill = false))
+                Spacer(Modifier.width(4.dp))
+                SvgAsset("hm01_icon_down", 12.dp)
             }
-            IconButton(onClick = { vm.comingSoon("알림") }) { SvgAsset("hm01_icon_bell", 22.dp, description = "알림") }
-        } else {
-            AText(state.screen.title, if (state.screen == Screen.RECOMMENDATIONS) 17 else 18, true,
-                align = if (state.screen == Screen.RECOMMENDATIONS) TextAlign.Center else null,
-                modifier = Modifier.weight(1f).combinedClickable(onClick = {}, onLongClick = { vm.dialog("debug") }))
-            if (state.screen == Screen.RECOMMENDATIONS) IconButton(onClick = vm::toggleBookmark) {
-                SvgAsset("pl02_icon_bookmark", 22.dp, description = "찜 목록")
-            }
+        }
+        IconButton(onClick = onBell, enabled = enabled) { SvgAsset("hm01_icon_bell", 22.dp, description = bellLabel) }
+    }
+    val bar = Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 20.dp)
+    if (stacked) {
+        Column(bar.padding(top = 8.dp)) {
+            brand(Modifier.fillMaxWidth())
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, content = actions)
+        }
+    } else {
+        Row(bar.heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
+            brand(Modifier)
+            Spacer(Modifier.width(8.dp))
+            actions()
         }
     }
 }
