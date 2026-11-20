@@ -66,6 +66,11 @@ internal class IdentityFixture(val compose: ComposeContentTestRule, legacy: Bool
         node.performClick()
     }
     fun input(tag: String, value: String) { compose.onNodeWithTag(tag).performScrollTo().performTextReplacement(value) }
+    fun chooseBirth() {
+        hideKeyboard()
+        compose.onNodeWithTag("child_birth").performScrollTo().performClick()
+        compose.onNodeWithText("선택 완료").performClick()
+    }
     fun hideKeyboard() = compose.runOnIdle { clearFocus?.invoke() }
     fun primary() { hideKeyboard(); compose.onNodeWithTag("identity_primary").performClick(); ready() }
     fun back() { hideKeyboard(); compose.onNodeWithTag("identity_back").performClick(); ready() }
@@ -77,7 +82,7 @@ internal class IdentityFixture(val compose: ComposeContentTestRule, legacy: Bool
     }
     fun childAndSupplies() {
         click("새 가족 만들기");ready();screen("OB-02")
-        input("child_name","하루");input("child_birth","202206");primary();screen("OB-03")
+        input("child_name","하루");chooseBirth();primary();screen("OB-03")
         compose.onNodeWithTag("supply_종이컵").performScrollTo().performClick();primary();screen("OB-04")
     }
     fun shot(id: String, top: Boolean = true) {
@@ -104,8 +109,8 @@ class IdentityFlowTest {
         listOf("adult","terms","privacy").forEach { compose.onNodeWithTag("consent_$it").performScrollTo().performClick() }
         f.primary();f.screen("OB-01");f.shot("OB-01")
         f.click("새 가족 만들기");f.ready();f.screen("OB-02")
-        f.input("child_name","하루");f.input("child_birth","209901");f.hideKeyboard();compose.onNodeWithTag("identity_primary").assertIsNotEnabled()
-        f.input("child_birth","202206");f.shot("OB-02");f.primary();f.screen("OB-03")
+        f.input("child_name","하루");f.hideKeyboard();compose.onNodeWithTag("identity_primary").assertIsNotEnabled()
+        f.chooseBirth();f.shot("OB-02");f.primary();f.screen("OB-03")
         compose.onNodeWithTag("supply_종이컵").assertIsOff().performScrollTo().performClick()
         f.shot("OB-03");f.primary();f.screen("OB-04");f.shot("OB-04")
         f.click("가족 초대하기");f.screen("FM-02");f.click("초대 코드 발급");f.ready()
@@ -207,7 +212,7 @@ class IdentityFlowTest {
     }
     @Test fun failedMaterialSaveKeepsSelectionAndSkipSavesEmpty() {
         val f=fixture();f.signup();f.click("새 가족 만들기");f.ready();f.screen("OB-02")
-        f.input("child_name","하루");f.input("child_birth","202206");f.primary();f.screen("OB-03")
+        f.input("child_name","하루");f.chooseBirth();f.primary();f.screen("OB-03")
         compose.onNodeWithTag("supply_블록").performScrollTo().performClick();f.repository.failNext=IdentityOperation.SUPPLIES;f.primary()
         compose.onNodeWithTag("supply_블록").assertIsOn();assertTrue(f.model.state.value.data.family!!.supplies.isEmpty())
         f.recreate();f.screen("OB-03");compose.onNodeWithTag("supply_블록").assertIsOn()
