@@ -17,7 +17,7 @@ const sharing = {
   503: 'PUBLIC_SHARING_DISABLED: 공개 공유 기능이 비활성화되어 있습니다. PUBLIC_SHARING_ENABLED=true인 서버에서만 사용할 수 있습니다.',
 };
 const upload =
-  'multipart/form-data로 file, purpose, idempotencyKey를 보냅니다. 이미지: JPEG/PNG/WebP, 최대 10 MiB·2천만 픽셀, EXIF 제거 후 WebP 변환. 음성: mono PCM 16-bit WAV, 16/22.05/24/44.1/48 kHz, 1~120초, 최대 12 MiB. 업로드 후 반환된 id를 사진·음성 API에 사용하세요.';
+  'multipart/form-data로 file, purpose, idempotencyKey를 보냅니다. 이미지: JPEG/PNG/WebP, 최대 10 MiB·2천만 픽셀, EXIF 제거 후 WebP 변환. 음성: mono PCM 16-bit WAV, 16/22.05/24/44.1/48 kHz, 최대 12 MiB. purpose=voice(목소리 학습 샘플)는 60~120초, purpose=recording(직접 녹음)은 1~120초입니다. 업로드 후 반환된 id를 사진·음성 API에 사용하세요.';
 const activity =
   'play/story는 종류에 맞는 contentId가 필수이며 title은 보내지 않습니다. outing은 장소 contentId 또는 직접 입력한 title 중 하나를 사용합니다. memory는 title이 필수입니다. neighborhood는 outing에서만 허용됩니다. durationSeconds는 초 단위입니다. photoMediaIds는 같은 가족의 준비된 이미지 최대 5개입니다.';
 export const operationContracts: Record<string, OperationContract> = {
@@ -298,6 +298,7 @@ export const operationContracts: Record<string, OperationContract> = {
     upload,
     'Media',
     {
+      400: 'INVALID_MEDIA: 지원하지 않는 파일·형식·길이. SAMPLE_TOO_SHORT: purpose=voice WAV가 60초 미만입니다.',
       ...conflict,
       413: '파일 또는 multipart 크기 제한 초과',
       429: '업로드 요청은 분당 10회로 제한됩니다.',
@@ -417,7 +418,7 @@ export const operationContracts: Record<string, OperationContract> = {
   ],
   VoicesController_register: [
     '내 목소리 등록',
-    '먼저 purpose=voice로 본인의 WAV를 업로드하세요. sampleMediaId와 consent=true, shareWithFamily=true가 필요합니다. 202는 접수 상태이며 ready가 될 때까지 조회하세요.',
+    '먼저 purpose=voice로 본인의 60~120초 PCM 16비트 모노 WAV를 업로드하세요. sampleMediaId와 consent=true, shareWithFamily=true가 필요합니다. 202는 접수 상태이며 ready가 될 때까지 조회하세요.',
     'Voice',
     {
       403: '음성 소유자만 본인이 업로드한 샘플을 등록할 수 있습니다.',
