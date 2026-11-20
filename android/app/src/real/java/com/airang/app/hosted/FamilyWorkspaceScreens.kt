@@ -22,28 +22,12 @@ import java.time.LocalDate
     BackHandler { if (!busy) f.back() }
     when (f.screen) {
         "home" -> Dashboard(f, busy)
-        "weekly" -> {
-            Intro("주간 리포트", "${f.week}부터 일주일")
-            f.report?.let { r ->
-                WhiteCard {
-                    AText("활동 ${r.getInt("activityCount")}회 · ${r.getInt("activeDays")}일 함께했어요", 16, true)
-                    AText(elapsedLabel(r.getLong("durationSeconds")))
-                    val counts = r.getJSONObject("byKind")
-                    AText("놀이 ${counts.getInt("play")} · 동화 ${counts.getInt("story")} · 나들이 ${counts.getInt("outing")} · 기억 ${counts.getInt("memory")}")
-                }
-                WhiteCard { r.getJSONArray("daily").rows().forEach { AText("${it.getString("date")} · ${it.getInt("activityCount")}회") } }
-                r.getJSONArray("byChild").rows().forEach { AText("${it.getString("childName")} · ${elapsedLabel(it.getLong("durationSeconds"))}") }
-            }
-            PrimaryButton("이전 주", { f.weekly(f.week.minusWeeks(1)) }, enabled = !busy, secondary = true)
-            PrimaryButton("다음 주", { f.weekly(f.week.plusWeeks(1)) }, enabled = !busy && f.week.plusWeeks(1) <= LocalDate.now(korea), secondary = true)
-        }
         "detail" -> f.record?.let { r ->
             HostedRecordDetail(serverActivity(r), f, busy, { f.editor(true) }, f::remove)
             if (r.getString("authorId") == f.user && r.getString("kind") == "outing")
                 PrimaryButton("공개 후기 작성", f.outings::draft, enabled = !busy, secondary = true)
             PrimaryButton("최신 기록 다시 조회", { f.detail(r.getString("id")) }, enabled = !busy, secondary = true)
         }
-        "editor" -> RecordEditor(f, busy)
         else -> OutingScreens(f, busy)
     }
     if (busy) SkeletonRows()
@@ -95,7 +79,7 @@ import java.time.LocalDate
     if (error) PrimaryButton("사진 다시 불러오기", { retry++ }, secondary = true)
 }
 
-@Composable private fun RecordEditor(f: FamilyWorkspace, busy: Boolean) {
+@Composable internal fun RecordEditor(f: FamilyWorkspace, busy: Boolean, error: String?) {
     val row = f.record.takeIf { f.editing }
     var title by rememberSaveable { mutableStateOf(row?.getString("title").orEmpty()) }
     var child by rememberSaveable { mutableStateOf(f.family.children.firstOrNull()?.id.orEmpty()) }
@@ -105,32 +89,80 @@ import java.time.LocalDate
     var photos by rememberSaveable { mutableStateOf(ArrayList(row?.ids("photoMediaIds").orEmpty())) }
     var files by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     val draft = rememberSaveable { requestKey() }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val initialDay = rememberSaveable { row?.let { java.time.Instant.parse(it.getString("happenedAt")).atZone(korea).toLocalDate() }?.toString() ?: LocalDate.now(korea).toString() }
+    var day by rememberSaveable { mutableStateOf(initialDay) }
+    val date = runCatching { LocalDate.parse(day) }.getOrNull()
+    val validDate = date != null && (row != null || date <= LocalDate.now(korea))
+    var photoError by rememberSaveable { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null && uri.toString() !in files && photos.size + files.size < 5) files = ArrayList(files + uri.toString())
+        if (uri != null && uri.toString() !in files && photos.size + files.size < 5) {
+            try {
+                context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                files = ArrayList(files + uri.toString())
+                photoError = false
+            } catch (_: SecurityException) { photoError = true }
+        }
     }
-    Intro(if (row == null) "가족 기억 작성" else "기록 수정", f.family.family.name)
-    if (row == null) {
-        AirangField("기억 제목", title, { title = it.take(120) }, "", enabled = !busy)
-        f.family.children.forEach { PrimaryButton(it.name, { child = it.id }, enabled = !busy, secondary = child != it.id) }
-    } else AText(title, 16, true)
-    AirangField("함께한 시간(초)", seconds, { seconds = it.filter(Char::isDigit).take(5) }, "1~86400초", enabled = !busy)
-    Choices(PlayDraft.reactions, reaction, { if (!busy) reaction = it }, "아이 반응")
-    AirangField("기억 메모", memo, { memo = it.take(200) }, "${memo.length} / 200자", enabled = !busy)
-    photos.forEachIndexed { index, id ->
-        ServerPhoto(id, f)
-        PrimaryButton("기존 사진 ${index + 1} 제외", { photos = ArrayList(photos - id) }, enabled = !busy, secondary = true)
+    val dirty = title != row?.getString("title").orEmpty() || day != initialDay ||
+        seconds != (row?.getInt("durationSeconds") ?: 60).toString() || reaction != row?.getString("reaction").orEmpty() ||
+        memo != row?.getString("memo").orEmpty() || files.isNotEmpty() || photos != row?.ids("photoMediaIds").orEmpty() ||
+        (row == null && child != f.family.children.firstOrNull()?.id.orEmpty())
+    MemoryForm(dirty, busy, f::back, save = {
+        PrimaryButton("기억 저장하기", {
+            val data = json("durationSeconds" to seconds.toInt(), "reaction" to reaction, "memo" to memo)
+            if (row == null) data.put("childId", child).put("title", title.trim())
+                .put("happenedAt", requireNotNull(date).atStartOfDay(korea).toInstant().toString())
+            f.save(data, photos, files, draft)
+        }, enabled = !busy && dirty && validDate && seconds.toIntOrNull() in 1..86400 && reaction in PlayDraft.reactions &&
+            (row != null || (child.isNotEmpty() && title.isNotBlank())), loading = busy)
+    }, fields = {
+        AirangField("제목", title, { title = it.take(120) }, "가족에게 보여줄 짧은 제목", singleLine = true, enabled = !busy && row == null)
+        AirangField("날짜", day, { day = it.take(10) }, if (validDate) "YYYY-MM-DD" else "오늘까지의 날짜를 입력해주세요.",
+            error = !validDate, singleLine = true, enabled = !busy && row == null)
+        AirangField("기억할 이야기", memo, { memo = it.take(200) }, "${memo.length} / 200자", placeholder = "오늘 아이와 어떤 시간을 보냈나요?", enabled = !busy)
+        if (row == null) {
+            AText("함께한 아이", 14, true)
+            f.family.children.forEach { PrimaryButton(it.name, { child = it.id }, enabled = !busy, secondary = child != it.id) }
+        }
+        AirangField("함께한 시간(초)", seconds, { seconds = it.filter(Char::isDigit).take(5) }, "1~86400초", enabled = !busy)
+        Choices(PlayDraft.reactions, reaction, if (busy) null else { value -> reaction = value }, "아이 반응")
+    }, photos = {
+        photos.forEachIndexed { index, id ->
+            ServerPhoto(id, f)
+            PrimaryButton("기존 사진 ${index + 1} 제외", { photos = ArrayList(photos - id) }, enabled = !busy, secondary = true)
+        }
+        files.forEachIndexed { index, uri ->
+            LocalPhoto(uri)
+            PrimaryButton("선택한 사진 ${index + 1} 제외", { files = ArrayList(files - uri) }, enabled = !busy, secondary = true)
+        }
+        PrimaryButton("사진 추가 · 선택", { picker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) },
+            enabled = !busy && photos.size + files.size < 5, secondary = true)
+        AText("사진은 최대 5장, 장당 10MB까지 첨부할 수 있어요.", 12)
+        if (photoError) Notice("사진을 불러오지 못했어요", "다른 사진을 선택하거나 글만 저장할 수 있어요.")
+    }, message = {
+        error?.let { Notice("저장하지 못했어요", it) }
+        if (row != null && error != null) ConfirmWrite("최신 기록 다시 조회", "작성 중인 변경을 버리고 최신 기록을 확인할까요?", busy) { f.detail(row.getString("id")) }
+    })
+}
+
+@Composable internal fun HostedWeekReport(f: FamilyWorkspace, busy: Boolean, error: String?, records: () -> Unit) {
+    WeekReportFrame(f.week, { f.weekly(f.week.minusWeeks(1)) }, { f.weekly(f.week.plusWeeks(1)) },
+        f.week.plusWeeks(1) <= LocalDate.now(korea), busy, f::back, records) {
+        error?.let { ErrorNotice(it) { f.weekly(f.requestedWeek) } }
+        if (busy) SkeletonRows()
+        f.report?.let { report ->
+            val counts = report.getJSONObject("byKind")
+            WeekMetrics(listOf("함께한 놀이" to "${counts.getInt("play")}번", "완독한 동화" to "${counts.getInt("story")}편",
+                "전체 활동 시간" to elapsedLabel(report.getLong("durationSeconds")), "전체 가족 기록" to "${report.getInt("activityCount")}개"))
+            if (report.getInt("activityCount") == 0) Notice("첫 순간을 기다리고 있어요", "짧은 놀이 하나도 우리 가족의 소중한 기억이 돼요.")
+            else {
+                ContentRow("함께한 활동", "활동한 날 ${report.getInt("activeDays")}일", "나들이 ${counts.getInt("outing")}회 · 기억 ${counts.getInt("memory")}개", "play", illustrationFile = "record_play")
+                ContentRow("함께 읽은 동화", "완독한 동화 ${counts.getInt("story")}편", "이번 주 가족 활동 기록", "book", illustrationFile = "record_book")
+                WhiteCard { report.getJSONArray("daily").rows().forEach { AText("${it.getString("date")} · ${it.getInt("activityCount")}회") } }
+                report.getJSONArray("byChild").rows().forEach { AText("${it.getString("childName")} · ${elapsedLabel(it.getLong("durationSeconds"))}") }
+                Notice("함께한 만큼, 천천히", "기록하지 않은 순간도 소중해요. 다음 주에도 우리 속도로 함께해요.")
+            }
+        }
     }
-    files.forEachIndexed { index, uri ->
-        PrimaryButton("선택한 사진 ${index + 1} 제외", { files = ArrayList(files - uri) }, enabled = !busy, secondary = true)
-    }
-    PrimaryButton("사진 추가", { picker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) },
-        enabled = !busy && photos.size + files.size < 5, secondary = true)
-    AText("사진은 최대 5장, 장당 10MB까지 첨부할 수 있어요.", 12)
-    PrimaryButton("기억 저장", {
-        val data = json("durationSeconds" to seconds.toInt(), "reaction" to reaction, "memo" to memo)
-        if (row == null) data.put("childId", child).put("title", title.trim())
-        f.save(data, photos, files, draft)
-    }, enabled = !busy && seconds.toIntOrNull() in 1..86400 && reaction in PlayDraft.reactions &&
-        (row != null || (child.isNotEmpty() && title.isNotBlank())))
-    if (row != null) PrimaryButton("최신 기록 다시 조회", { f.detail(row.getString("id")) }, enabled = !busy, secondary = true)
 }

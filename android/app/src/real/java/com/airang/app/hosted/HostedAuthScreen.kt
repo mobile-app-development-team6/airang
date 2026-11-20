@@ -131,7 +131,7 @@ import org.json.JSONArray
     }
 }
 
-@Composable private fun GoogleNotice(s: AccountUi) {
+@Composable internal fun GoogleNotice(s: AccountUi) {
     val activity = checkNotNull(LocalActivity.current)
     s.googleError?.let { feedback ->
         if (feedback.canAddAccount) {

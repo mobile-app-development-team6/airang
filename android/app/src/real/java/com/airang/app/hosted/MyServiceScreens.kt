@@ -4,6 +4,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.airang.app.ui.*
+import com.airang.app.data.ActivityType
+import org.json.JSONObject
 import androidx.activity.compose.LocalActivity
 
 @Composable internal fun FavoriteButton(my: MyServices, id: String, kind: String, busy: Boolean) {
@@ -13,15 +15,30 @@ import androidx.activity.compose.LocalActivity
         if (selected == null) my.check(id, kind) else my.toggle(id, !selected)
     }, enabled = !busy, secondary = true)
 }
-@Composable internal fun Favorites(my: MyServices, busy: Boolean) {
-    Intro(if(my.familyId == null) "내 찜 목록" else "가족이 찜한 장소", if(my.familyId == null) "내가 저장한 놀이·동화·장소예요. 가족 장소 찜은 별도로 볼 수 있어요." else "이 가족의 구성원이 함께 저장하고 해제할 수 있어요.")
-    if (my.items?.isEmpty() == true) AText("아직 찜한 콘텐츠가 없어요.")
-    my.items.orEmpty().forEach { r ->
-        WhiteCard {
-            AText(r.getString("title"), 16, true)
-            AText(r.getString("description"))
-            PrimaryButton("찜 해제", { my.toggle(r.getString("id"), false) }, enabled = !busy, secondary = true)
+private val favoriteTypes = mapOf("play" to ActivityType.PLAY, "story" to ActivityType.STORY, "place" to ActivityType.OUTING)
+
+@Composable internal fun Favorites(my: MyServices, busy: Boolean, explore: (() -> Unit)? = null, open: ((String, String) -> Unit)? = null) {
+    val personal = my.familyId == null
+    var removed by remember(my) { mutableStateOf<JSONObject?>(null) }
+    if (personal) FavoritesIntro(favoriteTypes[my.listKind]?.label ?: "전체") { label ->
+        if (!busy) my.list(kind = favoriteTypes.entries.find { it.value.label == label }?.key)
+    } else Intro("가족이 찜한 장소", "우리 가족이 함께 저장한 장소예요.")
+    removed?.let { row ->
+        if (my.saved[row.getString("id")] == false) WhiteCard {
+            MyRow("찜을 해제했어요", "되돌리기", !busy) { my.restore(row) }
         }
+    }
+    if (busy && my.items == null) SkeletonRows()
+    if (my.items?.isEmpty() == true) {
+        Notice("아직 찜한 활동이 없어요", "함께하고 싶은 활동을 발견하면 찜해보세요.")
+        explore?.let { PrimaryButton("함께하기 둘러보기", it, enabled = !busy) }
+    }
+    my.items.orEmpty().forEach { row ->
+        val id = row.getString("id")
+        val kind = row.getString("kind")
+        val type = favoriteTypes[kind] ?: return@forEach
+        FavoriteCard(type, row.getString("title"), row.optString("description"),
+            open?.let { navigate -> { navigate(kind, id) } }, !busy) { removed = row; my.toggle(id, false) }
     }
     if (my.cursor != null) PrimaryButton("찜 더 보기", { my.list(true) }, enabled = !busy)
     PrimaryButton("찜 새로고침", { my.list() }, enabled = !busy, secondary = true)
@@ -29,16 +46,26 @@ import androidx.activity.compose.LocalActivity
 
 @Composable internal fun Withdraw(vm: HostedAccountModel, busy: Boolean) {
     val activity = checkNotNull(LocalActivity.current)
-    val s by vm.state.collectAsState()
+    val state by vm.state.collectAsState()
     var password by remember { mutableStateOf("") }
-    var consent by remember { mutableStateOf(false) }
-    Intro("회원 탈퇴", "계정과 개인 기록을 삭제합니다. 가족이 함께 보관하는 기록은 서버의 가족 보관 정책에 따라 처리돼요.")
-    if(s.data?.me?.passwordEnabled!=false) AirangField("현재 비밀번호", password, { password = it }, "", singleLine = true, enabled = !busy,
-        keyboardType = KeyboardType.Password, transformation = PasswordVisualTransformation())
-    ConsentRow("계정 삭제를 요청합니다.", consent, !busy) { consent = it }
-    ConfirmWrite("탈퇴 요청", "복구할 수 없는 계정 삭제를 요청할까요?", busy || !consent || (s.data?.me?.passwordEnabled!=false && password.isEmpty())) {
-        if(s.data?.me?.passwordEnabled==false) vm.google(activity,"delete") else vm.withdraw(password)
-        password = ""
+    var consent by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf(false) }
+    val needsPassword = state.data?.me?.passwordEnabled != false
+    WithdrawPage({ vm.form("settings") }, busy,
+        "재인증 후 내 계정과 목소리 삭제를 요청해요. 접수 후 처리 상태를 확인할 수 있어요.",
+        "가족이 함께 보관하는 기록은 서버의 가족 보관 정책에 따라 처리돼요.",
+        submit = {
+            PrimaryButton("계정 탈퇴 요청", { confirm = true }, enabled = !busy && consent && (!needsPassword || password.isNotEmpty()))
+            if (confirm) ConfirmDialog("계정 탈퇴를 요청할까요?", "복구할 수 없는 작업이에요.", "계정 탈퇴 요청", {
+                confirm = false
+                if (needsPassword) vm.withdraw(password) else vm.google(activity, "delete")
+                password = ""
+            }, { confirm = false })
+        }) {
+        if (needsPassword) AirangField("현재 비밀번호", password, { password = it }, "", singleLine = true, enabled = !busy,
+            keyboardType = KeyboardType.Password, transformation = PasswordVisualTransformation())
+        ConsentRow("계정 탈퇴와 데이터 처리 안내를 확인했어요.", consent, !busy) { consent = it }
+        AccountFeedback(vm)
     }
 }
 

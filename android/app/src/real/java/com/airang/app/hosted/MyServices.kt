@@ -14,15 +14,18 @@ internal class MyServices(private val api: HostedApi, private val request: (susp
     val saved = mutableStateMapOf<String, Boolean>()
     var items by mutableStateOf<List<JSONObject>?>(null)
     var cursor by mutableStateOf<String?>(null)
-    fun clear() { saved.clear(); items = null; cursor = null }
+    var listKind by mutableStateOf<String?>(null)
+        private set
+    fun clear() { saved.clear(); items = null; cursor = null; listKind = null }
     private suspend fun page(kind: String?, after: String?): JSONObject {
         val query = "$base?limit=50" + (kind?.takeIf { familyId == null }?.let { "&kind=$it" } ?: "") +
             (after?.let { "&cursor=${Uri.encode(it)}" } ?: "")
         return JSONObject(api.request("GET", query))
     }
-    fun list(more: Boolean = false) = request {
-        val response = page(null, if (more) cursor ?: return@request else null)
+    fun list(more: Boolean = false, kind: String? = listKind) = request {
+        val response = page(kind, if (more) cursor ?: return@request else null)
         val rows = response.getJSONArray("items").rows()
+        listKind = kind
         items = if (more) (items.orEmpty() + rows).distinctBy { it.getString("id") } else rows
         rows.forEach { saved[it.getString("id")] = true }
         cursor = response.textOrNull("nextCursor")
@@ -36,11 +39,28 @@ internal class MyServices(private val api: HostedApi, private val request: (susp
         } while (after != null)
         saved[id] = false
     }
+    fun restore(row: JSONObject) = request {
+        val id = row.getString("id")
+        api.request("PUT", "$base/$id")
+        saved[id] = true
+        if (listKind == null || listKind == row.optString("kind")) {
+            items = (items.orEmpty() + row).distinctBy { it.getString("id") }.sortedBy { it.getString("id") }
+        }
+    }
     fun toggle(id: String, add: Boolean) = request {
         api.request(if (add) "PUT" else "DELETE", "$base/$id")
         saved[id] = add
         if (!add) items = items?.filterNot { it.getString("id") == id }
     }
+}
+
+/** This device's opt-out is scoped to the signed-in account and removed with its data. */
+internal class DeviceVoiceSetting(context: Context, user: String) {
+    private val preferences = context.getSharedPreferences("hosted-account-ui", Context.MODE_PRIVATE)
+    private val key = "allow-ai/$user"
+    var enabled: Boolean
+        get() = preferences.getBoolean(key, true)
+        set(value) { preferences.edit { putBoolean(key, value) } }
 }
 
 internal suspend fun clearUserFiles(context: Context, user: String) = withContext(Dispatchers.IO) {

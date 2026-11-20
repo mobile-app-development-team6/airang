@@ -202,44 +202,63 @@ internal class HostedAccountModel(
     var storyFlow: HostedStoryFlow? = null
         private set
 
-    fun openStories(voices: Boolean) {
+    fun openStories(voices: Boolean, favoriteId: String? = null) {
         if (state.value.busy) return
         val data = state.value.data ?: return
         val family = data.selected ?: return
-        val origin = state.value.form.takeIf { it == "together" }
+        val origin = state.value.form.takeIf { it in setOf("together", "my", "favorites") }
         val flow = HostedStoryFlow(getApplication(), family, data.me.id, StoryServer(api, family.family.id), ::run) {
             form(origin)
             storyFlow = null
         }
         storyFlow = flow
         form("stories")
-        if (voices) flow.showVoices() else flow.shelf()
+        if (favoriteId != null) flow.open(favoriteId, fromFavorite = true) else if (voices) flow.showVoices() else flow.shelf()
     }
 
     var playFlow: HostedPlayFlow? = null
         private set
 
-    fun openPlay(records: Boolean) {
+    fun openPlay(records: Boolean, favoriteId: String? = null) {
         if (state.value.busy) return
         val data = state.value.data ?: return
         val family = data.selected ?: return
         val store = HostedPlayDraftStore(getApplication(), data.me.id, family.family.id)
-        val origin = state.value.form.takeIf { it == "together" }
+        val origin = state.value.form.takeIf { it in setOf("together", "my", "favorites") }
         val flow = HostedPlayFlow(family, HostedPlayRepository(api, family.family.id), store, ::run) {
             form(origin)
             playFlow = null
         }
         playFlow = flow
         form("play")
-        if (records) flow.records()
+        if (favoriteId != null) flow.detail(favoriteId, fromFavorite = true) else if (records) flow.records()
     }
 
     fun clearPlayError() {
         if (state.value.error != null) mutable.value = state.value.copy(error = null)
     }
 
+    private var householdOrigin: String? = null
+    private var editorOrigin: String? = null
+    private var profileOrigin = "my"
+
+    fun backFromAccount() {
+        val current = state.value.form.orEmpty()
+        form(when {
+            current == "profile" -> profileOrigin
+            current == "household" -> householdOrigin
+            current == "consents" || current == "withdraw" -> "settings"
+            current.startsWith("child/") || current.startsWith("supply/") -> editorOrigin
+            else -> null
+        })
+    }
+
     fun form(value: String?) {
         if (state.value.busy) return
+        val origin = state.value.form
+        if (value == "household" && origin in listOf(null, "my", "together")) householdOrigin = origin
+        if (value == "profile") profileOrigin = if (origin == "settings") "settings" else "my"
+        if (value?.startsWith("child/") == true || value?.startsWith("supply/") == true) editorOrigin = origin
         pendingGoogleSignup = null
         clearInvitePreview()
         mutable.value = state.value.copy(form = value, error = null, googleError = null, message = null)
@@ -259,7 +278,7 @@ internal class HostedAccountModel(
     fun invite(role: String = "member") = update("invite") { repository.invite(it.me.id, it.selected!!.family.id, role) }
     fun revoke() = update("invite") { val f = it.selected!!; repository.revoke(it.me.id, f.family.id, f.invite!!.id) }
     fun member(id: String, owner: Boolean?) = update { repository.member(it.selected!!.family.id, id, owner) }
-    fun child(id: String?, name: String, date: String, setup: Boolean = false) = update(if (setup) "setupSupplies" else null) { repository.child(it.me.id, it.selected!!.family.id, id, name, date) }
+    fun child(id: String?, name: String, date: String, setup: Boolean = false) = update(if (setup) "setupSupplies" else editorOrigin) { repository.child(it.me.id, it.selected!!.family.id, id, name, date) }
     fun setupSupplies(names: List<String>) = update("setupWelcome") { account ->
         val id = checkNotNull(account.selected).family.id
         // Reload before each attempt so retrying after a partial save reuses existing items.
@@ -276,8 +295,8 @@ internal class HostedAccountModel(
     fun removeChild(id: String) = update { repository.removeChild(it.selected!!.family.id, id) }
     fun removeSupply(id: String) = update { repository.removeSupply(it.selected!!.family.id, id) }
     fun profile(name: String) = update { repository.profile(name) }
-    fun profile(name: String, addressAs: String, neighborhood: String) = update("my") { repository.profile(name,addressAs,neighborhood) }
-    fun settings(settings: Settings) = update { repository.settings(settings) }
+    fun profile(name: String, addressAs: String, neighborhood: String) = update(profileOrigin) { repository.profile(name,addressAs,neighborhood) }
+    fun settings(settings: Settings) = update("settings") { repository.settings(settings) }
 }
 
 private fun errorText(e: Exception): String {
