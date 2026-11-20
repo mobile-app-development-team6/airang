@@ -222,8 +222,10 @@ export function validateEnvironment(env: Environment): Environment {
       'VOICE_SAMPLE_MIN_SECONDS must not exceed VOICE_SAMPLE_MAX_SECONDS',
     );
   }
-  // The backend gives up on a request after 5 seconds, so the answer must come sooner.
-  const registerWaitMs = integer('VOICE_REGISTER_WAIT_MS', 3000, 0, 4500);
+  // The backend gives up on a request after 5 seconds, and that time also covers
+  // the upload of the sample. A minute-long sample has never been cloned within
+  // 3 seconds, so a long wait only spends the backend's time (docs/voices.md).
+  const registerWaitMs = integer('VOICE_REGISTER_WAIT_MS', 1000, 0, 4500);
 
   const audioDirectory = env.AI_AUDIO_DIR ?? '.data/audio';
   if (typeof audioDirectory !== 'string' || !audioDirectory.trim()) {
