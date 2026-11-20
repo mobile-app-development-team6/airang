@@ -15,7 +15,7 @@ class IdentityStorageTest {
         val name="identity_test_${UUID.randomUUID()}"
         try {
             val storage=LocalIdentityStorage(context,name);val r=MockIdentityRepository(storage,latencyMs=0)
-            r.register("a@example.com","never-store-this-password",true);r.createFamily();r.saveChild(ChildProfile("하루","2022-06"));r.saveSupplies(setOf("블록"));r.finishSetup()
+            r.register("a@example.com","never-store-this-password",true);r.createFamily();r.saveChild(ChildProfile("하루","2022-06",17));r.saveSupplies(setOf("블록"));r.finishSetup()
             val expected=r.issueInvite(FamilyRole.GRANDPARENT)
             assertEquals(expected,MockIdentityRepository(LocalIdentityStorage(context,name),latencyMs=0).load())
             val raw=context.getSharedPreferences(name,Context.MODE_PRIVATE).getString("data","")!!
@@ -35,7 +35,7 @@ class IdentityStorageTest {
         val name="identity_test_${UUID.randomUUID()}"
         try {
             val storage=LocalIdentityDraftStorage(context,name)
-            val a=IdentityDraft(screen=IdentityScreen.CHILD,childName="작성 중",birthMonth="2022-",supplies=setOf("블록"),editing=true)
+            val a=IdentityDraft(screen=IdentityScreen.CHILD,childName="작성 중",birthMonth="2022-06",birthDay=17,supplies=setOf("블록"),editing=true)
             val b=IdentityDraft(screen=IdentityScreen.SIGNUP,signupEmail="other@example.com",adult=true)
             storage.write("a",a);storage.write("b",b)
             val restarted=LocalIdentityDraftStorage(context,name)
