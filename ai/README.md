@@ -57,7 +57,7 @@ Windows PowerShell에서는 `Copy-Item .env.example .env`를 사용합니다. `.
 | `TTS_CONCURRENCY` | `3` | 공급자 동시 호출 수. 1~10 |
 | `TTS_RETRY_BASE_MS` | `1000` | 첫 재시도 전 대기(ms). 이후 두 배씩 늘려 3번 재시도. 0~10000 |
 | `JOB_SUBMIT_WAIT_MS` | `1000` | 동화 작업 요청이 응답 전에 기다리는 시간(ms). 0~4500 |
-| `VOICE_REGISTER_WAIT_MS` | `3000` | 등록 요청이 공급자를 기다리는 시간(ms). 넘으면 `pending`으로 응답합니다. 0~4500 |
+| `VOICE_REGISTER_WAIT_MS` | `1000` | 등록 요청이 공급자를 기다리는 시간(ms). 넘으면 `pending`으로 응답합니다. 60초 이상의 녹음은 3초 안에 끝난 적이 없어 짧게 둡니다. 0~4500 |
 | `STORY_WRITER` | `disabled` | 세 문장 이야기 작성기. `disabled`는 템플릿으로 답합니다. `mock`은 개발/테스트 전용이며 운영에서는 서버가 뜨지 않습니다. `openai`는 OpenAI 모델이 쓰고 키가 필요합니다. |
 | `OPENAI_API_KEY` | 없음 | `STORY_WRITER=openai`일 때 필수. `ai/.env`에만 두고 커밋하지 않습니다. |
 | `OPENAI_MODEL` | `gpt-6-luna` | 이야기를 쓰는 OpenAI 모델 |
