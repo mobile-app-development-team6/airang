@@ -20,7 +20,7 @@ class OutingStorageTest {
         val preview=OutingRules.preview(d,4).copy(body="공개용",photoUri="content://chosen",photoConfirmed=true)
         val r=OutingReader(screen=OutingScreen.PREVIEW,conditions=OutingConditions("강남역",90,"무관",false),selectedPlace=d.placeId,
             placeOrigin=OutingScreen.REVIEW,drafts=mapOf(d.placeId to d),previews=mapOf(d.id to preview),filter=ReviewFilter("3–4세","마포구"),
-            selectedReview="sample",favoritesOnly=true,helpful=setOf("sample"),reports=mapOf("sample" to "광고·홍보예요"),reportDrafts=mapOf("another" to "개인정보가 담겨 있어요"))
+            addedStations=listOf("사당역"),selectedReview="sample",favoritesOnly=true,helpful=setOf("sample"),reports=mapOf("sample" to "광고·홍보예요"),reportDrafts=mapOf("another" to "개인정보가 담겨 있어요"))
         val all=OutingLibrary(setOf(d.placeId),mapOf("me" to r,"other" to OutingReader()))
         LocalOutingStorage(context,prefix).write(all)
         assertEquals(all,LocalOutingStorage(context,prefix).read());assertEquals(OutingLibrary(),LocalOutingStorage(context,"${prefix}_other").read())

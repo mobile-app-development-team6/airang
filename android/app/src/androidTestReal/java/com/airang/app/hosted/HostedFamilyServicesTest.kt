@@ -46,6 +46,34 @@ class HostedFamilyServicesTest {
         compose.onNode(target).performClick()
     }
 
+    @Test fun deployedPlaceCatalogPagesAndFamilyRecommendations() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("hostedWrites") == "true")
+        val account = DeploymentAccount()
+        runBlocking { account.register() }
+        try {
+            val f = workspace(account)
+            val outings = f.outings
+            outings.conditions()
+            assertNotNull(outings.areas)
+            outings.search(false)
+            val first = requireNotNull(outings.places.items).map { it.getString("id") }
+            assertTrue("배포 장소 목록의 두 페이지를 검증하려면 게시된 장소가 11개 이상 필요합니다.", outings.places.hasNext)
+            outings.nextPage()
+            val second = requireNotNull(outings.places.items).map { it.getString("id") }
+            assertTrue(second.isNotEmpty() && first.intersect(second.toSet()).isEmpty())
+            outings.detail(second.first())
+            f.back()
+            assertEquals(1, outings.places.index)
+            outings.places.previous()
+            assertEquals(first, outings.places.items!!.map { it.getString("id") })
+            outings.search(true)
+            assertEquals(0, outings.places.index)
+            assertTrue(outings.places.items!!.isNotEmpty() || outings.places.emptyReason != null)
+        } finally {
+            runBlocking { account.cleanup() }
+        }
+    }
+
     @Test fun privateServicesAndTabs() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("hostedWrites") == "true")
         val vault = SessionVault(context)
