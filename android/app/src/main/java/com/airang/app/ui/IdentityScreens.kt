@@ -196,8 +196,8 @@ import java.time.format.DateTimeFormatter
     IdentityDialogs(s, vm, pending)
 }
 
-@Composable internal fun MyRow(title: String, value: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button, onClick = onClick).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+@Composable internal fun MyRow(title: String, value: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
         AText(title, 14, modifier = Modifier.weight(1f)); Spacer(Modifier.width(8.dp)); AText(value, 12, color = AirangColors.Muted, modifier = Modifier.widthIn(max = 140.dp))
     }
 }
