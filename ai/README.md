@@ -138,7 +138,9 @@ AI_ALLOW_LOCAL_HTTP=true
 
 ## 배포
 
-백엔드와 같은 방식(Render 무료 서버, Docker)으로 올릴 수 있게 `Dockerfile`, `render.yaml`, 시작 스크립트(`scripts/start-hosted.mjs`)를 두었습니다. **2026-11-19에 Render에 올렸고**(`https://airang-ai.onrender.com`), 백엔드와는 아직 연결하지 않았습니다. 환경 변수, 순서, 백엔드에서 바꿀 값, 올린 결과는 [배포 문서](docs/deployment.md)에 있습니다.
+백엔드와 같은 방식(Render 무료 서버, Docker)으로 올릴 수 있게 `Dockerfile`, `render.yaml`, 시작 스크립트(`scripts/start-hosted.mjs`)를 두었습니다. **2026-11-19에 Render에 올렸고**(`https://airang-ai.onrender.com`), **2026-11-20에 배포된 백엔드와 연결됐습니다.** 배포된 백엔드의 공개 API로 가입부터 목소리 등록, 동화 생성, 링크 재생, 삭제까지 한 번 실행해 모두 통과했습니다(사람의 녹음 65초, 네 문장 동화). 휴대폰에서의 재생은 아직 보지 못했습니다. 환경 변수, 순서, 백엔드에서 바꿀 값, 올린 결과는 [배포 문서](docs/deployment.md)에 있습니다.
+
+같은 확인은 `npm run integration:hosted -- --sample <녹음.wav>`로 다시 할 수 있습니다. 시험 계정을 만들어 목소리를 등록하고 지우며, 글자를 쓰지 않습니다. `--spend`를 붙이면 동화까지 만들고 글자를 씁니다(네 문장에 약 17).
 
 ```bash
 docker build -t airang-ai .
