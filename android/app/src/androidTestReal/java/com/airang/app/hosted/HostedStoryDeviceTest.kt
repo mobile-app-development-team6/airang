@@ -22,7 +22,9 @@ class HostedStoryDeviceTest {
     private fun click(text: String) {
         val action = hasText(text) and hasClickAction() and isEnabled()
         compose.waitUntil(30_000) { compose.onAllNodes(action).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNode(action).performScrollTo().performClick()
+        val node = compose.onNode(action)
+        if (!node.isDisplayed()) node.performScrollTo()
+        node.performClick()
     }
 
     @Test fun familyStoryRoundTrip() {
@@ -44,7 +46,8 @@ class HostedStoryDeviceTest {
             }
             val api = StoryServer(account.api, family)
             val books = runBlocking { api.shelf(null).first }
-            assertTrue(!seeded || books.isNotEmpty())
+            val requireStory = seeded || args.getString("requireReadableStory") == "true"
+            if (requireStory) assertTrue("The catalog must contain a published story", books.isNotEmpty())
             if (seeded) ins.uiAutomation.grantRuntimePermission(ins.targetContext.packageName, Manifest.permission.RECORD_AUDIO)
             vault.save(account.store.load()!!)
             ActivityScenario.launch(MainActivity::class.java).use {
@@ -55,12 +58,34 @@ class HostedStoryDeviceTest {
                 if (books.isEmpty()) { waitFor("아직 게시된 동화가 없어요"); return@use }
                 click("가족 목소리로 읽어줘")
                 waitFor("동화 읽기")
-                if (!seeded) return@use
+                if (!seeded) {
+                    val detail = runBlocking { api.book(books.first().id) }
+                    val readable = detail.lines.isNotEmpty() && detail.roles.isNotEmpty()
+                    if (requireStory) assertTrue("The story must have text and roles", readable)
+                    if (readable) {
+                        click("가족 캐스팅 시작")
+                        for (role in detail.roles) {
+                            click(role.name)
+                            click("테스트 보호자 · 직접 읽기")
+                            click("이 목소리 선택")
+                        }
+                        click("배역 저장하고 계속")
+                        waitFor("직접 읽을 수 있어요")
+                        assertEquals(detail.roles.associate { it.id to me }, runBlocking { api.casting(detail.row.id).members })
+                        click("동화 직접 읽기")
+                        click("보호자 읽기 설정")
+                        click("보호자예요")
+                        click("조금 빠르게")
+                        click("동화로 돌아가기")
+                        waitFor(detail.lines.first().text)
+                    }
+                    return@use
+                }
 
                 val book = runBlocking { api.book(books.first().id) }
                 // Use generated PCM for enrollment, independent of the emulator microphone used for direct reading.
                 val voice = runBlocking {
-                    val wav = StoryWav.encode(ByteArray(StoryWav.rate * 2))
+                    val wav = StoryWav.encode(ByteArray(StoryWav.rate * 2 * StoryWav.minVoiceSeconds))
                     val media = api.upload(requestKey(), "voice", wav)
                     val registered = api.register(media, requestKey())
                     val ready = api.voiceStatus(registered.id)
@@ -70,10 +95,11 @@ class HostedStoryDeviceTest {
                     api.saveCast(book.row.id, casting.version, book.roles.associate { it.id to me })
                     ready
                 }
-                click("배역 다시 불러오기")
-                click("가족 목소리 동화 준비")
+                click("가족 캐스팅 시작")
+                click("지난 배정 불러오기")
+                click("이 목소리로 동화 준비")
                 waitFor("서버 모의 처리")
-                click("동화 읽기")
+                click("동화 직접 읽기")
                 waitFor(book.lines.first().text)
                 click("녹음 시작")
                 waitFor("녹음 마치기")
