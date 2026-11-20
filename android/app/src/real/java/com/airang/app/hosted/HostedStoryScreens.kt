@@ -170,6 +170,8 @@ import kotlinx.coroutines.launch
     val stopping = remember { AtomicBoolean(false) }
     var capture by remember { mutableStateOf<Job?>(null) }
     var wav by remember { mutableStateOf<ByteArray?>(null) }
+    var fromFile by remember { mutableStateOf(false) }
+    var loadingFile by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var consent by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
@@ -181,6 +183,7 @@ import kotlinx.coroutines.launch
         player.stop()
         stopping.set(false)
         error = ""
+        fromFile = false
         capture = scope.launch {
             try { wav = StoryWav.capture(stopping::get) }
             catch (e: CancellationException) { throw e }
@@ -198,6 +201,22 @@ import kotlinx.coroutines.launch
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         if (it) startCapture() else error = "녹음하려면 설정에서 마이크 권한을 허용해주세요."
     }
+    val voicePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            loadingFile = true
+            error = ""
+            wav = null
+            fromFile = false
+            try {
+                wav = StoryWav.importVoice(context, uri)
+                fromFile = true
+                player.stop()
+            } catch (e: CancellationException) { throw e }
+            catch (e: StoryWav.InvalidVoiceFile) { error = e.message.orEmpty() }
+            catch (_: Exception) { error = "선택한 파일을 읽지 못했어요. 다른 WAV 파일을 선택해주세요." }
+            finally { loadingFile = false }
+        }
+    }
     WhiteCard {
         AText(if (isVoice) "내 목소리 등록" else "이 문장 직접 녹음", 16, true)
         if (!pending && f.target == null) {
@@ -205,11 +224,17 @@ import kotlinx.coroutines.launch
                 if (capture != null) stopping.set(true)
                 else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startCapture()
                 else permission.launch(Manifest.permission.RECORD_AUDIO)
-            }, secondary = true, enabled = !busy)
+            }, secondary = true, enabled = !busy && !loadingFile)
+            if (isVoice) PrimaryButton("WAV 파일 선택", {
+                voicePicker.launch(arrayOf("audio/wav", "audio/x-wav", "audio/wave", "audio/*", "application/octet-stream"))
+            }, secondary = true, enabled = !busy && capture == null && !loadingFile, loading = loadingFile)
             AText(if (isVoice) "목소리 등록은 ${StoryWav.minVoiceSeconds}초에서 2분까지 녹음해 주세요." else "1초에서 2분까지 녹음할 수 있어요.", 12)
+            if (isVoice) AText("파일은 16비트 모노 PCM WAV, 60초~2분, 12MB 이하를 지원해요.", 12)
         }
+        if (fromFile && wav != null && !pending) AText("선택한 WAV 파일을 등록할 수 있어요.", 12)
         if (wav != null && !pending && capture == null)
-            PrimaryButton("내 녹음 미리 듣기", { player.play(wav!!, player.token(), failed) }, secondary = true, enabled = !busy)
+            PrimaryButton(if (fromFile) "선택한 파일 미리 듣기" else "내 녹음 미리 듣기",
+                { player.play(wav!!, player.token(), failed) }, secondary = true, enabled = !busy)
         if (error.isNotEmpty()) AText(error)
         val savedVoiceLongEnough by produceState<Boolean?>(null, f, destination, pending) {
             value = if (isVoice && pending) f.pendingVoiceIsLongEnough() else null
@@ -217,6 +242,7 @@ import kotlinx.coroutines.launch
         val voiceLongEnough = when {
             !isVoice -> true
             pending -> savedVoiceLongEnough == true
+            fromFile -> wav != null
             else -> StoryWav.isVoiceLongEnough(wav?.size?.toLong() ?: 0L)
         }
         if (pending && savedVoiceLongEnough == false) {
@@ -224,11 +250,11 @@ import kotlinx.coroutines.launch
         } else if (isVoice && wav != null && !voiceLongEnough) {
             AText(StoryWav.voiceLengthHint, 12)
         }
-        if ((wav != null || pending) && capture == null && (f.target == null || pending)) {
+        if ((wav != null || pending) && capture == null && !loadingFile && (f.target == null || pending)) {
             if (isVoice) Agreement("제 목소리 등록에 동의합니다.", consent, !busy) { consent = it }
             Agreement(if (isVoice) "가족 동화에 제 목소리를 사용하는 데 동의합니다." else "이 녹음을 가족과 공유합니다.", sharing, !busy) { sharing = it }
             PrimaryButton(if (isVoice) "목소리 등록" else "문장 녹음 공유", {
-                f.publish(destination, wav) { wav = null; consent = false; sharing = false }
+                f.publish(destination, wav) { wav = null; fromFile = false; consent = false; sharing = false }
             }, enabled = !busy && sharing && (!isVoice || consent) && voiceLongEnough)
         }
     }
