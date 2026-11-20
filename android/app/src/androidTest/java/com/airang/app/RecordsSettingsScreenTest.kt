@@ -63,8 +63,8 @@ class RecordsSettingsScreenTest {
         fixture.click("한 주의 기록 모아보기")
         fixture.screen("RC-04")
         fixture.text("1개")
-        compose.onNodeWithText("다음 주 ›").assertIsNotEnabled()
-        fixture.click("‹ 이전 주")
+        compose.onNodeWithText("다음 주").assertIsNotEnabled()
+        fixture.click("이전 주")
         fixture.text("0개")
     }
 
@@ -84,7 +84,7 @@ class RecordsSettingsScreenTest {
         fixture.screen("MY-04")
         compose.onNodeWithText("계정 탈퇴 요청").assertIsNotEnabled()
         fixture.text("우리 가족의 유일한 관리자예요")
-        fixed("계속 함께할게요")
+        fixture.click("계속 함께할게요")
         back()
         val store = fixture.play!!.favorites
         val original = store.entries.value.find { it.type == ActivityType.PLAY && it.id == "cups" }

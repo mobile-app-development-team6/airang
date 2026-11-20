@@ -155,6 +155,12 @@ class HostedFamilyServicesTest {
         }
     }
 
+    private fun tapBack() {
+        val target = hasTestTag("back") and isEnabled()
+        compose.waitUntil(60_000) { compose.onAllNodes(target).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(target).performClick()
+    }
+
     private fun tapEnabled(text: String) {
         val matcher = hasText(text) and hasClickAction() and isEnabled()
         compose.waitUntil(95_000) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
@@ -223,8 +229,8 @@ class HostedFamilyServicesTest {
                 waitFor("가족 산책")
                 click("돌아가기")
                 click("모아보기 ›")
-                waitFor("이전 주")
-                click("돌아가기")
+                waitFor("전체 가족 기록")
+                tapBack()
                 waitFor("이번 주, 함께한 순간")
                 openTab("함께하기")
                 waitFor("오늘은 무엇을 해볼까요?")
@@ -237,17 +243,18 @@ class HostedFamilyServicesTest {
                 openTab("기록")
                 waitFor("가족 산책")
                 openTab("마이")
-                waitFor("회원 탈퇴")
-                click("내 찜 목록")
-                waitFor("아직 찜한 콘텐츠가 없어요.")
+                waitFor("찜한 놀이와 장소")
+                click("찜한 놀이와 장소")
+                waitFor("아직 찜한 활동이 없어요")
                 f.detail(id)
                 f.remove()
-                click("돌아가기")
-                click("회원 탈퇴")
+                tapBack()
+                click("앱 설정")
+                click("계정 탈퇴")
                 compose.onNodeWithTag("현재 비밀번호").performScrollTo().performTextReplacement(owner.password)
                 compose.onNode(isToggleable()).performScrollTo().performClick()
-                click("탈퇴 요청")
-                compose.onNode(hasText("탈퇴 요청") and hasAnyAncestor(isDialog())).performClick()
+                tapEnabled("계정 탈퇴 요청")
+                compose.onNode(hasText("계정 탈퇴 요청") and hasAnyAncestor(isDialog())).performClick()
                 waitFor("삭제 상태 확인")
                 deleted = true
             }
@@ -260,6 +267,100 @@ class HostedFamilyServicesTest {
             }
         } finally {
             try { if (!deleted && vault.deletion() == null) runBlocking { owner.cleanup() } } finally { vault.clear() }
+        }
+    }
+
+    @Test fun deployedRecordAndMyPages() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("hostedWrites") == "true")
+        val vault = SessionVault(context)
+        assumeTrue(vault.load() == null && vault.deletion() == null)
+        val owner = DeploymentAccount()
+        runBlocking { owner.register() }
+        try {
+            val family = workspace(owner)
+            val place = runBlocking { family.get("places?limit=1").getJSONArray("items").getJSONObject(0) }
+            val placeId = place.getString("id")
+            family.my.toggle(placeId, true)
+            val date = LocalDate.now(korea).minusDays(1)
+            vault.save(owner.store.load()!!)
+            ActivityScenario.launch(MainActivity::class.java).use {
+                waitFor("이번 주, 함께한 순간")
+                openTab("기록")
+                tapEnabled("새로운 기억 남기기")
+                waitScreen("RC-03")
+                replace("제목", "어제의 달")
+                replace("날짜", date.toString())
+                replace("기억할 이야기", "아이와 같이 본 달")
+                tapEnabled("즐거워요")
+                tapBack()
+                tapEnabled("계속 작성")
+                tapEnabled("기억 저장하기")
+                waitScreen("RC-02")
+                val record = runBlocking { family.get("${family.familyPath}/activities?kind=memory").getJSONArray("items").rows().single() }
+                assertEquals("어제의 달", record.getString("title"))
+                assertEquals(date, java.time.Instant.parse(record.getString("happenedAt")).atZone(korea).toLocalDate())
+                assertEquals("아이와 같이 본 달", record.getString("memo"))
+                tapBack()
+                waitScreen("RC-01")
+                tapEnabled("한 주의 기록 모아보기")
+                waitFor("전체 가족 기록")
+                waitScreen("RC-04")
+                tapEnabled("이전 주")
+                waitFor("다음 주")
+                tapEnabled("활동 기록 보기")
+                waitScreen("RC-01")
+                openTab("마이")
+                waitScreen("MY-01")
+                tapEnabled("내 프로필")
+                waitScreen("MY-03")
+                replace("닉네임", "달빛보호자")
+                replace("가족 안 호칭", "보호자")
+                tapEnabled("프로필 저장")
+                waitFor("달빛보호자")
+                tapEnabled("앱 설정")
+                waitScreen("MY-02")
+                val ai = compose.onNode(hasText("AI 가족 음성 사용") and isToggleable())
+                ai.performScrollTo().performClick()
+                assertFalse(DeviceVoiceSetting(context, family.user).enabled)
+                val before = runBlocking { owner.repo.load().me.settings }
+                compose.onNode(hasText("알림 수신") and isToggleable()).performScrollTo().performClick()
+                tapEnabled("설정 저장")
+                compose.waitUntil(60_000) {
+                    compose.onAllNodes(hasText("설정 저장") and isNotEnabled()).fetchSemanticsNodes().isNotEmpty() &&
+                        compose.onAllNodes(hasText("계정 탈퇴") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+                }
+                assertEquals(!before.notifications, runBlocking { owner.repo.load().me.settings.notifications })
+                tapEnabled("계정 탈퇴")
+                waitScreen("MY-04")
+                compose.onNodeWithText("계정 탈퇴 요청").assertIsNotEnabled()
+                tapEnabled("계속 함께할게요")
+                waitScreen("MY-02")
+                tapBack()
+                tapEnabled("찜한 놀이와 장소")
+                waitScreen("MY-05")
+                waitFor(place.getString("title"))
+                tapEnabled("나들이")
+                tapEnabled(place.getString("title"))
+                waitScreen("OT-03")
+                compose.onNodeWithTag("outing_back").performClick()
+                waitScreen("MY-05")
+                tapEnabled("찜 해제")
+                tapEnabled("되돌리기")
+                waitFor(place.getString("title"))
+            }
+            family.my.list()
+            assertEquals(placeId, family.my.items!!.single().getString("id"))
+        } finally {
+            try { runBlocking { owner.cleanup() } } finally { vault.clear() }
+        }
+    }
+
+    private fun waitScreen(id: String) {
+        compose.waitUntil(60_000) { compose.onAllNodesWithTag("screen_$id").fetchSemanticsNodes().isNotEmpty() }
+        if (InstrumentationRegistry.getArguments().getString("captureRecordMy") == "true") {
+            java.io.File(context.filesDir, "qa-$id.png").outputStream().use { out ->
+                compose.onNodeWithTag("screen_$id").captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
         }
     }
 
