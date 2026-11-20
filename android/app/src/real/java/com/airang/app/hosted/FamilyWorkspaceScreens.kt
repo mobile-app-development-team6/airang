@@ -38,15 +38,9 @@ import java.time.LocalDate
             PrimaryButton("다음 주", { f.weekly(f.week.plusWeeks(1)) }, enabled = !busy && f.week.plusWeeks(1) <= LocalDate.now(korea), secondary = true)
         }
         "detail" -> f.record?.let { r ->
-            Intro(r.getString("title"), "${r.getString("childName")} · ${r.getString("authorName")}와 함께")
-            AText("${elapsedLabel(r.getLong("durationSeconds"))} · ${r.getString("reaction")}")
-            if (r.getString("memo").isNotBlank()) AText(r.getString("memo"))
-            r.ids("photoMediaIds").forEach { ServerPhoto(it, f) }
-            if (r.getString("authorId") == f.user) {
-                PrimaryButton("기록 수정", { f.editor(true) }, enabled = !busy)
-                if (r.getString("kind") == "outing") PrimaryButton("공개 후기 작성", f.outings::draft, enabled = !busy, secondary = true)
-                ConfirmWrite("기록 삭제", "이 활동 기록을 삭제할까요?", busy, f::remove)
-            }
+            HostedRecordDetail(serverActivity(r), f, busy, { f.editor(true) }, f::remove)
+            if (r.getString("authorId") == f.user && r.getString("kind") == "outing")
+                PrimaryButton("공개 후기 작성", f.outings::draft, enabled = !busy, secondary = true)
             PrimaryButton("최신 기록 다시 조회", { f.detail(r.getString("id")) }, enabled = !busy, secondary = true)
         }
         "editor" -> RecordEditor(f, busy)
