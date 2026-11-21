@@ -5,6 +5,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { documentApi } from './openapi/document.js';
 import { registerResetPage } from './auth/reset-page.js';
 import { registerLegalPages } from './legal/legal-pages.js';
+import { ControlCharacterPipe } from './common/validators.js';
 export function configureApi(app: INestApplication) {
   const config = app.get(ConfigService);
   const origins = config.getOrThrow<string>('CORS_ORIGINS');
@@ -12,6 +13,7 @@ export function configureApi(app: INestApplication) {
   registerResetPage(app);
   registerLegalPages(app);
   app.useGlobalPipes(
+    new ControlCharacterPipe(),
     new ValidationPipe({
       whitelist: true,
       forbidNonWhitelisted: true,

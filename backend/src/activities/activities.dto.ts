@@ -4,7 +4,6 @@ import {
   ArrayMaxSize,
   ArrayUnique,
   IsArray,
-  IsDateString,
   IsIn,
   IsInt,
   IsOptional,
@@ -16,6 +15,7 @@ import {
   Min,
   ValidateIf,
 } from 'class-validator';
+import { IsTimestamp } from '../common/validators.js';
 export class CreateActivityDto {
   @ApiProperty({ format: 'uuid' }) @IsUUID() childId: string;
   @ApiProperty({ enum: ['play', 'outing', 'story', 'memory'] })
@@ -52,7 +52,7 @@ export class CreateActivityDto {
   neighborhood?: string;
   @ApiPropertyOptional({ format: 'date-time' })
   @ValidateIf((_o, v) => v !== undefined)
-  @IsDateString({ strict: true })
+  @IsTimestamp()
   happenedAt?: string;
   @ApiPropertyOptional({ type: [String] })
   @IsArray()
@@ -113,10 +113,10 @@ export class ActivityQueryDto {
   childId?: string;
   @ApiPropertyOptional({ format: 'date-time' })
   @IsOptional()
-  @IsDateString({ strict: true })
+  @IsTimestamp()
   from?: string;
   @ApiPropertyOptional({ format: 'date-time' })
   @IsOptional()
-  @IsDateString({ strict: true })
+  @IsTimestamp()
   to?: string;
 }
