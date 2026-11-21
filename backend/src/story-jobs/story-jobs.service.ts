@@ -468,7 +468,7 @@ export class StoryJobsService {
    * current attempt takes every sentence again under a bounded retry count.
    */
   private async resubmit(jobId: string, seen: Attempt) {
-    const restarted = await this.db.transaction(async (m) => {
+    const resubmitted = await this.db.transaction(async (m) => {
       const [job]: Job[] = await m.query(
         'SELECT * FROM story_jobs WHERE id=$1 FOR UPDATE',
         [jobId],
@@ -504,8 +504,8 @@ export class StoryJobsService {
       );
       return true;
     });
-    if (restarted) await this.submit(seen.id);
-    return restarted;
+    if (resubmitted) await this.submit(seen.id);
+    return resubmitted;
   }
   private async settled(m: EntityManager, attempt: Attempt) {
     if (
