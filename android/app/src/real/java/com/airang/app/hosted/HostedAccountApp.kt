@@ -114,7 +114,7 @@ import java.time.ZoneId
     }
     val story = vm.storyFlow
     if (s.signedIn && !s.needsLoad && s.deletion == null && form == "stories" && story != null) {
-        HostedStoryFrame(story, s.busy, vm.my, s.error, s.message) { HostedTabs(Screen.TOGETHER, s, vm) }
+        HostedStoryFrame(story, s.busy, vm.my, s.error, s.message, openRecord = vm::openStoryRecord) { HostedTabs(Screen.TOGETHER, s, vm) }
         return
     }
     Box(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), contentAlignment = Alignment.TopCenter) {

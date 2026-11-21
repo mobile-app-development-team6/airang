@@ -79,7 +79,7 @@ class HostedVoiceRetryTest {
         val captures = reopen().captures
         val bytes = StoryWav.encode(ByteArray(StoryWav.rate * 2))
         val finish = CompletableDeferred<Unit>()
-        val recorder = StoryRecorder(captures) { stopping ->
+        val recorder = StoryRecorder(captures) { stopping, _ ->
             finish.await()
             assertTrue(stopping())
             bytes
@@ -97,10 +97,35 @@ class HostedVoiceRetryTest {
         assertNull(runBlocking { StoryCaptureStore(context, user, "other-family").read("book/line") })
         assertNull(runBlocking { StoryCaptureStore(context, "other-user", "family").read("book/line") })
 
-        val interrupted = StoryRecorder(captures) { kotlinx.coroutines.awaitCancellation() }
+        val interrupted = StoryRecorder(captures) { _, _ -> kotlinx.coroutines.awaitCancellation() }
         compose.runOnUiThread { interrupted.start("book/other"); interrupted.leave("book/other") }
         compose.waitUntil(5_000) { interrupted.destination == null }
         assertNull(runBlocking { captures.read("book/other") })
+    }
+
+    @Test fun shortRetakeKeepsTheSelectedVoiceOnDiskEvenWhenItsFormLeaves() {
+        val captures = reopen().captures
+        val imported = StoryWav.encode(ByteArray(44100 * 2 * 60), 44100)
+        val original = runBlocking { captures.save("voice", imported, fromFile = true) }
+        val finish = CompletableDeferred<Unit>()
+        val recorder = StoryRecorder(captures) { _, onSeconds ->
+            onSeconds(2)
+            finish.await()
+            StoryWav.encode(ByteArray(StoryWav.rate * 2 * 2))
+        }
+        compose.runOnUiThread {
+            recorder.start("voice")
+            assertEquals(2, recorder.seconds)
+            recorder.stop()
+            recorder.leave("voice")
+            finish.complete(Unit)
+        }
+        compose.waitUntil(5_000) { recorder.destination == null }
+        assertEquals("새 녹음이 너무 짧아요. ${StoryWav.voiceLengthHint}", recorder.errorFor("voice"))
+        val restored = runBlocking { reopen().captures.read("voice") }!!
+        assertEquals(original.id, restored.id)
+        assertTrue(restored.fromFile)
+        assertArrayEquals(imported, restored.bytes)
     }
 
     @Test fun preRegistrationAudioAndItsConsentsSurviveRecreationAndAreCleanedAfterRegistration() {

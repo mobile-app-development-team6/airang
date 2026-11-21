@@ -132,7 +132,11 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
     fun readyVoice(member: String?) = voices.orEmpty().firstOrNull { it.owner == member && it.state == "ready" }
     val canGenerate get() = voiceSetting.enabled && allCast && book?.lines?.isNotEmpty() == true &&
         book!!.lines.all { readyVoice(choices[it.role]) != null }
-    val firstPlayable get() = book?.lines?.firstOrNull()?.let { it.id in sound?.links.orEmpty() } == true
+    val firstPlayable get() = book?.lines?.firstOrNull { it.id in sound?.links.orEmpty() }
+    var listenOnEntry by mutableStateOf<String?>(null)
+        private set
+
+    fun clearEntryPlayback() { listenOnEntry = null }
     fun prepareCast() = request {
         if (!allCast) return@request
         val id = checkNotNull(book).row.id
@@ -175,15 +179,28 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
         forget(sessionSlot)
         start()
     }
-    fun start() = request {
+    fun start() = startReading(prepared = false)
+    fun startPrepared() = startReading(prepared = true)
+
+    private fun startReading(prepared: Boolean) = request {
+        val target = if (prepared) firstPlayable ?: return@request else null
+        clearEntryPlayback()
         val r = server.start(book!!.row.id, checkNotNull(child), key(sessionSlot))
         reading = r
         extraMs = 0
         started = null
+        if (r.completed) {
+            finishReading(r.id)
+            return@request
+        }
         val reflection = prefs.getString("reflection/${r.id}", null)?.let(::JSONObject)
         reaction = reflection?.optString("reaction").orEmpty()
         memo = reflection?.optString("memo").orEmpty()
-        if (r.completed) finishReading(r.id) else page = StoryPage.READING
+        if (target != null) {
+            if (target.position != r.position) advance(target.position)
+            if (reading?.position == target.position) listenOnEntry = target.id
+        }
+        page = StoryPage.READING
     }
     fun foreground(active: Boolean) {
         if (active && started == null && page == StoryPage.READING) started = SystemClock.elapsedRealtime()

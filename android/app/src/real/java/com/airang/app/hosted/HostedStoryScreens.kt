@@ -1,6 +1,11 @@
 package com.airang.app.hosted
 
 import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.LocalActivity
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -23,8 +28,10 @@ import com.airang.app.ui.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+internal const val devicePlaybackHint = "기기 소리 설정을 확인하고 다시 시도해 주세요."
+
 @Composable internal fun HostedStoryFrame(f: HostedStoryFlow, busy: Boolean, my: MyServices,
-    error: String?, message: String?, shelfTabs: @Composable () -> Unit) {
+    error: String?, message: String?, openRecord: ((String) -> Unit)? = null, shelfTabs: @Composable () -> Unit) {
     StoryFrame(f.page.screen, "실제 서버", !busy, f::back, footer = {
         HostedStoryAction(f, busy)
         if (f.page == StoryPage.SHELF) shelfTabs()
@@ -35,14 +42,14 @@ import kotlinx.coroutines.launch
                     .padding(top = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     error?.let { Notice("확인해주세요", it) }
                     message?.let { Notice("안내", it) }
-                    HostedStoryScreens(f, busy, my)
+                    HostedStoryScreens(f, busy, my, openRecord)
                 }
             }
         }
     }
 }
 
-@Composable internal fun HostedStoryScreens(f: HostedStoryFlow, busy: Boolean, my: MyServices) {
+@Composable internal fun HostedStoryScreens(f: HostedStoryFlow, busy: Boolean, my: MyServices, openRecord: ((String) -> Unit)? = null) {
     val context = LocalContext.current
     val player = remember { StoryPlayer(context.applicationContext) }
     var playbackError by remember { mutableStateOf(false) }
@@ -60,7 +67,7 @@ import kotlinx.coroutines.launch
     f.statusNotice?.let { Notice("음성 상태", it) }
     BackHandler { if (!busy) f.back() }
     if (player.playing) PrimaryButton("재생 멈추기", player::stop, secondary = true)
-    if (playbackError) Notice("재생을 시작하지 못했어요", "기기 소리 설정을 확인하고 다시 시도해주세요.")
+    if (playbackError) Notice("재생을 시작하지 못했어요", devicePlaybackHint)
     when (f.page) {
         StoryPage.SHELF -> {
             StoryShelfIntro()
@@ -89,7 +96,10 @@ import kotlinx.coroutines.launch
         StoryPage.COMPLETE -> {
             StoryCompleteArt(f.book?.row?.title.orEmpty())
             AText("가족 활동 기록에 저장했어요.")
-            PrimaryButton("가족 화면으로", f.close)
+            val activityId = f.reading?.activityId
+            if (activityId != null && openRecord != null)
+                PrimaryButton("완독 기록 보기", { openRecord(activityId) }, enabled = !busy)
+            PrimaryButton("가족 화면으로", f.close, secondary = true, enabled = !busy)
         }
         StoryPage.VOICES -> {
             VoiceIntroArt()
@@ -150,6 +160,8 @@ import kotlinx.coroutines.launch
 @Composable internal fun CaptureForm(f: HostedStoryFlow, destination: String, busy: Boolean, player: StoryPlayer, failed: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val activity = LocalActivity.current
+    var showMicSettings by rememberSaveable { mutableStateOf(false) }
     val recorder = f.recorder
     val recording = recorder.destination == destination
     val pending = f.target == destination
@@ -173,10 +185,20 @@ import kotlinx.coroutines.launch
     }
     LifecycleStartEffect(destination) {
         visible = true
+        if (showMicSettings && ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            showMicSettings = false
+            error = ""
+        }
         onStopOrDispose { visible = false; recorder.leave(destination) }
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        if (it) startCapture() else error = "녹음하려면 설정에서 마이크 권한을 허용해주세요."
+        if (it) {
+            showMicSettings = false
+            startCapture()
+        } else {
+            showMicSettings = activity?.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO) == false
+            error = "녹음하려면 마이크 권한이 필요해요."
+        }
     }
     val voicePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
@@ -200,6 +222,14 @@ import kotlinx.coroutines.launch
                 else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startCapture()
                 else permission.launch(Manifest.permission.RECORD_AUDIO)
             }, secondary = true, enabled = !busy && !loadingFile && (recording || recorder.destination == null))
+            if (recording) AText(StoryWav.captureProgress(recorder.seconds, isVoice))
+            if (showMicSettings) PrimaryButton("앱 권한 설정 열기", {
+                try {
+                    context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+                } catch (_: ActivityNotFoundException) {
+                    error = "기기 설정 → 앱 → AIRANG → 권한에서 마이크를 허용해 주세요."
+                }
+            }, enabled = !busy, secondary = true)
             if (isVoice) PrimaryButton("녹음 파일 업로드 (WAV)", {
                 voicePicker.launch(arrayOf("audio/wav", "audio/x-wav", "audio/wave", "audio/*", "application/octet-stream"))
             }, secondary = true, enabled = !busy && recorder.destination == null && !loadingFile, loading = loadingFile)
@@ -207,8 +237,11 @@ import kotlinx.coroutines.launch
             if (isVoice) AText("파일은 16비트 모노 PCM WAV, 60초~2분, 12MB 이하를 지원해요.", 12)
         }
         val audio = saved
+        val recordingError = recorder.errorFor(destination)
         if (audio != null && !pending && !recording) {
-            if (audio.fromFile) AText("선택한 WAV 파일을 등록할 수 있어요.", 12)
+            val source = if (audio.fromFile) "선택한 WAV 파일" else "마이크로 녹음한 음성"
+            AText("현재 선택 · $source · ${StoryWav.durationSeconds(audio.bytes)}초", 12)
+            if (error.isNotEmpty() || recordingError != null) AText("이전에 선택한 음성이 유지됐어요.", 12)
             PrimaryButton(if (audio.fromFile) "선택한 파일 미리 듣기" else "내 녹음 미리 듣기",
                 { player.play(audio.bytes, player.token(), failed) }, secondary = true, enabled = !busy && !loadingFile)
             ConfirmStory("기기에 저장한 녹음 삭제", "등록 전 녹음 초안을 지울까요?", busy || loadingFile) {
@@ -217,10 +250,7 @@ import kotlinx.coroutines.launch
                 saved = null
             }
         }
-        if (recorder.failedAt == destination) {
-            AText(if (isVoice) "마이크를 확인해 주세요. ${StoryWav.voiceLengthHint}" else "마이크를 확인하고 1초 이상 다시 녹음해주세요.")
-            if (audio != null) AText("이전에 저장한 녹음이 남아 있어요.", 12)
-        }
+        recordingError?.let { AText(it) }
         if (error.isNotEmpty()) AText(error)
         val savedVoiceLongEnough by produceState<Boolean?>(null, f, destination, pending) {
             value = if (isVoice && pending) f.pendingVoiceIsLongEnough() else null

@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlinx.coroutines.Dispatchers
@@ -86,8 +87,20 @@ internal object StoryWav {
         return encode(bytes.copyOfRange(data, data + dataLength), sampleRate)
     }
 
+    fun captureProgress(seconds: Int, isVoice: Boolean): String {
+        val minimum = if (isVoice) minVoiceSeconds else 1
+        return if (seconds < minimum) "녹음 ${seconds}초 · " + (if (isVoice) "등록" else "공유") + "까지 ${minimum - seconds}초"
+        else "녹음 ${seconds}초 · " + (if (isVoice) "등록할 수 있어요" else "공유할 수 있어요")
+    }
+
+    fun durationSeconds(wav: ByteArray): Int {
+        // Both capture and import normalize to this PCM header, including the source sample rate.
+        val byteRate = ByteBuffer.wrap(wav, 28, 4).order(ByteOrder.LITTLE_ENDIAN).int
+        return (wav.size - 44) / byteRate
+    }
+
     @SuppressLint("MissingPermission") // The capture button checks RECORD_AUDIO before launching this coroutine.
-    suspend fun capture(stopping: () -> Boolean): ByteArray = withContext(Dispatchers.IO) {
+    suspend fun capture(stopping: () -> Boolean, onSeconds: (Int) -> Unit = {}): ByteArray = withContext(Dispatchers.IO) {
         val minimum = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         check(minimum > 0)
         val recorder = AudioRecord(MediaRecorder.AudioSource.MIC, rate, AudioFormat.CHANNEL_IN_MONO,
@@ -97,12 +110,18 @@ internal object StoryWav {
             check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING)
             val bytes = ByteArrayOutputStream()
             val block = ByteArray(2048)
+            var reported = 0
             val limit = rate * 2 * 120
             while (!stopping() && bytes.size() < limit) {
                 currentCoroutineContext().ensureActive()
                 val count = recorder.read(block, 0, minOf(block.size, limit - bytes.size()))
                 check(count > 0)
                 bytes.write(block, 0, count)
+                val seconds = bytes.size() / (rate * 2)
+                if (seconds != reported) {
+                    reported = seconds
+                    withContext(Dispatchers.Main.immediate) { onSeconds(seconds) }
+                }
             }
             require(bytes.size() >= rate * 2)
             encode(bytes.toByteArray())
@@ -122,11 +141,13 @@ internal class StoryPlayer(private val context: Context) {
     private var player: MediaPlayer? = null
     var playing by mutableStateOf(false)
         private set
-    var active = false
+    var active by mutableStateOf(false)
     private var generation = 0
     private var speech: TextToSpeech? = null
     private val main = Handler(Looper.getMainLooper())
     var deviceVoiceReady by mutableStateOf(false)
+        private set
+    var deviceVoiceUnavailable by mutableStateOf(false)
         private set
     private var speechFinished: (() -> Unit)? = null
     private var speechFailed: (() -> Unit)? = null
@@ -136,12 +157,13 @@ internal class StoryPlayer(private val context: Context) {
         speech = TextToSpeech(context) { status ->
             main.post {
                 val engine = speech ?: return@post
-                if (status != TextToSpeech.SUCCESS) return@post
-                val korean = engine.voices.orEmpty().firstOrNull {
+                val korean = if (status == TextToSpeech.SUCCESS) engine.voices.orEmpty().firstOrNull {
                     it.locale.language == Locale.KOREAN.language && !it.isNetworkConnectionRequired &&
                         TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty()
-                } ?: return@post
-                deviceVoiceReady = engine.setVoice(korean) == TextToSpeech.SUCCESS
+                } else null
+                deviceVoiceReady = korean != null && engine.setVoice(korean) == TextToSpeech.SUCCESS
+                deviceVoiceUnavailable = !deviceVoiceReady
+                if (!deviceVoiceReady) return@post
                 engine.setAudioAttributes(attributes)
                 engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {}
@@ -166,6 +188,7 @@ internal class StoryPlayer(private val context: Context) {
         speech?.shutdown()
         speech = null
         deviceVoiceReady = false
+        deviceVoiceUnavailable = false
     }
     fun speak(text: String, speed: Float, error: () -> Unit, finished: () -> Unit) {
         val engine = speech ?: return
@@ -195,11 +218,12 @@ internal class StoryPlayer(private val context: Context) {
         try { file.writeBytes(bytes); file.inputStream().use { p.setDataSource(it.fd) } }
         finally { file.delete() }
     }
-    fun play(url: String, token: Int, error: () -> Unit, speed: Float = 1f, finished: () -> Unit = {}) = play(token, error, speed, finished) { p ->
-        require(android.net.Uri.parse(url).scheme == "https")
-        p.setDataSource(url) // Provider-signed URL. Never forward an AIRANG bearer token.
-    }
-    private fun play(token: Int, error: () -> Unit, speed: Float, finished: () -> Unit, source: (MediaPlayer) -> Unit) {
+    fun play(url: String, token: Int, error: () -> Unit, networkFailure: () -> Unit, speed: Float, finished: () -> Unit) =
+        play(token, error, speed, finished, networkFailure) { p ->
+            require(Uri.parse(url).scheme == "https")
+            p.setDataSource(url) // Provider-signed URL. Never forward an AIRANG bearer token.
+        }
+    private fun play(token: Int, error: () -> Unit, speed: Float, finished: () -> Unit, networkFailure: (() -> Unit)? = null, source: (MediaPlayer) -> Unit) {
         if (!active || token != generation) return
         stop()
         if (manager.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) { error(); return }
@@ -218,11 +242,17 @@ internal class StoryPlayer(private val context: Context) {
                 }
             }
             p.setOnCompletionListener { if (player === it && active) { stop(); finished() } }
-            p.setOnErrorListener { failed, _, _ ->
-                if (player === failed) { stop(); error() }
+            p.setOnErrorListener { failed, _, extra ->
+                if (player === failed) {
+                    stop()
+                    if (extra == MediaPlayer.MEDIA_ERROR_IO || extra == MediaPlayer.MEDIA_ERROR_TIMED_OUT)
+                        (networkFailure ?: error)()
+                    else error()
+                }
                 true
             }
             p.prepareAsync()
-        } catch (_: Exception) { stop(); error() }
+        } catch (_: IOException) { stop(); (networkFailure ?: error)() }
+        catch (_: Exception) { stop(); error() }
     }
 }

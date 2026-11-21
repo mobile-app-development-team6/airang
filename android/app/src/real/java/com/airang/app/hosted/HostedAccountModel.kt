@@ -72,6 +72,14 @@ internal class HostedAccountModel(
         }
     }
 
+    fun openStoryRecord(id: String) = run {
+        val workspace = checkNotNull(desk)
+        workspace.loadDetail(id)
+        editingPlayRecord = false
+        deskOrigin = "stories"
+        mutable.value = state.value.copy(form = "desk")
+    }
+
     fun returnFromRecordEditor() {
         val row = desk?.record ?: return
         playFlow?.updateRecord(serverActivity(row))
