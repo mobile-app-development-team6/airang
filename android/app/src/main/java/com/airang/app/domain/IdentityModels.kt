@@ -54,7 +54,15 @@ object IdentityRules {
     val supplies = supplyGroups.values.flatten().toSet()
     fun email(value: String) = value.trim().lowercase(Locale.ROOT)
     fun validEmail(value: String) = email(value).length <= 254 && Regex("^[^\\s@]+@[^\\s@.]+(?:\\.[^\\s@.]+)+$").matches(email(value))
-    fun validPassword(value: String) = value.length in 12..128
+    const val passwordRange = "8~128자"
+
+    fun validPassword(value: String): Boolean {
+        // Match the server validator's Unicode length, including emoji presentation selectors.
+        val count = value.codePointCount(0, value.length) - value.indices.count { i ->
+            i > 0 && value[i] in '\uFE0E'..'\uFE0F' && value[i - 1] !in '\uFE0E'..'\uFE0F'
+        }
+        return count in 8..128
+    }
     fun code(value: String) = value.filterNot(Char::isWhitespace).uppercase(Locale.ROOT)
     fun birth(value: String): YearMonth? = runCatching { YearMonth.parse(value) }.getOrNull()
     fun childError(name: String, month: String, today: YearMonth = YearMonth.now()): String? = when {

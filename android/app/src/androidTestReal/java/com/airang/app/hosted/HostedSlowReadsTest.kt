@@ -16,7 +16,6 @@ import com.airang.app.ui.PrimaryButton
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
-import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
@@ -68,7 +67,7 @@ class HostedSlowReadsTest {
         }
     }
 
-    @Test fun leavingDetailCancelsFivePhotosAndTheLastFavoritePage() {
+    @Test fun leavingDetailCancelsFivePhotosAndTheSingleFavoriteLookup() {
         val allStarted = CountDownLatch(6)
         val release = CountDownLatch(1)
         val finished = CountDownLatch(6)
@@ -80,12 +79,9 @@ class HostedSlowReadsTest {
         val transport = object : Transport, MediaTransport {
             override fun send(method: String, path: String, body: JSONObject?, bearer: String?): String {
                 if (path == "users/me") return "independent read"
-                require(path.startsWith("users/me/favorites?"))
-                val after = path.substringAfter("cursor=", "0").toInt()
-                val rows = (after + 1..after + 50).map { json("id" to it.toString().padStart(3, '0')) }
-                val result = json("items" to JSONArray(rows))
-                if (after == 100) waitForExit() else result.put("nextCursor", rows.last().getString("id"))
-                return result.toString()
+                require(method == "GET" && path == "users/me/favorites/150")
+                waitForExit()
+                return """{"contentId":"150","favorite":true}"""
             }
             override fun audio(id: String, bearer: String): ByteArray {
                 waitForExit()
@@ -106,7 +102,7 @@ class HostedSlowReadsTest {
                 AirangTheme {
                     if (detail) Column {
                         PrimaryButton("목록으로", { detail = false })
-                        FavoriteButton(my, "150", "story", busy = false)
+                        FavoriteButton(my, "150", busy = false)
                         repeat(5) { ServerPhoto("photo-$it", desk) }
                     } else AText("목록", 16)
                 }

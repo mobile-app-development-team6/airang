@@ -21,7 +21,7 @@ internal data class GoogleFeedback(val message: String, val canAddAccount: Boole
 internal data class AccountUi(val signedIn: Boolean = false, val busy: Boolean = false, val needsLoad: Boolean = true,
     val data: AccountData? = null, val error: String? = null, val form: String? = null, val deletion: String? = null,val options:org.json.JSONObject?=null,val message:String?=null,
     val googleBusy: Boolean = false, val googleError: GoogleFeedback? = null, val resetAllowedAt: Long = 0,
-    val familyInput: String = "", val invitePreview: org.json.JSONObject? = null)
+    val inviteRevision: Int = 0, val familyInput: String = "", val invitePreview: org.json.JSONObject? = null)
 
 internal class HostedAccountModel(
     app: Application,
@@ -155,7 +155,7 @@ internal class HostedAccountModel(
         }
     }
 
-    private fun refreshOptions() {
+    fun refreshOptions() {
         if (backgroundOptions?.isActive == true) return
         loadingOptions = true
         backgroundOptions = viewModelScope.launch {
@@ -189,7 +189,6 @@ internal class HostedAccountModel(
         playFlow = null
         consentHistory = null
         pendingGoogleSignup = null
-        repository.forgetInviteToken()
         selected = null
         mutable.value = AccountUi(needsLoad = false, busy = true, options = state.value.options)
         if (user != null) withContext(Dispatchers.IO) { StoryCaptureStore.clearUser(getApplication(), user) }
@@ -221,7 +220,6 @@ internal class HostedAccountModel(
         storyFlow = null
         playFlow = null
         selected = null
-        repository.forgetInviteToken()
         my.clear()
         clearUserFiles(getApplication(), user)
     }
@@ -291,14 +289,29 @@ internal class HostedAccountModel(
         }
     }
     fun policies() = run {
-        if (state.value.options == null) {
-            backgroundOptions?.join()
-            if (state.value.options == null) loadOptions()
-        }
+        val previous = state.value.options
+        backgroundOptions?.join()
+        if (state.value.options === previous) loadOptions()
         consentHistory = org.json.JSONObject(api.request("GET", "users/me/consents")).getJSONArray("items").rows()
         mutable.value = state.value.copy(form = "consents")
     }
-    fun saveConsents(consents:org.json.JSONArray)=run{consentHistory=org.json.JSONObject(api.request("POST","users/me/consents",org.json.JSONObject().put("consents",consents))).getJSONArray("items").rows();mutable.value=state.value.copy(message="동의 내역을 저장했습니다.")}
+
+    fun retryConsentOptions() = run { loadOptions() }
+
+    fun saveConsents(consents: org.json.JSONArray) = run {
+        try {
+            val response = api.request("POST", "users/me/consents", org.json.JSONObject().put("consents", consents))
+            consentHistory = org.json.JSONObject(response).getJSONArray("items").rows()
+            mutable.value = state.value.copy(message = "동의 내역을 저장했습니다.")
+        } catch (e: ApiError) {
+            if (e.code == "POLICY_CONSENT_REQUIRED") {
+                mutable.value = state.value.copy(options = null, message = null)
+                loadOptions()
+            }
+            throw e
+        }
+    }
+
     fun deletionStatus() = run {
         val status = withContext(Dispatchers.IO) {
             val receipt = checkNotNull(vault.deletion())
@@ -375,7 +388,11 @@ internal class HostedAccountModel(
         if (value == "profile") profileOrigin = if (origin == "settings") "settings" else "my"
         if (value?.startsWith("child/") == true || value?.startsWith("supply/") == true) editorOrigin = origin
         pendingGoogleSignup = null
+        val data = state.value.data
+        val selectedFamily = data?.selected
+        val leavingInvite = origin == "invite" && value != "invite" && selectedFamily?.invite != null
         mutable.value = state.value.copy(form = value, error = null, googleError = null, message = null,
+            data = if (leavingInvite) data?.copy(selected = selectedFamily?.copy(invite = null)) else data,
             familyInput = "", invitePreview = null)
     }
     fun select(id: String) = run { selected = id; read() }
@@ -405,23 +422,41 @@ internal class HostedAccountModel(
         }
     }
     fun join(token: String) = update { selected = repository.join(token) }
-    fun invite(role: String = "member") = update("invite") { repository.invite(it.me.id, it.selected!!.family.id, role) }
-    suspend fun canShareInvite(token: String): Boolean = try {
-        repository.preview(token)
-        true
-    } catch (e: ApiError) {
-        if (e.status == 404 || e.code in setOf("INVITE_USED", "INVITE_EXPIRED")) false else throw e
+    suspend fun invitePage(familyId: String, cursor: String?) = repository.invites(familyId, cursor)
+    suspend fun inviteStatus(familyId: String, inviteId: String) = repository.inviteStatus(familyId, inviteId)
+
+    private fun showIssuedInvite(invite: IssuedInvite?) {
+        val ui = state.value
+        val data = ui.data ?: return
+        val family = data.selected ?: return
+        mutable.value = ui.copy(form = "invite", data = data.copy(selected = family.copy(invite = invite)))
     }
 
-    fun replaceInvite(role: String) = update("invite") { data ->
-        val family = checkNotNull(data.selected)
-        val invite = checkNotNull(family.invite)
-        repository.revoke(data.me.id, family.family.id, invite.id)
-        // If issuing the replacement fails the old token has already been revoked.
-        mutable.value = state.value.copy(data = data.copy(selected = family.copy(invite = null)))
-        repository.invite(data.me.id, family.family.id, role)
+    fun invite(role: String = "member", replaceId: String? = null) = run {
+        val data = checkNotNull(state.value.data)
+        val family = checkNotNull(data.selected).family
+        check(family.owner)
+        try {
+            if (replaceId != null && repository.inviteStatus(family.id, replaceId).state == "active") {
+                repository.revoke(family.id, replaceId)
+                if (state.value.data?.selected?.invite?.id == replaceId) showIssuedInvite(null)
+            }
+            showIssuedInvite(repository.invite(data.me.id, family.id, role))
+        } finally {
+            mutable.value = state.value.copy(inviteRevision = state.value.inviteRevision + 1)
+        }
     }
-    fun revoke() = update("invite") { val f = it.selected!!; repository.revoke(it.me.id, f.family.id, f.invite!!.id) }
+
+    fun revoke(id: String) = run {
+        val details = checkNotNull(state.value.data?.selected)
+        check(details.family.owner)
+        try {
+            repository.revoke(details.family.id, id)
+            if (details.invite?.id == id) showIssuedInvite(null)
+        } finally {
+            mutable.value = state.value.copy(inviteRevision = state.value.inviteRevision + 1)
+        }
+    }
     fun member(id: String, owner: Boolean?) = update { repository.member(it.selected!!.family.id, id, owner) }
     fun child(id: String?, name: String, date: String, setup: Boolean = false) = update(if (setup) "setupSupplies" else editorOrigin) { repository.child(it.me.id, it.selected!!.family.id, id, name, date) }
     fun setupSupplies(names: List<String>) = update("setupWelcome") { account ->
@@ -468,6 +503,7 @@ private fun errorText(e: Exception): String {
         "SESSION_EXPIRED" -> "세션이 만료됐어요. 다시 로그인해주세요."
         "OWN_REVIEW_HELPFUL", "OWN_REVIEW_REPORT" -> "다른 보호자의 후기에만 반응하거나 신고할 수 있어요."
         "PUBLIC_SHARING_DISABLED" -> "공개 후기를 준비 중이에요. 가족 기록은 계속 이용할 수 있어요."
+        "REVIEW_NOT_FOUND" -> "이 후기를 열 수 없어요. 원본 기록과 접근 권한을 확인해주세요."
         "REVIEW_ALREADY_EXISTS" -> "이미 후기가 있어요. 내 후기 관리에서 확인해주세요."
         "DELETION_NOT_FOUND" -> "삭제 접수증을 확인할 수 없어요. 접수일로부터 30일 동안 조회할 수 있어요."
         "REVIEW_VERSION_OR_STATE", "VERSION_CONFLICT" -> "다른 변경이 먼저 저장됐어요. 최신 내용을 확인한 뒤 다시 시도해주세요."
@@ -485,7 +521,7 @@ private fun errorText(e: Exception): String {
         "ACTIVITY_NOT_FOUND" -> "활동 기록을 찾을 수 없어요. 목록을 새로고침해주세요."
         "LAST_OWNER" -> "다른 관리자를 지정한 뒤 변경해주세요."
         "INVITE_EXPIRED", "INVITE_USED" -> "사용할 수 없는 초대예요. 새 초대를 요청해주세요."
-        "INVITE_ALREADY_CREATED" -> "이전 발급 요청이 처리됐어요. 토큰을 받지 못했다면 새 초대를 발급해주세요."
+        "INVITE_ALREADY_CREATED" -> "이전 발급 요청이 처리됐어요. 토큰을 받지 못했다면 발급한 초대 목록에서 해당 초대를 선택하고 새 초대를 발급해주세요."
         else -> when (e.status) {
             400 -> "입력 형식을 확인해주세요."
             403 -> "이 작업을 할 권한이 없어요."

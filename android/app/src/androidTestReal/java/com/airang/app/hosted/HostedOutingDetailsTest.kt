@@ -30,7 +30,10 @@ class HostedOutingDetailsTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val family = FamilyDetails(Family("family", "테스트 가족", true), emptyList(),
         listOf(Child("child", "구름", "2022-01-01")), emptyList(), null)
-    private val paths = mutableListOf<String>()
+    private val paths = java.util.concurrent.CopyOnWriteArrayList<String>()
+    private val favoritePaths = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val favoriteWrites = mutableListOf<String>()
+    private var failPersonalFavorite = false
     private val posts = mutableListOf<JSONObject>()
     private var error by mutableStateOf<String?>(null)
     private var failPreview = false
@@ -38,6 +41,11 @@ class HostedOutingDetailsTest {
     private var published = false
     private var policy = true
     private var failVisit = false
+    private var markedHelpful = false
+    private var failHelpfulRead = false
+    private var helpfulWrites = 0
+    private var helpfulReadError: ApiError? = null
+    private var feedReadError: ApiError? = null
     private val publicText = json("title" to "모래 놀이터", "body" to "그늘이 많아요", "authorAlias" to "나들이 이웃",
         "neighborhood" to "상도동", "ageBand" to "3-5")
     private val review = JSONObject(publicText.toString()).put("id", "r").put("helpfulCount", 2).put("images", JSONArray())
@@ -50,16 +58,37 @@ class HostedOutingDetailsTest {
         when {
             path == "places/p" -> """{"id":"p","title":"모래 놀이터","description":"동네 놀이터","details":{}}"""
             path.startsWith("places?") -> """{"items":[],"nextCursor":null}"""
-            path.contains("favorite-places") -> """{"items":[],"nextCursor":null}"""
+            path == "families/family/favorite-places/p" || path == "users/me/favorites/p" -> when (method) {
+                "GET" -> {
+                    if (path == "users/me/favorites/p" && failPersonalFavorite) throw IOException("개인 찜 조회 지연")
+                    json("contentId" to "p", "favorite" to (path in favoritePaths)).toString()
+                }
+                "PUT" -> { favoriteWrites += "$method $path"; favoritePaths.add(path); "" }
+                "DELETE" -> { favoriteWrites += "$method $path"; favoritePaths.remove(path); "" }
+                else -> error("Unexpected favorite request $method")
+            }
             path.endsWith("/review-policy") -> json("enabled" to policy).toString()
             path == "public/reviews/r" -> review.toString()
-            path.startsWith("public/reviews?") -> json("items" to JSONArray().put(review)).toString()
-            path.endsWith("/helpful") -> { review.put("helpfulCount", if (method == "PUT") 3 else 2); "{}" }
+            path.startsWith("public/reviews?") -> {
+                feedReadError?.let { throw it }
+                json("items" to JSONArray().put(review)).toString()
+            }
+            path == "reviews/r/helpful" && method == "GET" -> {
+                helpfulReadError?.let { throw it }
+                if (failHelpfulRead) { failHelpfulRead = false; throw IOException("반응 조회 지연") }
+                json("reviewId" to "r", "helpful" to markedHelpful, "helpfulCount" to if (markedHelpful) 3 else 2).toString()
+            }
+            path == "reviews/r/helpful" && method in setOf("PUT", "DELETE") -> {
+                markedHelpful = method == "PUT"
+                helpfulWrites++
+                ""
+            }
             path.endsWith("/outings") -> {
                 posts += JSONObject(checkNotNull(body).toString())
                 if (failVisit) { failVisit = false; throw IOException("기록 응답 유실") }
                 json("id" to "visit", "title" to "모래 놀이터", "photoMediaIds" to JSONArray()).toString()
             }
+            path.endsWith("/activities/visit/review") -> """{"review":null}"""
             path.endsWith("/review-drafts") -> {
                 selectedImages = checkNotNull(body).getJSONArray("photoMediaIds").length()
                 posts += JSONObject(checkNotNull(body).toString())
@@ -103,6 +132,30 @@ class HostedOutingDetailsTest {
             compose.mainClock.advanceTimeBy(500)
             File(context.filesDir, "$id.png").outputStream().use { screen.captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
+    }
+
+    @Test fun placeDetailsRestoreAndChangePersonalAndFamilyFavoritesIndependently() {
+        val personal = "users/me/favorites/p"
+        val shared = "families/family/favorite-places/p"
+        favoritePaths.add(shared)
+        failPersonalFavorite = true
+        f.outings.detail("p")
+        host()
+        compose.waitUntil {
+            compose.onAllNodesWithText("개인 찜 상태 다시 확인").fetchSemanticsNodes().isNotEmpty() && f.sharedPlaces.saved["p"] == true
+        }
+        click("가족 찜 해제")
+        compose.onNodeWithText("개인 찜 상태 다시 확인").assertIsEnabled()
+        failPersonalFavorite = false
+        click("개인 찜 상태 다시 확인")
+        compose.waitUntil { f.my.saved["p"] == false }
+        click("개인 찜 추가")
+        compose.onNodeWithText("가족 찜 추가").assertIsEnabled()
+        compose.onNodeWithText("개인 찜 해제").assertIsEnabled()
+        assertEquals(setOf(personal), favoritePaths)
+        assertEquals(listOf("DELETE $shared", "PUT $personal"), favoriteWrites)
+        assertEquals(2, paths.count { it == shared }) // Initial GET and one DELETE.
+        assertEquals(3, paths.count { it == personal }) // Two GETs and one PUT.
     }
 
     @Test fun sharingAsksBeforeDiscardingOnlyAfterInput() {
@@ -212,9 +265,8 @@ class HostedOutingDetailsTest {
         assertTrue(paths.last().contains("neighborhood="))
         click("나들이 후기 읽기")
         shot("CM-02")
-        compose.onNodeWithText("내 반응 취소").assertDoesNotExist()
-        compose.onNodeWithTag("outing_helpful").performScrollTo().performClick()
-        click("도움 됐어요")
+        compose.waitUntil { f.outings.reaction == HelpfulReaction(false, 2) }
+        click("도움 됐어요  2")
         compose.onNodeWithText("✓ 도움 됐어요  3").assertExists()
         compose.onNodeWithTag("outing_helpful").performScrollTo().performClick()
         compose.onNodeWithText("도움 됐어요  2").assertExists()
@@ -225,6 +277,92 @@ class HostedOutingDetailsTest {
         compose.onNodeWithTag("outing_back").performClick()
         compose.onNodeWithTag("screen_CM-01").assertExists()
         assertEquals("3-5", f.outings.feedAge)
+    }
+
+    @Test fun confirmedHelpfulWriteCanRetryTheReadWithoutVotingAgain() {
+        markedHelpful = true
+        f.outings.openReview("r")
+        host()
+        compose.waitUntil { f.outings.reaction == HelpfulReaction(true, 3) }
+        failHelpfulRead = true
+        click("✓ 도움 됐어요  3")
+        assertFalse(markedHelpful)
+        assertEquals(1, helpfulWrites)
+        compose.onNodeWithText("그늘이 많아요").assertExists()
+        click("내 도움 반응 다시 확인")
+        compose.waitUntil { f.outings.reaction == HelpfulReaction(false, 2) }
+        assertEquals(1, helpfulWrites)
+        assertEquals(1, paths.count { it == "public/reviews/r" })
+    }
+
+    @Test fun unavailableSharingAndTransientErrorsHaveDistinctOutcomes() {
+        f.outings.community()
+        assertEquals("r", f.outings.feed.items!!.single().getString("id"))
+        feedReadError = ApiError(503, "SERVICE_UNAVAILABLE")
+        assertThrows(ApiError::class.java) { f.outings.community() }
+        assertEquals(true, f.outings.policy)
+        assertNull(f.outings.feed.items)
+        feedReadError = null
+        f.outings.community()
+        assertNotNull(f.outings.feed.items)
+        feedReadError = ApiError(503, "PUBLIC_SHARING_DISABLED")
+        f.outings.filterFeed("상도동", "")
+        assertEquals(false, f.outings.policy)
+        assertNull(f.outings.feed.items)
+        assertNull(f.outings.feed.cursor)
+        f.outings.openReview("r")
+        assertEquals("community", f.screen)
+        assertFalse("reviews/r/helpful" in paths)
+    }
+
+    @Test fun eachReaderRestoresTheirOwnVoteAlongsideTheSharedTotal() = runBlocking {
+        val voters = mutableSetOf<String>()
+        val transport = Transport { method, path, _, bearer ->
+            val user = requireNotNull(bearer)
+            when ("$method $path") {
+                "GET public/reviews/r" -> review.toString()
+                "GET reviews/r/helpful" -> json("reviewId" to "r", "helpful" to (user in voters), "helpfulCount" to voters.size).toString()
+                "PUT reviews/r/helpful" -> {
+                    if (user == "author") throw ApiError(403, "OWN_REVIEW_HELPFUL")
+                    voters.add(user)
+                    ""
+                }
+                "DELETE reviews/r/helpful" -> { voters.remove(user); "" }
+                else -> error("Unexpected request $method $path")
+            }
+        }
+        suspend fun reader(user: String): OutingWorkspace {
+            val api = HostedApi(transport, MemorySessions().apply { save(Tokens(user, "refresh", Long.MAX_VALUE)) })
+            val o = FamilyWorkspace(context, family, user, api, MyServices(api, run), run) {}.outings
+            o.openReview("r")
+            o.refreshPublicReview("r")
+            return o
+        }
+
+        val first = reader("first")
+        first.helpful(true)
+        val signedInAgain = reader("first")
+        assertEquals(HelpfulReaction(true, 1), signedInAgain.reaction)
+        val second = reader("second")
+        assertEquals(HelpfulReaction(false, 1), second.reaction)
+        val author = reader("author")
+        author.helpful(true)
+        assertTrue(author.ownReview)
+        assertEquals(HelpfulReaction(false, 1), author.reaction)
+        signedInAgain.helpful(false)
+        first.refreshPublicReview("r")
+        assertEquals(HelpfulReaction(false, 0), first.reaction)
+    }
+
+    @Test fun removedReviewDuringReactionLookupClearsVisibleContent() = runBlocking {
+        f.outings.openReview("r")
+        f.outings.refreshPublicReview("r")
+        assertNotNull(f.outings.publicReview)
+        helpfulReadError = ApiError(404, "REVIEW_NOT_FOUND")
+        f.outings.refreshPublicReview("r", reactionOnly = true)
+        assertNull(f.outings.publicReview)
+        assertNull(f.outings.reaction)
+        assertTrue(f.outings.reviewUnavailable)
     }
 
     @Test fun disabledPolicyOffersPrivatePreviewOnly() {

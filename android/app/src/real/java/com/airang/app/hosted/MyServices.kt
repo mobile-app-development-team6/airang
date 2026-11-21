@@ -16,22 +16,13 @@ internal class MyServices(private val api: HostedApi, private val request: (susp
     var cursor by mutableStateOf<String?>(null)
     var listKind by mutableStateOf<String?>(null)
         private set
-    // Both favorite APIs order by content ID. Retain server-issued page boundaries to avoid
-    // scanning earlier pages again; membership itself is always checked against fresh data.
-    private val pageCursors = mutableMapOf<String?, java.util.TreeMap<String, String>>()
     private var revision = 0L
     fun clear() {
         revision++
         saved.clear()
-        pageCursors.clear()
         items = null
         cursor = null
         listKind = null
-    }
-    private fun rememberCursor(kind: String?, rows: List<JSONObject>, next: String?) {
-        if (next != null && rows.isNotEmpty()) {
-            pageCursors.getOrPut(if (familyId == null) kind else null) { java.util.TreeMap() }[rows.last().getString("id")] = next
-        }
     }
     private suspend fun page(kind: String?, after: String?): JSONObject {
         val query = "$base?limit=50" + (kind?.takeIf { familyId == null }?.let { "&kind=$it" } ?: "") +
@@ -52,27 +43,12 @@ internal class MyServices(private val api: HostedApi, private val request: (susp
         items = if (more) (items.orEmpty() + rows).distinctBy { it.getString("id") } else rows
         rows.forEach { saved[it.getString("id")] = true }
         cursor = response.textOrNull("nextCursor")
-        rememberCursor(kind, rows, cursor)
     }
-    suspend fun check(id: String, kind: String) {
+    suspend fun check(id: String) {
         val startRevision = revision
-        val scope = if (familyId == null) kind else null
-        var after = pageCursors[scope]?.lowerEntry(id)?.value
-        val visited = mutableSetOf<String?>()
-        while (visited.add(after)) {
-            val response = page(kind, after)
-            if (revision != startRevision) return
-            val rows = response.getJSONArray("items").rows()
-            val next = response.textOrNull("nextCursor")
-            rememberCursor(kind, rows, next)
-            val found = rows.any { it.getString("id") == id }
-            if (found || next == null || rows.lastOrNull()?.getString("id")?.let { it >= id } == true) {
-                saved[id] = found
-                return
-            }
-            after = next
-        }
-        throw java.io.IOException("Invalid favorites cursor")
+        val response = JSONObject(api.request("GET", "$base/$id"))
+        require(response.getString("contentId") == id)
+        if (revision == startRevision) saved[id] = response.getBoolean("favorite")
     }
     fun restore(row: JSONObject) = request {
         val id = row.getString("id")

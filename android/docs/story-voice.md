@@ -14,7 +14,7 @@
 
 - JDK 21, Android SDK 37, Build Tools 36.0.0, API 26 이상 기기. 앱 의존성은 추가하지 않았습니다.
 - `./gradlew :app:installMockDebug` → `adb shell am start -n com.airang.app.mock/com.airang.app.MainActivity`.
-- 체험 로그인: `caregiver@example.com`, 임의의 12~128자 비밀번호. Mock에서는 비밀번호를 검증·저장하지 않습니다.
+- 체험 로그인: `caregiver@example.com`, 임의의 8~128자 비밀번호. Mock에서는 비밀번호를 검증·저장하지 않습니다.
 - 함께하기 → 책장 열기 → 동화 → 가족 캐스팅 → 모두 기본 음성으로 듣기 → 준비 → 듣기. 마지막 문장의 실제 재생 종료 후 완료 → 가족 기록 저장 → 기록 상세.
 - 동화 상세 → 내 문장 직접 읽기 → 역할 선택 → 문장 녹음 → 끝내기 → 미리듣기 → 사용. 같은 문장을 교체할 때에는 확인이 필요합니다.
 - 마이 → 내 목소리 → 동의 2개 → 녹음 → 확인 → Mock 준비 → 관리. 최소 5초·최대 60초는 **로컬 데모 기준**입니다. 직접 읽기는 최소 1초입니다.

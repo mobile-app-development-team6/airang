@@ -77,7 +77,7 @@ class MockIdentityRepository(
     override suspend fun load(): IdentityData = mutex.withLock { before(IdentityOperation.LOAD); current() }
     private fun credentials(email: String, password: String) {
         if (!IdentityRules.validEmail(email)) throw IdentityFailure("email", "이메일 형식을 확인해주세요.")
-        if (!IdentityRules.validPassword(password)) throw IdentityFailure("password", "비밀번호는 12~128자로 입력해주세요.")
+        if (!IdentityRules.validPassword(password)) throw IdentityFailure("password", "비밀번호는 ${IdentityRules.passwordRange}로 입력해주세요.")
     }
     override suspend fun login(email: String, password: String) = update(IdentityOperation.AUTH) { d ->
         credentials(email, password)

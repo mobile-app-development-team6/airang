@@ -98,7 +98,7 @@ import java.time.format.DateTimeFormatter
                                     if (it % 12 == 0) "${it / 12}세부터" else "${it}개월부터"
                                 })
                                 PlayDetailContent(p.title, p.summary, p.suggestion().icon, labels, p.suggestion().materialLabel, p.steps, p.safety)
-                                FavoriteButton(vm.my, p.id, "play", busy)
+                                FavoriteButton(vm.my, p.id, busy)
                             }
                             Screen.TIMER -> if (d != null) HostedTimer(flow, d)
                             Screen.REFLECTION -> if (d != null) {

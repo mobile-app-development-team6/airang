@@ -24,7 +24,7 @@ data class IdentityState(
     val inviteUsable get() = invite?.let { it.expiresAt > now && it.role == draft.inviteRole } == true
     val ready get() = !loading && loadError == null && !busy
     val canSubmit get() = ready && when (screen) {
-        IdentityScreen.LOGIN -> IdentityRules.validEmail(draft.loginEmail) && password.isNotEmpty()
+        IdentityScreen.LOGIN -> IdentityRules.validEmail(draft.loginEmail) && IdentityRules.validPassword(password)
         IdentityScreen.SIGNUP -> IdentityRules.validEmail(draft.signupEmail) && IdentityRules.validPassword(password) && password == confirmation && draft.adult && draft.terms && draft.privacy
         IdentityScreen.RESET -> IdentityRules.validEmail(draft.resetEmail) && remainingResetSeconds == 0L
         IdentityScreen.CONNECT -> if (preview == null) draft.inviteCode.isNotBlank() else preview.invite.expiresAt > now
@@ -63,7 +63,7 @@ class IdentityViewModel(
     }
     fun password(value: String, confirmation: Boolean = false) {
         val s = state.value; if (!s.ready) return
-        set(if (confirmation) s.copy(confirmation = value.take(128), error = null, errorField = null) else s.copy(password = value.take(128), error = null, errorField = null), false)
+        set(if (confirmation) s.copy(confirmation = value, error = null, errorField = null) else s.copy(password = value, error = null, errorField = null), false)
     }
     fun message(value: String?) = set(state.value.copy(message = value), false)
     fun dialog(value: String?) { if (!state.value.busy) set(state.value.copy(dialog = value), false) }
