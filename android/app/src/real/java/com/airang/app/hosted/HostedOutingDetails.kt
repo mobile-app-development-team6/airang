@@ -245,7 +245,9 @@ private fun reviewAuthor(r: JSONObject) = listOfNotNull(r.textOrNull("authorAlia
 @Composable private fun HostedShareDraft(f: FamilyWorkspace, busy: Boolean, error: String?) {
     val o = f.outings
     val review = o.editorReview
-    val initial = remember { review?.text ?: o.pendingReviewInput?.let { ReviewText.read(it) } ?: ReviewText("", "", "") }
+    // A new review starts with the neighbourhood already saved on the visit, so it is not typed twice.
+    val initial = remember { review?.text ?: o.pendingReviewInput?.let { ReviewText.read(it) }
+        ?: ReviewText("", "", f.record?.textOrNull("neighborhood").orEmpty()) }
     val initialPhotos = remember { review?.photos ?: o.pendingReviewInput?.ids("photoMediaIds").orEmpty() }
     var title by rememberSaveable { mutableStateOf(initial.title) }
     var body by rememberSaveable { mutableStateOf(initial.body) }

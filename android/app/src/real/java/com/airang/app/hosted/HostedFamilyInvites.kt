@@ -19,6 +19,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val inviteTime = DateTimeFormatter.ofPattern("uuuu.MM.dd HH:mm", Locale.KOREA).withZone(korea)
+/** A server timestamp (UTC) as a Korean reader expects it. An unreadable value is shown as it is. */
+internal fun seoulTime(iso: String) = runCatching { inviteTime.format(Instant.parse(iso)) + " (서울)" }.getOrDefault(iso)
 private fun inviteRole(role: String) = if (role == "owner") "가족 관리자" else "가족 구성원"
 private fun stateLabel(state: String) = when (state) {
     "active" -> "사용 가능"

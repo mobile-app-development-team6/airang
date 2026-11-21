@@ -30,7 +30,7 @@ private fun reading(raw: String) = JSONObject(raw).let {
 private fun cast(raw: String) = JSONObject(raw).let {
     Cast(it.getInt("version"), it.getJSONArray("assignments").rows().associate { row -> row.getString("roleId") to row.getString("memberId") })
 }
-private fun voice(o: JSONObject) = Voice(o.getString("id"), o.getString("ownerId"), o.getString("state"), o.getBoolean("simulated"), o.optString("errorCode").takeIf { it.isNotBlank() })
+private fun voice(o: JSONObject) = Voice(o.getString("id"), o.getString("ownerId"), o.getString("state"), o.getBoolean("simulated"), o.textOrNull("errorCode"))
 private fun job(raw: String) = JSONObject(raw).let { o ->
     val sentences = o.getJSONArray("sentences").rows()
     val state = o.getString("state")
@@ -83,6 +83,7 @@ internal class StoryServer(private val api: HostedApi, private val family: Strin
     }
     suspend fun removeMedia(id: String) = api.request("DELETE", "media/$id")
     suspend fun audio(id: String) = api.audio(id)
+    suspend fun linkAudio(url: String) = api.audioLink(url)
     suspend fun start(book: String, child: String, key: String) = reading(api.request("POST", "${path(book)}/reading-sessions",
         json("childId" to child, "idempotencyKey" to key)))
     suspend fun session(id: String) = reading(api.request("GET", "reading-sessions/$id"))

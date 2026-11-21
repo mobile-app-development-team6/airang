@@ -68,7 +68,7 @@ import java.time.format.DateTimeFormatter
         Screen.PLAY_DETAIL -> if (d != null) "진행 중인 놀이 이어가기" to flow::resumeDraft else "함께 놀이 시작" to flow::start
         Screen.TIMER -> "놀이 마치고 기록" to flow::finish
         Screen.REFLECTION -> (if (d?.submitted == true) "저장 결과 확인" else "우리 가족 기록에 저장") to {
-            flow.submit { uri, key -> desk.uploadPhoto(uri.toUri(), key) }
+            flow.submit { uri, key -> desk.attachPhoto(uri.toUri(), key) }
         }
         Screen.COMPLETE -> "가족 목소리 동화 듣기" to shelf
         Screen.RECORDS -> if (hasChild) "새로운 기억 남기기" to addMemory else null

@@ -45,7 +45,7 @@ import com.airang.app.ui.*
     StoryChoiceIntro(f.role?.name)
     f.family.members.forEach { member ->
         val voice = f.readyVoice(member.id)
-        val clip = f.clips.firstOrNull { it.owner == member.id }
+        val clip = f.latestClip(member.id)
         val label = if (voice == null) "${member.name} · 직접 읽기" else member.name
         val detail = when {
             voice == null -> "직접 녹음해서 이 역할을 읽어요"
@@ -84,6 +84,8 @@ import com.airang.app.ui.*
     when {
         job != null -> {
             AText("음성 작업 · " + stateText(job.state))
+            // The server says why it failed (for example the AI quota). Without it the parent only saw "실패".
+            if (job.state in setOf("failed", "partial")) f.jobFailureHint(job.errorCode)?.let { AText(it, 12) }
             if (job.simulated) Notice("서버 모의 처리", "음성 파일은 생성되지 않아요. 직접 읽기와 문장 녹음을 이용할 수 있어요.")
             // A job whose every sentence failed is replaced by a new one; a partly failed job retries what is missing.
             if (job.state == "failed") {

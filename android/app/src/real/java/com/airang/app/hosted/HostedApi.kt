@@ -61,7 +61,42 @@ internal fun interface PublicPhotoTransport {
     suspend fun publicPhoto(id: String): ByteArray
 }
 
-internal class RenderTransport : Transport, MediaTransport, PublicPhotoTransport {
+/**
+ * Fetches a signed family-audio link itself, so a link that no longer works is seen as what it is
+ * (an HTTP 4xx) instead of a media player error that says nothing. Never sends the AIRANG token.
+ */
+internal fun interface AudioLinkTransport {
+    fun audioLink(url: String): ByteArray
+}
+
+internal class RenderTransport : Transport, MediaTransport, PublicPhotoTransport, AudioLinkTransport {
+    override fun audioLink(url: String): ByteArray {
+        val link = URL(url)
+        require(link.protocol == "https")
+        val connection = link.openConnection() as HttpURLConnection
+        try {
+            connection.instanceFollowRedirects = false
+            connection.useCaches = false
+            connection.connectTimeout = 20_000
+            connection.readTimeout = 45_000
+            val status = connection.responseCode
+            if (status !in 200..299) throw ApiError(status, "AUDIO_LINK")
+            // A sentence is a few hundred kilobytes of WAV. Anything far larger is not a sentence.
+            val limit = 20 * 1024 * 1024
+            val data = java.io.ByteArrayOutputStream()
+            connection.inputStream.use { input ->
+                val chunk = ByteArray(16 * 1024)
+                while (true) {
+                    val n = input.read(chunk)
+                    if (n < 0) break
+                    if (data.size() + n > limit) throw java.io.IOException("Audio is larger than a sentence")
+                    data.write(chunk, 0, n)
+                }
+            }
+            return data.toByteArray()
+        } finally { connection.disconnect() }
+    }
+
     override fun send(method: String, path: String, body: JSONObject?, bearer: String?): String =
         exchange(method, path, bearer, body?.toString()?.toByteArray(), "application/json; charset=utf-8").toString(Charsets.UTF_8)
 
@@ -210,6 +245,17 @@ internal class HostedApi(private val transport: Transport, private val store: Se
     private fun JSONObject?.provesUser() = this != null && (has("password") || has("idToken"))
 
     /**
+     * True only when the 401 is about the access token itself. Other 401s on a signed-in call, such as
+     * GOOGLE_CHALLENGE_INVALID after the account sheet stayed open too long, say nothing about the session:
+     * rotating the token and signing the user out for them would be wrong.
+     */
+    private fun ApiError.endsSession(reauth: Boolean) = status == 401 && when (code) {
+        "INVALID_TOKEN", "AUTH_REQUIRED", "" -> true
+        "INVALID_CREDENTIALS" -> !reauth
+        else -> false
+    }
+
+    /**
      * [reauth] marks the few requests whose body proves the user again (current password or a Google proof).
      * Only there can a 401 INVALID_CREDENTIALS mean a rejected proof. Everywhere else every 401 is an ended
      * session: the server answers INVALID_TOKEN, and deployments before that code answered INVALID_CREDENTIALS.
@@ -219,11 +265,13 @@ internal class HostedApi(private val transport: Transport, private val store: Se
         val result = try {
             send(tokens.access)
         } catch (e: ApiError) {
-            if (e.status != 401) {
+            val rejectedProof = reauth && e.status == 401 && e.code == "INVALID_CREDENTIALS"
+            if (!rejectedProof && !e.endsSession(reauth)) {
+                // Includes a 401 about something other than the access token, such as an expired Google proof.
                 gate.withLock { currentSession(tokens) }
                 throw e
             }
-            if (reauth && e.code == "INVALID_CREDENTIALS") {
+            if (rejectedProof) {
                 // Ask with a request that carries no proof. A live session shows the proof itself was rejected;
                 // an ended one is rotated or expired by that request itself.
                 authorized { token -> runInterruptible { transport.send("GET", "users/me", null, token) } }
@@ -237,8 +285,7 @@ internal class HostedApi(private val transport: Transport, private val store: Se
             catch (retry: ApiError) {
                 gate.withLock {
                     val current = currentSession(tokens)
-                    val rejectedProof = reauth && retry.code == "INVALID_CREDENTIALS"
-                    if (retry.status == 401 && !rejectedProof && current.refresh == tokens.refresh) {
+                    if (retry.endsSession(reauth) && current.refresh == tokens.refresh) {
                         expire(tokens)
                         throw ApiError(401, "SESSION_EXPIRED")
                     }
@@ -269,6 +316,12 @@ internal class HostedApi(private val transport: Transport, private val store: Se
         else runInterruptible { media.audio(id, token) }
     }
     suspend fun publicPhoto(id: String) = checkNotNull(transport as? PublicPhotoTransport).publicPhoto(id)
+
+    /** The bytes behind a signed audio link, or null when this transport leaves the link to the media player. */
+    suspend fun audioLink(url: String): ByteArray? {
+        val links = transport as? AudioLinkTransport ?: return null
+        return withContext(Dispatchers.IO) { runInterruptible { links.audioLink(url) } }
+    }
     // The local session is gone before any network call. Revocation only uses the detached pair.
     suspend fun detachSession(): Tokens? {
         writing()

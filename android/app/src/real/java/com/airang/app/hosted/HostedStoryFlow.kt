@@ -180,7 +180,11 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
                 if (StoryWav.needsNewSample(v.errorCode)) throw ApiError(400, checkNotNull(v.errorCode))
                 server.retryVoice(v.id)
             }
-            "delete" -> server.deleteVoice(v.id)
+            "delete" -> try { server.deleteVoice(v.id) } catch (e: ApiError) {
+                // The voice is already withdrawn when only the provider's cleanup is unfinished. Show that state.
+                if (e.code == "VOICE_DELETE_FAILED") runCatching { voices = server.voices() }
+                throw e
+            }
             else -> server.voiceStatus(v.id)
         }
         voices = server.voices()
@@ -381,6 +385,12 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
                 server.generate(id, key("generate/$id"))
             }
         } catch (e: ApiError) {
+            if (retryable != null && e.code == "STORY_JOB_INVALIDATED") {
+                // The job can no longer be retried. Read it again so the screen offers the right next step.
+                forget("retry/${retryable.id}")
+                runCatching { readJob() }
+                throw e
+            }
             if (retryable == null || e.code != "RETRY_LIMIT") throw e
             // The retries are used up. A request with a new key asks the server for a fresh job.
             prefs.edit { remove("retry/${retryable.id}"); remove("generate/$id") }
@@ -391,6 +401,20 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
         statusNotice = if (unchanged) "가족 음성을 지금은 다시 만들 수 없어요. 잠시 뒤 다시 시도하거나 직접 읽기와 문장 녹음으로 이어서 읽어 주세요." else null
         previousJob = result.id
         prefs.edit { putString("job/$id", result.id); remove("generate/$id"); retryable?.let { remove("retry/${it.id}") } }
+    }
+
+    /**
+     * The same person can record a sentence again; the server keeps every take, oldest first.
+     * The newest one is the take that is played, previewed and offered for deletion.
+     */
+    fun latestClip(owner: String, sentence: String? = null) =
+        clips.lastOrNull { it.owner == owner && (sentence == null || it.sentence == sentence) }
+
+    /** Why the server could not make the audio, in words a parent can act on. Null when it gave no usable reason. */
+    fun jobFailureHint(errorCode: String?) = when (errorCode) {
+        "QUOTA_EXCEEDED" -> "지금은 AI 음성 사용 한도를 다 써서 만들 수 없어요. 직접 읽기와 문장 녹음은 쓸 수 있어요."
+        "TIMEOUT", "UNAVAILABLE", "NOT_FOUND" -> "음성 서버가 응답하지 않았어요. 잠시 뒤 다시 만들어 주세요."
+        else -> null
     }
 
     /** The next sentence after [position] that already has family audio. */

@@ -203,6 +203,30 @@ class HostedSessionTest {
         assertEquals(listOf<String?>("new"), deletions)
     }
 
+    // An expired Google proof is a 401 too, but it is not about the access token.
+    @Test fun expiredGoogleProofOnASignedInCallKeepsTheSessionAndIsNotRetried() = runBlocking {
+        for (code in listOf("GOOGLE_CHALLENGE_INVALID", "GOOGLE_TOKEN_INVALID")) {
+            val store = MemorySessions().apply { save(Tokens("live", "refresh", Long.MAX_VALUE)) }
+            val calls = mutableListOf<String>()
+            val api = HostedApi(Transport { method, path, _, _ ->
+                calls += "$method $path"
+                throw ApiError(401, code)
+            }, store)
+            val link = runCatching {
+                api.request("POST", "users/me/google", json("idToken" to "proof", "challengeId" to "c", "password" to "p"))
+            }.exceptionOrNull() as ApiError
+            assertEquals(code, link.code)
+            val delete = runCatching {
+                api.request("DELETE", "users/me", json("idToken" to "proof", "challengeId" to "c", "confirm" to true))
+            }.exceptionOrNull() as ApiError
+            assertEquals(code, delete.code)
+            // No rotation, no second send, no sign-out.
+            assertEquals(listOf("POST users/me/google", "DELETE users/me"), calls)
+            assertTrue(api.signedIn())
+            assertEquals("refresh", store.current!!.refresh)
+        }
+    }
+
     @Test fun droppedReadCannotStartAChangeAndAStartedChangeCannotBeDropped() {
         val reading = ActionScope()
         assertTrue(reading.drop())
