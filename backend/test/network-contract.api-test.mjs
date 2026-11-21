@@ -124,7 +124,7 @@ describe('TCP API and HTTP adapter against an explicit local partner fixture', (
       aiAdapter: adapter,
     });
     await seedCatalog(ctx.source);
-    await ctx.app.listen(0, '127.0.0.1');
+    // The shared context already listens on a loopback port.
     base = `http://127.0.0.1:${ctx.http.address().port}`;
     user = await ctx.user('android-contract');
   });
