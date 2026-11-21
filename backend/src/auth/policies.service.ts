@@ -75,8 +75,13 @@ export class PoliciesService {
       });
     for (const c of consents) {
       const doc = docs.find((d) => d.id === c.policyId)!;
+      // The history records decisions, not requests: saving the decision that
+      // is already the latest one for this document and version (a retry
+      // after a lost response, or "save" without a change) adds nothing.
       await m.query(
-        'INSERT INTO user_policy_consents(user_id,policy_id,version,accepted,document_url) VALUES($1,$2,$3,$4,$5)',
+        `INSERT INTO user_policy_consents(user_id,policy_id,version,accepted,document_url)
+        SELECT $1::uuid,$2::varchar,$3::varchar,$4::boolean,$5::text WHERE $4::boolean IS DISTINCT FROM (
+          SELECT accepted FROM user_policy_consents WHERE user_id=$1::uuid AND policy_id=$2::varchar AND version=$3::varchar ORDER BY recorded_at DESC,id DESC LIMIT 1)`,
         [user, c.policyId, c.version, c.accepted, doc.url],
       );
     }

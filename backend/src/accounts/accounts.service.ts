@@ -13,6 +13,10 @@ import { MediaService } from '../media/media.service.js';
 import { VoicesService } from '../voices/voices.service.js';
 import { AuthService } from '../auth/auth.service.js';
 import type { DeleteAccountDto } from './accounts.dto.js';
+import { within } from '../common/within.js';
+
+/** How long the delete request waits for file and provider cleanup before answering. */
+export const ACCOUNT_CLEANUP_WAIT_MS = 10000;
 interface Deletion {
   id: string;
   media_ids: string[];
@@ -120,7 +124,12 @@ export class AccountsService {
       await m.query('DELETE FROM users WHERE id=$1', [userId]);
       return deletion.id as string;
     });
-    await this.process(id);
+    // The account is gone once the transaction above commits, and the
+    // receipt exists only in this answer. Removing files and provider voices
+    // can take longer than a client waits, so the answer does not wait for
+    // all of it: what is not finished in time carries on here and is retried
+    // by the cleanup worker, and the state in the answer says which it was.
+    await within(this.process(id), ACCOUNT_CLEANUP_WAIT_MS);
     return { id, receipt, ...(await this.status(id, receipt)) };
   }
   async status(id: string, receipt: string) {
