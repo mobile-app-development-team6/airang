@@ -31,6 +31,17 @@ export function maxClipMs(characters: number, speed = 1): number {
   return Math.round((2000 + 600 * characters) / speed);
 }
 
+/**
+ * The shortest clip that can hold a text of this length. Korean came back at
+ * 5.4 to 8.7 characters a second; this allows 25 a second, three times the
+ * fastest of that, and never less than 150 ms. A few milliseconds of sound
+ * for a whole sentence is an answer that was cut off, or one that was not
+ * audio at all, and used to be handed to the app as the sentence.
+ */
+export function minClipMs(characters: number, speed = 1): number {
+  return Math.round(Math.max(150, 40 * characters) / speed);
+}
+
 type Operation = 'cloneVoice' | 'deleteVoice' | 'findVoices' | 'synthesize';
 
 export interface ElevenLabsOptions {
@@ -328,6 +339,14 @@ export class ElevenLabsVoiceProvider implements VoiceProvider {
       // worse than paying for another attempt, which usually comes back right.
       this.log(
         `elevenlabs synthesize failed: clip is ${(durationMs / 1000).toFixed(1)} s` +
+          ` for ${input.text.length} characters -> UNAVAILABLE`,
+      );
+      throw new ProviderError('UNAVAILABLE');
+    }
+    if (durationMs < minClipMs(input.text.length, speed)) {
+      // The other way round: the sentence cannot have been said in that time.
+      this.log(
+        `elevenlabs synthesize failed: clip is ${durationMs} ms` +
           ` for ${input.text.length} characters -> UNAVAILABLE`,
       );
       throw new ProviderError('UNAVAILABLE');
