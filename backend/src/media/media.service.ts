@@ -28,6 +28,8 @@ const unavailable = () =>
   });
 const columns =
   'id,purpose,content_type AS "contentType",bytes,created_at AS "createdAt"';
+/** Sorts before every media id. */
+const firstId = '00000000-0000-0000-0000-000000000000';
 interface MediaRow {
   purpose: string;
   id: string;
@@ -210,6 +212,49 @@ export class MediaService {
       "UPDATE media SET state='deleted' WHERE id=$1 AND state='deleting'",
       [id],
     );
+  }
+  /**
+   * Removes the files of media that a committed transaction already marked
+   * `deleting`. A file that cannot be removed stays `deleting` — unreadable,
+   * never restored — and is tried again by processPendingDeletions.
+   */
+  async purge(ids: string[]) {
+    const rows: { id: string; storage_key: string }[] = await this.db.query(
+      "SELECT id,storage_key FROM media WHERE id=ANY($1::uuid[]) AND state='deleting'",
+      [ids],
+    );
+    let failed = 0;
+    for (const row of rows) {
+      try {
+        await this.files.remove(row.storage_key);
+        await this.db.query(
+          "UPDATE media SET state='deleted' WHERE id=$1 AND state='deleting'",
+          [row.id],
+        );
+      } catch {
+        failed++;
+      }
+    }
+    return failed;
+  }
+  /** Where the last sweep stopped, so files that keep failing do not hold up the rest. */
+  private sweptThrough = firstId;
+  /** Retries file removal for media left `deleting` by a failed or deferred deletion. */
+  async processPendingDeletions(limit = 20) {
+    const size = Math.min(Math.max(limit, 1), 100);
+    const next = (after: string): Promise<{ id: string }[]> =>
+      this.db.query(
+        "SELECT id FROM media WHERE state='deleting' AND id>$1 ORDER BY id LIMIT $2",
+        [after, size],
+      );
+    let rows = await next(this.sweptThrough);
+    if (!rows.length) rows = await next(firstId);
+    this.sweptThrough = rows.at(-1)?.id ?? firstId;
+    await this.purge(rows.map((row) => row.id));
+    const [count] = await this.db.query(
+      "SELECT count(*)::int AS remaining FROM media WHERE state='deleting'",
+    );
+    return { attempted: rows.length, remaining: count.remaining as number };
   }
   /** Internal cleanup only: caller must first persist an account deletion task. */
   async cleanupPublicCopies(keys?: string[]) {

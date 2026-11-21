@@ -31,6 +31,7 @@
     "import:places": "npm run build && node dist/content/import-places.js",
     "cleanup:voices": "npm run build && node dist/voices/cleanup.js",
     "cleanup:accounts": "npm run build && node dist/accounts/cleanup.js",
+    "cleanup:media": "npm run build && node dist/media/cleanup.js",
     "cleanup:public-media": "npm run build && node dist/community/cleanup-media.js"
   },
   "dependencies": {

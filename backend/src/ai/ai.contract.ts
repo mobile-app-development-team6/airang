@@ -56,6 +56,7 @@ export class AiError extends Error {
       | 'NOT_FOUND'
       | 'CONFLICT'
       | 'SAMPLE_TOO_SHORT'
+      | 'SAMPLE_NOT_SPEECH'
       | 'QUOTA_EXCEEDED',
     public readonly retryable = false,
   ) {

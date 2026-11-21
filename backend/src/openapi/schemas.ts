@@ -674,7 +674,9 @@ export const responseSchemas: Record<string, SchemaObject> = {
         'deletion_failed',
         'deleted',
       ]),
-      errorCode: ns('실패 코드; 정상은 null'),
+      errorCode: ns(
+        '실패 코드; 정상은 null. 예: SAMPLE_TOO_SHORT(60초 미만), SAMPLE_NOT_SPEECH(말소리가 없는 녹음), QUOTA_EXCEEDED, TIMEOUT. SAMPLE_* 는 같은 녹음으로 재시도할 수 없어 새 녹음이 필요합니다.',
+      ),
       adapterMode: choice('외부 AI 연동 모드', ['mock', 'http']),
       generation: integer('음성 세대; 변경 시 기존 합성 작업 무효화', 1, 1),
       createdAt: timestamp(),
@@ -695,7 +697,9 @@ export const responseSchemas: Record<string, SchemaObject> = {
         'failed',
         'invalidated',
       ]),
-      errorCode: ns('오류 코드; 없으면 null'),
+      errorCode: ns(
+        '오류 코드; 없으면 null. invalidated의 예: CACHE_EXPIRED(만료), SOURCE_CHANGED(배역·본문 변경), VOICE_REVOKED(목소리 삭제), SUPERSEDED(실패한 작업이 새 요청의 작업으로 대체됨)',
+      ),
       adapterMode: choice('AI 연동 모드', ['mock', 'http']),
       attemptNumber: { ...integer('시도 횟수 (최대 3)', 1, 1), maximum: 3 },
       expiresAt: nullable(timestamp('생성 음성 만료 시각')),

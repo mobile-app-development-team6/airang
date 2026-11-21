@@ -220,6 +220,9 @@ describe('voice consent, persistence, compensation and family revocation', () =>
     ).toBe('deleted');
   });
   it('cancels an in-flight registration by request key and prevents late resurrection', async () => {
+    // The sample of the voice deleted above went with it; a new voice needs a new recording.
+    await auth('get', `/media/${ownerSample.id}`).expect(404);
+    ownerSample = (await upload(owner).expect(201)).body;
     let release;
     const entered = new Promise((resolve) => {
       adapter.entered = resolve;
