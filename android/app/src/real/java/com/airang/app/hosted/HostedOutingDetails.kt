@@ -131,8 +131,9 @@ internal val outingDetailRoutes = mapOf("place" to OutingScreen.PLACE, "visit" t
 
 @Composable private fun OutingDetailFrame(screen: OutingScreen, busy: Boolean, error: String?,
     back: () -> Unit, footer: @Composable () -> Unit, content: @Composable () -> Unit) {
-    BackHandler { if (!busy) back() }
-    OutingFrame(screen, "실제 서버", !busy, back, footer) {
+    val leave = leaveAction(busy, back)
+    BackHandler(onBack = leave)
+    OutingFrame(screen, "", canLeave(busy), leave, footer) {
         RevealViewport(Modifier.weight(1f).fillMaxWidth().background(AirangColors.Background)) {
             Column(Modifier.fillMaxSize().screenEntrance(screen).verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -150,22 +151,29 @@ internal val outingDetailRoutes = mapOf("place" to OutingScreen.PLACE, "visit" t
     }
 }
 
+private val researchNote = Regex("^AIRANG .*research (\\d{4}-\\d{2}-\\d{2})$")
+
+/** The catalogue marks its own survey with an internal note. Show it as words a parent can read. */
+internal fun placeSourceLabel(source: String?) = source?.let { text ->
+    researchNote.find(text.trim())?.let { "AIRANG 자체 조사 · ${it.groupValues[1]}" } ?: text
+}
+
 @Composable private fun HostedPlace(p: JSONObject, f: FamilyWorkspace, busy: Boolean, message: (String) -> Unit) {
     val d = p.getJSONObject("details")
+    // A row or chip appears only when the place has that information. "정보 없음" on every place told nobody anything.
     val facts = buildList {
-        add("기준역 이동" to "정보 없음")
-        add("예상 머무는 시간" to (p.textOrNull("durationMinutes")?.let { "${it}분" } ?: "정보 없음"))
+        p.textOrNull("durationMinutes")?.let { add("예상 머무는 시간" to "${it}분") }
         add("요금" to (d.optJSONObject("fees")?.textOrNull("description") ?: "확인 필요"))
         add("운영시간" to (d.textOrNull("openingHours") ?: "방문 전 확인"))
         d.textOrNull("closedDays")?.let { add("휴관일" to it) }
         d.optJSONObject("eligibility")?.textOrNull("admissionRule")?.let { add("입장 조건" to it) }
         d.textOrNull("familyVisitInfo")?.let { add("가족 방문 정보" to it) }
     }
-    val age = if (!p.isNull("minAgeMonths") && !p.isNull("maxAgeMonths"))
-        "${p.getInt("minAgeMonths")}–${p.getInt("maxAgeMonths")}개월" else "연령 확인"
-    PlaceDetailContent(p.getString("title"), p.optString("description"), listOf(age,
-        d.textOrNull("indoorOutdoor") ?: "공간 확인", "유모차 확인"), facts, d.textOrNull("address"),
-        p.textOrNull("source"), d.textOrNull("checkedOn"), d.textOrNull("officialUrl"), message) {
+    val labels = listOfNotNull(
+        if (!p.isNull("minAgeMonths") && !p.isNull("maxAgeMonths")) "${p.getInt("minAgeMonths")}–${p.getInt("maxAgeMonths")}개월" else null,
+        d.textOrNull("indoorOutdoor"))
+    PlaceDetailContent(p.getString("title"), p.optString("description"), labels, facts, d.textOrNull("address"),
+        placeSourceLabel(p.textOrNull("source")), d.textOrNull("checkedOn"), d.textOrNull("officialUrl"), message) {
         val placeId = p.getString("id")
         FavoriteButton(f.my, placeId, busy, label = "개인 찜")
         FavoriteButton(f.sharedPlaces, placeId, busy, label = "가족 찜")
@@ -192,6 +200,7 @@ internal val outingDetailRoutes = mapOf("place" to OutingScreen.PLACE, "visit" t
     val back = { if (draft.dirty) discard = true else f.back() }
     OutingDetailFrame(OutingScreen.MEMORY, busy, error, back, footer = {
         val valid = !busy && (draft.pendingCreate != null || (f.family.children.any { it.id == fields.child } && fields.title.isNotBlank() && LocalDate.parse(fields.day) <= today &&
+            (birthOf(f.family, fields.child)?.let { LocalDate.parse(fields.day) >= it } ?: true) &&
             fields.minutes.toIntOrNull() in 1..1440 && fields.reaction in PlayDraft.reactions))
         OutingFooter("가족 기록에 저장", valid) {
             o.saveVisit(fields.title.trim(), fields.minutes.toInt() * 60, fields.reaction, fields.memo, fields.area.trim(),
@@ -202,11 +211,12 @@ internal val outingDetailRoutes = mapOf("place" to OutingScreen.PLACE, "visit" t
         VisitContent(draft.initial.title.ifBlank { "나들이 방문 기록" }, fields.day,
             { date -> f.changeEntry { it.copy(day = date) } }, PlayDraft.reactions, fields.reaction,
             { reaction -> f.changeEntry { it.copy(reaction = reaction) } }, fields.memo,
-            { text -> f.changeEntry { it.copy(memo = text) } }, editable, latestDate = today, fields = {
+            { text -> f.changeEntry { it.copy(memo = text) } }, editable, latestDate = today,
+            earliestDate = birthOf(f.family, fields.child), fields = {
                 if (o.place == null) AirangField("방문 장소", fields.title, { text -> f.changeEntry { it.copy(title = text.take(120)) } }, "", enabled = editable)
                 AirangField("방문 동네", fields.area, { text -> f.changeEntry { it.copy(area = text.take(80)) } }, "선택", enabled = editable)
                 if (f.family.children.size > 1 || f.family.children.none { it.id == fields.child }) f.family.children.forEach { c ->
-                    PrimaryButton(c.name, { f.changeEntry { it.copy(child = c.id) } }, enabled = editable, secondary = fields.child != c.id)
+                    PrimaryButton(c.name, { f.changeEntry { it.copy(child = c.id) } }, enabled = editable, secondary = fields.child != c.id, arrow = false)
                 }
                 AirangField("방문 시간(분)", fields.minutes, { text -> f.changeEntry { it.copy(minutes = text.filter(Char::isDigit).take(4)) } }, "1~1440분", numeric = true, enabled = editable)
             }, photo = {
@@ -261,18 +271,18 @@ private fun reviewAuthor(r: JSONObject) = listOfNotNull(r.textOrNull("authorAlia
         when (o.reviewSync) {
             ReviewSync.NEEDS_LOOKUP -> {
                 Notice("저장 결과를 확인하지 못했어요", "연결 후 저장된 후기를 확인하면 작성 중인 문안으로 계속할 수 있어요.")
-                PrimaryButton("저장된 후기 다시 확인", o::refreshEditor, enabled = !busy)
+                PrimaryButton("저장된 후기 다시 확인", o::refreshEditor, enabled = !busy, arrow = false)
             }
             ReviewSync.CHANGED -> {
                 Notice("서버의 최신 후기", review?.let {
                     "${reviewState(it.state)} · ${it.text.title} · ${it.text.area} · ${it.text.body}"
                 } ?: "이 활동에 저장된 후기가 없어요.")
                 if (review == null || review.state == "draft" || (review.state == "published" && o.policy == true && f.screen == "reviewEdit")) {
-                    PrimaryButton("작성 중인 문안으로 계속", o::confirmLatestReview, enabled = !busy)
+                    PrimaryButton("작성 중인 문안으로 계속", o::confirmLatestReview, enabled = !busy, arrow = false)
                     if (review != null) PrimaryButton("서버 문안으로 바꾸기", {
                         title = review.text.title; body = review.text.body; area = review.text.area
                         o.confirmLatestReview()
-                    }, enabled = !busy, secondary = true)
+                    }, enabled = !busy, secondary = true, arrow = false)
                 } else PrimaryButton("기존 후기 보기", o::viewExistingReview, enabled = !busy)
             }
             ReviewSync.CURRENT -> Unit
@@ -305,7 +315,7 @@ private fun reviewAuthor(r: JSONObject) = listOfNotNull(r.textOrNull("authorAlia
     val o = f.outings
     val r = o.preview
     if (r == null) {
-        if (!busy) PrimaryButton("미리보기 다시 조회", o::refreshPreview)
+        if (!busy) PrimaryButton("미리보기 다시 조회", o::refreshPreview, arrow = false)
         return
     }
     val p = r.getJSONObject("publicPreview")
@@ -356,7 +366,7 @@ private fun reviewAuthor(r: JSONObject) = listOfNotNull(r.textOrNull("authorAlia
                 PrimaryButton("전체 후기 보기", { o.filterFeed("", "") }, enabled = !busy, secondary = true)
             PrimaryButton("내 나들이 기록 보기", records, enabled = !busy, secondary = true)
         })
-    if (active && o.feed.cursor != null) PrimaryButton("후기 더 보기", o::moreFeed, enabled = !busy)
+    if (active && o.feed.cursor != null) PrimaryButton("후기 더 보기", o::moreFeed, enabled = !busy, arrow = false)
     PrimaryButton("내 후기 관리", { o.mine() }, enabled = !busy, secondary = true)
     PrimaryButton("후기 새로고침", o::community, enabled = !busy, secondary = true)
 }

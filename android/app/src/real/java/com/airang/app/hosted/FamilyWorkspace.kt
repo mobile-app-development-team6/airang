@@ -16,6 +16,12 @@ import java.time.ZoneId
 internal fun JSONObject.textOrNull(key: String): String? = if (isNull(key)) null else getString(key).takeIf { it.isNotBlank() }
 internal fun JSONObject.ids(key: String): List<String> = optJSONArray(key)?.let { a -> List(a.length(), a::getString) }.orEmpty()
 internal val korea: ZoneId = ZoneId.of("Asia/Seoul")
+/** A record cannot be dated before the child was born; the server refuses it with ACTIVITY_BEFORE_BIRTH. */
+internal fun birthOf(family: FamilyDetails, child: String): LocalDate? =
+    family.children.find { it.id == child }?.birthDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+private val birthDayFormat = java.time.format.DateTimeFormatter.ofPattern("yyyy년 M월 d일")
+/** "2022-11-22" as people read it. An unreadable value is shown as it is. */
+internal fun birthLabel(date: String) = runCatching { LocalDate.parse(date).format(birthDayFormat) + "생" }.getOrDefault(date)
 internal fun elapsedLabel(seconds: Long) = "${seconds / 60}분 ${seconds % 60}초"
 
 internal class FamilyWorkspace(val context: Context, val family: FamilyDetails, val user: String,
@@ -242,6 +248,7 @@ internal class PhotoAttachmentError(val feedback: String, cause: Throwable? = nu
 private const val unreadablePhoto = "파일을 읽을 수 없어요. 사진을 다시 선택해 주세요."
 private const val oversizedPhoto = "용량이 10MB를 넘어요. 더 작은 사진으로 교체해 주세요."
 private const val unsupportedPhoto = "읽을 수 있는 JPG, PNG 또는 WebP 사진으로 교체해 주세요."
+private const val unshrinkablePhoto = "사진의 가로세로 크기가 너무 커서 줄이지 못했어요. 더 작은 사진으로 교체해 주세요."
 
 private fun Exception.forSelectedPhoto(number: Int): Exception {
     val advice = when {
@@ -255,9 +262,66 @@ private fun Exception.forSelectedPhoto(number: Int): Exception {
     return PhotoAttachmentError("선택한 사진 ${number}번을 첨부하지 못했어요. $advice", this)
 }
 
+private const val maxUploadBytes = 10 * 1024 * 1024
+// A camera original can be larger than the upload limit. It is read and reduced on the phone instead of refused.
+private const val maxSourceBytes = 40 * 1024 * 1024
+/** The server keeps photos at 2048 px on the long edge; sending more only costs data and time. */
+internal const val maxPhotoEdge = 2048
+
+/**
+ * Returns what is uploaded for a selected photo. A photo within [maxPhotoEdge] is sent as it is.
+ * A larger one is scaled down and turned upright here, because re-encoding drops the camera's orientation mark.
+ */
+internal fun preparePhoto(bytes: ByteArray): ByteArray {
+    val type = photoType(bytes)
+    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw PhotoAttachmentError(unsupportedPhoto)
+    val longEdge = maxOf(bounds.outWidth, bounds.outHeight)
+    if (longEdge <= maxPhotoEdge) {
+        if (bytes.size > maxUploadBytes) throw PhotoAttachmentError(oversizedPhoto)
+        return bytes
+    }
+    var sample = 1
+    while (longEdge / (sample * 2) >= maxPhotoEdge) sample *= 2
+    val decoded = try {
+        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size,
+            android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+    } catch (_: OutOfMemoryError) { null } ?: throw PhotoAttachmentError(unshrinkablePhoto)
+    val orientation = if (type == "image/png") android.media.ExifInterface.ORIENTATION_NORMAL else runCatching {
+        android.media.ExifInterface(java.io.ByteArrayInputStream(bytes))
+            .getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL)
+    }.getOrDefault(android.media.ExifInterface.ORIENTATION_NORMAL)
+    val scale = (maxPhotoEdge.toFloat() / maxOf(decoded.width, decoded.height)).coerceAtMost(1f)
+    val matrix = android.graphics.Matrix().apply {
+        postScale(scale, scale)
+        when (orientation) {
+            android.media.ExifInterface.ORIENTATION_ROTATE_90 -> postRotate(90f)
+            android.media.ExifInterface.ORIENTATION_ROTATE_180 -> postRotate(180f)
+            android.media.ExifInterface.ORIENTATION_ROTATE_270 -> postRotate(270f)
+            android.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> postScale(-1f, 1f)
+            android.media.ExifInterface.ORIENTATION_FLIP_VERTICAL -> postScale(1f, -1f)
+            android.media.ExifInterface.ORIENTATION_TRANSPOSE -> { postRotate(90f); postScale(-1f, 1f) }
+            android.media.ExifInterface.ORIENTATION_TRANSVERSE -> { postRotate(270f); postScale(-1f, 1f) }
+        }
+    }
+    val upright = try {
+        android.graphics.Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+    } catch (_: OutOfMemoryError) { throw PhotoAttachmentError(unshrinkablePhoto) }
+    val output = java.io.ByteArrayOutputStream()
+    // Transparency survives only in PNG; every other photo becomes JPEG.
+    val format = if (type == "image/png" && upright.hasAlpha()) android.graphics.Bitmap.CompressFormat.PNG
+        else android.graphics.Bitmap.CompressFormat.JPEG
+    val written = upright.compress(format, 90, output)
+    if (upright !== decoded) upright.recycle()
+    decoded.recycle()
+    if (!written) throw PhotoAttachmentError(unshrinkablePhoto)
+    return output.toByteArray().also { if (it.size > maxUploadBytes) throw PhotoAttachmentError(oversizedPhoto) }
+}
+
 internal fun readPhoto(context: Context, uri: Uri): ByteArray {
     if (uri.scheme != "content") throw PhotoAttachmentError(unreadablePhoto)
-    val limit = 10 * 1024 * 1024
+    val limit = maxSourceBytes
     val data = java.io.ByteArrayOutputStream()
     try {
         val input = context.contentResolver.openInputStream(uri) ?: throw PhotoAttachmentError(unreadablePhoto)
@@ -275,7 +339,12 @@ internal fun readPhoto(context: Context, uri: Uri): ByteArray {
     } catch (e: SecurityException) {
         throw PhotoAttachmentError(unreadablePhoto, e)
     }
-    return data.toByteArray().also { photoType(it) }
+    val bytes = data.toByteArray()
+    if (bytes.size <= maxUploadBytes) return preparePhoto(bytes)
+    // Over the limit: usable only if it is a photo that shrinks under it. Otherwise the size is the reason to show.
+    return try { preparePhoto(bytes) } catch (e: PhotoAttachmentError) {
+        throw if (e.feedback == unshrinkablePhoto) e else PhotoAttachmentError(oversizedPhoto, e)
+    }
 }
 
 internal fun photoType(bytes: ByteArray): String {
