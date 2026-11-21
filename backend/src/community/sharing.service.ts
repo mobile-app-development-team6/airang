@@ -125,6 +125,26 @@ export class SharingService {
       throw error;
     }
   }
+  async byActivity(f: string, u: string, activityId: string) {
+    return this.community.db.transaction(async (m) => {
+      await m.query('SELECT id FROM families WHERE id=$1 FOR SHARE', [f]);
+      await this.community.families.requireMember(f, u, false, m);
+      await this.source(m, f, activityId, u);
+      const [review] = await m.query(
+        `SELECT r.id,r.state,r.version,r.title,r.body,r.neighborhood,
+         ARRAY(SELECT i.source_media_id FROM public_review_images i
+           JOIN media p ON p.id=i.source_media_id AND p.family_id=r.family_id
+           WHERE i.review_id=r.id AND i.state IN ('pending','ready')
+             AND p.state='ready' AND p.uploaded_by=$3
+           ORDER BY i.position) AS "photoMediaIds"
+         FROM public_reviews r
+         WHERE r.family_id=$1 AND r.source_activity_id=$2 AND r.author_id=$3
+           AND r.state IN ('draft','published','hidden')`,
+        [f, activityId, u],
+      );
+      return { review: review ?? null };
+    });
+  }
   async publish(id: string, u: string, b: PublishReviewDto) {
     this.community.requireEnabled();
     const lookup = await this.community.author(

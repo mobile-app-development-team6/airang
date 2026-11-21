@@ -1,6 +1,8 @@
 import {
   Body,
   Controller,
+  Get,
+  Header,
   HttpCode,
   Inject,
   Param,
@@ -23,6 +25,15 @@ export class SharingController {
   constructor(
     @Inject(SharingService) private readonly service: SharingService,
   ) {}
+  @Get('families/:familyId/activities/:activityId/review')
+  @Header('Cache-Control', 'private, no-store')
+  byActivity(
+    @CurrentPrincipal() p: Principal,
+    @Param('familyId', ParseUUIDPipe) f: string,
+    @Param('activityId', ParseUUIDPipe) activityId: string,
+  ) {
+    return this.service.byActivity(f, p.user.id, activityId);
+  }
   @Post('families/:familyId/review-drafts') draft(
     @CurrentPrincipal() p: Principal,
     @Param('familyId', ParseUUIDPipe) f: string,

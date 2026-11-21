@@ -797,6 +797,24 @@ export const responseSchemas: Record<string, SchemaObject> = {
     },
     '작성자 전용 후기 미리보기',
   ),
+  ActivityReview: object(
+    {
+      id: uuid('기존 후기 UUID'),
+      state: choice('기존 활성 후기 상태', ['draft', 'published', 'hidden']),
+      version: integer('수정 요청에 전달할 현재 버전', 1, 1),
+      title: publicText.title,
+      body: publicText.body,
+      neighborhood: publicText.neighborhood,
+      photoMediaIds: array(
+        uuid('선택된 내 비공개 이미지 UUID; 원본 순서 유지'),
+      ),
+    },
+    '작성자 전용 이어쓰기 정보; 공개 피드에 노출하지 않습니다.',
+  ),
+  ActivityReviewLookup: object(
+    { review: nullable(ref('ActivityReview')) },
+    '현재 활동의 내 활성 후기. 없거나 삭제·철회된 경우 review:null',
+  ),
   PublicReview: object(
     {
       id: uuid('후기 UUID'),
