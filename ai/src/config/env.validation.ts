@@ -8,17 +8,6 @@ import {
 type Environment = Record<string, unknown>;
 
 /**
- * The backend takes story audio links only when they are https, so an http
- * address lets every story job run and then fail there. Returns what to tell
- * the operator, or null when the address is fine.
- */
-export function audioAddressWarning(audioBaseUrl: string): string | null {
-  return new URL(audioBaseUrl).protocol === 'https:'
-    ? null
-    : 'AUDIO_PUBLIC_BASE_URL is not https: the backend will refuse story audio links (INVALID_RESPONSE). See docs/backend-integration.md';
-}
-
-/**
  * True for the address of an outside service we send a key to: an https origin
  * with nothing after the host. Plain http is for a stand-in server on this
  * machine only, and never in production, because the key travels in a header.
@@ -257,6 +246,16 @@ export function validateEnvironment(env: Environment): Environment {
   if (nodeEnv === 'production' && parsedAudioBaseUrl.protocol !== 'https:') {
     throw new Error('AUDIO_PUBLIC_BASE_URL must use https in production');
   }
+  // Story jobs are refused while the backend would refuse their links
+  // (src/audio/audio-address.ts). This turns that off, for using the service
+  // without the backend.
+  const allowLocalAudioLinks = env.ALLOW_LOCAL_AUDIO_LINKS ?? 'false';
+  if (allowLocalAudioLinks !== 'true' && allowLocalAudioLinks !== 'false') {
+    throw new Error('ALLOW_LOCAL_AUDIO_LINKS must be true or false');
+  }
+  if (allowLocalAudioLinks === 'true' && nodeEnv === 'production') {
+    throw new Error('ALLOW_LOCAL_AUDIO_LINKS is not allowed in production');
+  }
   // 0 is off. A free host stops a service after 15 minutes without a request,
   // so anything longer would not keep it awake.
   const keepAwakeMinutes = integer('KEEP_AWAKE_MINUTES', 0, 0, 14);
@@ -288,6 +287,7 @@ export function validateEnvironment(env: Environment): Environment {
     STORY_WRITER_TIMEOUT_MS: storyWriterTimeoutMs,
     AI_AUDIO_DIR: audioDirectory,
     AUDIO_PUBLIC_BASE_URL: audioBaseUrl,
+    ALLOW_LOCAL_AUDIO_LINKS: allowLocalAudioLinks === 'true',
     KEEP_AWAKE_MINUTES: keepAwakeMinutes,
     AUDIO_URL_TTL_SECONDS: audioUrlTtlSeconds,
     TTS_CONCURRENCY: ttsConcurrency,

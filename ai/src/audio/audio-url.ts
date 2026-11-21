@@ -12,7 +12,8 @@ export interface SignedAudioUrl {
  * signature, so the player needs no service key and a leaked link dies soon.
  */
 export class AudioUrlSigner {
-  private readonly baseUrl: string;
+  /** Where players reach the audio route, without a trailing slash. */
+  readonly baseUrl: string;
   private readonly secret: Buffer;
 
   constructor(

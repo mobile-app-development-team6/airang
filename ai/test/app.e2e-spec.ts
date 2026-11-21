@@ -1,4 +1,4 @@
-import { rmSync } from 'node:fs';
+import { readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -67,17 +67,56 @@ describe('AI service (e2e)', () => {
   });
 
   it('GET /v1/status accepts the configured key', async () => {
-    await request(app.getHttpServer())
+    const response = await request(app.getHttpServer())
       .get('/v1/status')
       .set('Authorization', `Bearer ${KEY}`)
-      .expect(200)
-      .expect({
-        service: 'airang-ai',
-        contractVersion: 'v1',
-        voiceProvider: 'mock',
-        simulated: true,
-        storyWriter: 'disabled',
-      });
+      .expect(200);
+    expect(response.body).toMatchObject({
+      service: 'airang-ai',
+      contractVersion: 'v1',
+      voiceProvider: 'mock',
+      simulated: true,
+      storyWriter: 'disabled',
+    });
+  });
+
+  // This app runs on the default address, http://localhost:4000/v1.
+  it('GET /v1/status says story jobs are refused and which setting to change', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/v1/status')
+      .set('Authorization', `Bearer ${KEY}`)
+      .expect(200);
+    const { audioLinks } = response.body as {
+      audioLinks: { host: string; storyJobs: string; problem: string };
+    };
+    expect(audioLinks.host).toBe('localhost');
+    expect(audioLinks.storyJobs).toBe('refused');
+    expect(audioLinks.problem).toContain(
+      'AUDIO_PUBLIC_BASE_URL is http://localhost:4000',
+    );
+  });
+
+  it('POST /v1/story-jobs is refused before any sentence is made', async () => {
+    const response = await request(app.getHttpServer())
+      .post('/v1/story-jobs')
+      .set('Authorization', `Bearer ${KEY}`)
+      .send({
+        familyId: 'family-1',
+        storyId: 'story-1',
+        idempotencyKey: 'job-1',
+        sentences: [
+          { sentenceId: 's1', text: '호랑이가 나타났어요.', voiceId: 'v_any' },
+        ],
+      })
+      .expect(503);
+    const body = response.body as { code: string; message: string };
+    expect(body.code).toBe('AUDIO_ADDRESS_NOT_USABLE');
+    // The operator reads what to fix in the answer itself.
+    expect(body.message).toContain('No sentence was made');
+    expect(body.message).toContain('AUDIO_PUBLIC_BASE_URL');
+    expect(body.message).toContain('AI_AUDIO_HOSTS');
+    // Nothing was written to the audio folder.
+    expect(readdirSync(process.env.AI_AUDIO_DIR as string)).toEqual([]);
   });
 
   it('answers an unknown route in the common error shape', async () => {

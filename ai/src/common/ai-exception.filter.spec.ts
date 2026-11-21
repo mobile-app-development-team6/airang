@@ -1,6 +1,7 @@
 import {
   ConflictException,
   NotFoundException,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import type { ArgumentsHost } from '@nestjs/common';
@@ -51,6 +52,34 @@ describe('AiExceptionFilter', () => {
       run(new UnauthorizedException({ code: 'not a code', message: 'no' }))
         .body,
     ).toMatchObject({ code: 'AUTH_REQUIRED' });
+  });
+
+  it('keeps the message of a 5xx this service raised with a code', () => {
+    expect(
+      run(
+        new ServiceUnavailableException({
+          code: 'AUDIO_ADDRESS_NOT_USABLE',
+          message: 'No sentence was made. Set AUDIO_PUBLIC_BASE_URL.',
+        }),
+      ),
+    ).toEqual({
+      status: 503,
+      body: {
+        statusCode: 503,
+        code: 'AUDIO_ADDRESS_NOT_USABLE',
+        message: 'No sentence was made. Set AUDIO_PUBLIC_BASE_URL.',
+      },
+    });
+  });
+
+  it('hides the message of a 5xx that carries no code of ours', () => {
+    expect(
+      run(new ServiceUnavailableException('upstream said something')).body,
+    ).toEqual({
+      statusCode: 503,
+      code: 'INTERNAL_ERROR',
+      message: 'Internal server error',
+    });
   });
 
   it('hides the details of an unexpected error', () => {

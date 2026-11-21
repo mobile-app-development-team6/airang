@@ -1,4 +1,4 @@
-import { audioAddressWarning, validateEnvironment } from './env.validation.js';
+import { validateEnvironment } from './env.validation.js';
 
 const KEY = 'unit-test-key-0001';
 
@@ -564,24 +564,45 @@ describe('validateEnvironment', () => {
   });
 });
 
-describe('audioAddressWarning', () => {
-  it('warns about an http audio address, which the backend refuses', () => {
-    expect(audioAddressWarning('http://localhost:4000/v1')).toContain(
-      'not https',
-    );
-    expect(audioAddressWarning('http://192.168.0.10:4000/v1')).toContain(
-      'INVALID_RESPONSE',
-    );
-  });
-
-  it('says nothing about an https address', () => {
-    expect(audioAddressWarning('https://ai.example.test/v1')).toBeNull();
-  });
-
-  it('warns about the default address', () => {
-    const env = validateEnvironment({ AI_SERVICE_KEY: 'unit-test-key-0001' });
+describe('ALLOW_LOCAL_AUDIO_LINKS', () => {
+  it('is off unless asked for', () => {
     expect(
-      audioAddressWarning(env.AUDIO_PUBLIC_BASE_URL as string),
-    ).not.toBeNull();
+      validateEnvironment({ AI_SERVICE_KEY: KEY }).ALLOW_LOCAL_AUDIO_LINKS,
+    ).toBe(false);
+    expect(
+      validateEnvironment({
+        AI_SERVICE_KEY: KEY,
+        ALLOW_LOCAL_AUDIO_LINKS: 'false',
+      }).ALLOW_LOCAL_AUDIO_LINKS,
+    ).toBe(false);
+  });
+
+  it('is read as a boolean', () => {
+    expect(
+      validateEnvironment({
+        AI_SERVICE_KEY: KEY,
+        ALLOW_LOCAL_AUDIO_LINKS: 'true',
+      }).ALLOW_LOCAL_AUDIO_LINKS,
+    ).toBe(true);
+  });
+
+  it.each(['yes', '1', ''])('rejects %j', (value) => {
+    expect(() =>
+      validateEnvironment({
+        AI_SERVICE_KEY: KEY,
+        ALLOW_LOCAL_AUDIO_LINKS: value,
+      }),
+    ).toThrow('ALLOW_LOCAL_AUDIO_LINKS must be true or false');
+  });
+
+  it('is refused in production, where the address is https anyway', () => {
+    expect(() =>
+      validateEnvironment({
+        NODE_ENV: 'production',
+        AI_SERVICE_KEY: 'p'.repeat(40),
+        AUDIO_PUBLIC_BASE_URL: 'https://ai.example.test/v1',
+        ALLOW_LOCAL_AUDIO_LINKS: 'true',
+      }),
+    ).toThrow('ALLOW_LOCAL_AUDIO_LINKS is not allowed in production');
   });
 });
