@@ -365,13 +365,27 @@ npm run integration:hosted -- --sample <녹음.wav> --rehearsal
 
 2026-11-21에 확인한 것:
 
+- **연습 설정으로 바꾼 실제 배포 서버에서 29개 항목이 통과했습니다**(한국 시간 23시 20분쯤, `AUDIO_URL_TTL_SECONDS=120`, 사람의 녹음 65초). 한 번 실행한 결과입니다.
+
+  | 한 일 | 결과 |
+  | --- | --- |
+  | 목소리 등록 | 첫 응답이 202 `ready`(3.7초). ElevenLabs 계정에는 목소리가 생기지 않음 |
+  | 동화 작업 | 0.4초 만에 `partial 3/4`. 1번 `failed INVALID_TEXT`, 2~4번 `completed`. 처음 들을 수 있는 문장은 2번 |
+  | 링크 | `https://airang-ai.onrender.com/v1/audio/<파일>.wav`. 셋 다 키 없이 WAV로 열림(1.2 · 1.7 · 2.2초) |
+  | 만료 | 작업을 만든 지 **119초 뒤** |
+  | 만료 뒤 작업 조회 | `invalidated` / `CACHE_EXPIRED`, 링크 없음. 전의 링크는 403 |
+  | 만료된 작업의 `/retry` | 409 `STORY_JOB_INVALIDATED` |
+  | 새 키로 다시 요청 | 0.4초 만에 `partial 3/4`. 2번 문장이 새 링크로 열림 |
+  | 끝난 뒤 | 목소리와 계정 삭제. 쓴 글자 0, 남은 목소리 0개 |
+
+  백엔드의 `AI_AUDIO_HOSTS`가 이 호스트를 받는다는 것도 여기서 확인됩니다. 받지 않으면 작업이 `INVALID_RESPONSE`로 실패합니다.
 - **로컬의 두 서버를 연습 설정으로 띄워 29개 항목이 통과했습니다**(백엔드 develop `e77d75a`, `AUDIO_URL_TTL_SECONDS=30`). 작업은 `partial 3/4`(1번 `failed INVALID_TEXT`), 만료는 만든 지 30초 뒤, 만료 뒤 `invalidated` / `CACHE_EXPIRED`, 전의 링크 403, `/retry` 409 `STORY_JOB_INVALIDATED`, 새 작업도 `partial 3/4`였고 2번 문장이 새 링크로 열렸습니다. 링크의 호스트는 없는 이름이어서 요청을 로컬 AI 서비스로 돌려 받았습니다.
-- **ElevenLabs로 떠 있는 실제 배포 서버에서는 만들기 전에 멈췄습니다.** 등록한 목소리가 계정에 나타나자 "nothing was generated"로 끝났고, 목소리와 계정을 지웠습니다. 쓴 글자 0, 남은 목소리 0개. 혹시 멈추지 않아도 만들 수 없게 `--max-characters 1`로 실행했습니다.
+- **연습 설정으로 바꾸기 전, ElevenLabs로 떠 있던 실제 배포 서버에서는 만들기 전에 멈췄습니다.** 등록한 목소리가 계정에 나타나자 "nothing was generated"로 끝났고, 목소리와 계정을 지웠습니다. 쓴 글자 0, 남은 목소리 0개. 혹시 멈추지 않아도 만들 수 없게 `--max-characters 1`로 실행했습니다.
 - 같은 날 최신 백엔드(`e77d75a`)로 `npm run integration:backend`를 다시 실행해 다섯 상황 79개 항목이 통과했습니다.
 
 아직 확인하지 못한 것:
 
-- **연습 설정으로 바꾼 실제 배포 서버.** 설정을 바꾸고 다시 배포하는 것은 계정 주인이 합니다. 바꾼 뒤에 위 점검을 실행해야 합니다.
+- **평소 설정으로 되돌린 뒤의 배포 서버.** 이 글을 쓰는 때에는 연습 설정으로 떠 있습니다. 되돌린 뒤 `npm run integration:hosted -- --sample <녹음.wav>`로 ElevenLabs로 돌아온 것을 확인해야 합니다.
 - **앱 화면.** 위의 두 동작은 Android 코드로 읽은 것입니다. 앱에서 2번 문장으로 옮겨 가 소리가 나는지, 만료 뒤 같은 읽기 세션 · 같은 문장에서 다시 들리는지는 보지 않았습니다.
 - **실제 공급자에서의 부분 실패.** 연습 설정은 Mock입니다.
 
