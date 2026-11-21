@@ -25,12 +25,13 @@ internal class StoryCaptureStore(context: Context, private val user: String, fam
     private val currentGeneration get() = (generations[user] ?: 0L) == generation
     private fun file(destination: String) = AtomicFile(File(directory, fileKey(destination)))
 
+    private fun readCapture(file: AtomicFile): StoryCapture? {
+        val input = try { file.openRead() } catch (_: FileNotFoundException) { return null }
+        return DataInputStream(input.buffered()).use { StoryCapture(it.readUTF(), it.readBoolean(), it.readBytes()) }
+    }
+
     suspend fun read(destination: String): StoryCapture? = withContext(Dispatchers.IO) {
-        synchronized(lock) {
-            if (!currentGeneration) return@synchronized null
-            val input = try { file(destination).openRead() } catch (_: FileNotFoundException) { return@synchronized null }
-            DataInputStream(input.buffered()).use { StoryCapture(it.readUTF(), it.readBoolean(), it.readBytes()) }
-        }
+        synchronized(lock) { if (currentGeneration) readCapture(file(destination)) else null }
     }
 
     suspend fun save(destination: String, bytes: ByteArray, fromFile: Boolean): StoryCapture = withContext(Dispatchers.IO) {
@@ -39,6 +40,12 @@ internal class StoryCaptureStore(context: Context, private val user: String, fam
             if (!currentGeneration) throw CancellationException("Signed out")
             check(directory.isDirectory || directory.mkdirs())
             val file = file(destination)
+            if (destination == "voice" && !fromFile && !StoryWav.isVoiceLongEnough(bytes.size.toLong())) {
+                val selected = readCapture(file)
+                if (selected != null && StoryWav.durationSeconds(selected.bytes) >= StoryWav.minVoiceSeconds) {
+                    throw StoryWav.InvalidVoiceFile("새 녹음이 너무 짧아요. ${StoryWav.voiceLengthHint}")
+                }
+            }
             val output = file.startWrite()
             try {
                 val data = DataOutputStream(output)
@@ -77,14 +84,15 @@ internal class StoryCaptureStore(context: Context, private val user: String, fam
 /** A stopped take finishes writing even if rotation disposes its original form. */
 internal class StoryRecorder(
     private val drafts: StoryCaptureStore,
-    private val record: suspend (() -> Boolean) -> ByteArray = StoryWav::capture,
+    private val record: suspend (() -> Boolean, (Int) -> Unit) -> ByteArray = StoryWav::capture,
 ) {
     private val scope = CoroutineScope(Dispatchers.Main.immediate)
     private val stopping = AtomicBoolean(false)
     private var job: Job? = null
     var destination by mutableStateOf<String?>(null)
         private set
-    var failedAt by mutableStateOf<String?>(null)
+    private var failure by mutableStateOf<Pair<String, String>?>(null)
+    var seconds by mutableIntStateOf(0)
         private set
     var revision by mutableIntStateOf(0)
         private set
@@ -92,16 +100,21 @@ internal class StoryRecorder(
     fun start(target: String) {
         if (destination != null) return
         destination = target
-        failedAt = null
+        clearError()
+        seconds = 0
         stopping.set(false)
         job = scope.launch {
             try {
-                val bytes = record(stopping::get)
+                val bytes = record(stopping::get) { seconds = it }
                 stopping.set(true)
                 drafts.save(target, bytes, fromFile = false)
                 revision++
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { failedAt = target }
+            catch (e: StoryWav.InvalidVoiceFile) { failure = target to e.message.orEmpty() }
+            catch (_: Exception) {
+                failure = target to if (target == "voice") "마이크를 확인해 주세요. ${StoryWav.voiceLengthHint}"
+                    else "마이크를 확인하고 1초 이상 다시 녹음해주세요."
+            }
             finally { destination = null }
         }
     }
@@ -112,5 +125,7 @@ internal class StoryRecorder(
         if (destination == target && !stopping.get()) job?.cancel()
     }
 
-    fun clearError() { failedAt = null }
+    fun errorFor(target: String) = failure?.takeIf { it.first == target }?.second
+
+    fun clearError() { failure = null }
 }

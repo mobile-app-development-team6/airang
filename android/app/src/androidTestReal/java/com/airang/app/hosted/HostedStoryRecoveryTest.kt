@@ -70,6 +70,101 @@ class HostedStoryRecoveryTest {
         }
     }
 
+    @Test fun partialBookStartsAtReadySentenceAndExpiredAudioCanBeRepreparedInPlace() {
+        val reflection = json("reaction" to "즐거워요", "memo" to "둘째 문장을 좋아했어요.")
+        check(prefs.edit().putString("reflection/session", reflection.toString()).commit())
+        val calls = mutableListOf<String>()
+        val server = api(Transport { method, path, body, _ ->
+            calls += "$method $path"
+            when ("$method $path") {
+                "GET story-jobs/old" -> """{"id":"old","state":"invalidated","errorCode":"CACHE_EXPIRED","simulated":false,"audioReady":false,"sentences":[]}"""
+                "POST families/family/stories/book/jobs" -> {
+                    assertTrue(body!!.getString("idempotencyKey").isNotBlank())
+                    """{"id":"new","state":"completed","simulated":false,"audioReady":true,"sentences":[{"sentenceId":"two","state":"completed","audioUrl":"https://example.invalid/renewed"}]}"""
+                }
+                "POST families/family/stories/book/reading-sessions" -> """{"id":"session","position":0,"elapsedSeconds":8,"version":1}"""
+                "PUT reading-sessions/session/progress" -> {
+                    assertEquals(1, body!!.getInt("position"))
+                    """{"id":"session","position":1,"elapsedSeconds":8,"version":2}"""
+                }
+                else -> error("Unexpected request $method $path")
+            }
+        })
+        val f = flow(server).apply {
+            book = Book(BookRow("book", "동화", ""), emptyList(),
+                listOf(Line("one", "role", 0, "첫 문장"), Line("two", "role", 1, "둘째 문장")))
+            previousJob = "old"
+            sound = SoundJob("old", "partial", false, mapOf("two" to "https://example.invalid/old"), false, null, null)
+            page = StoryPage.PREPARE
+        }
+        compose.setContent { AirangTheme { HostedStoryFrame(f, false, MyServices(server, f.request), null, null) {} } }
+        compose.onNodeWithText("준비된 문장부터 듣기").assertIsEnabled().performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("가족 음성 재생 기간이 끝났어요").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("둘째 문장").assertExists()
+        compose.onNodeWithText("이 문장에서 가족 음성 다시 준비").performScrollTo().performClick()
+        compose.onNodeWithText("가족 목소리 듣기").assertIsEnabled()
+        compose.runOnIdle {
+            assertEquals("즐거워요", f.reaction)
+            assertEquals("둘째 문장을 좋아했어요.", f.memo)
+            assertEquals("new", f.sound?.id)
+            assertEquals(1, f.reading?.position)
+            assertEquals("session", f.reading?.id)
+            assertEquals(1, calls.count { it.endsWith("reading-sessions") })
+            assertEquals(1, calls.count { it.endsWith("/progress") })
+        }
+    }
+
+    @Test fun completionOpensTheActivityReturnedByTheServer() {
+        var opened: String? = null
+        val server = api(Transport { method, path, _, _ ->
+            val result = json("id" to "session", "position" to 0, "elapsedSeconds" to 5, "version" to 1)
+            when ("$method $path") {
+                "POST families/family/stories/book/reading-sessions", "GET reading-sessions/session",
+                "PUT reading-sessions/session/progress" -> result.toString()
+                "POST reading-sessions/session/completions" -> result.put("activityId", "saved-activity").toString()
+                else -> error("Unexpected request $method $path")
+            }
+        })
+        val f = flow(server).apply {
+            book = Book(BookRow("book", "동화", ""), emptyList(), listOf(Line("one", "role", 0, "마지막 문장")))
+            start()
+            editReflection(newReaction = "즐거워요")
+        }
+        compose.setContent { AirangTheme { HostedStoryFrame(f, false, MyServices(server, f.request), null, null,
+            openRecord = { opened = it }) {} } }
+        compose.onNodeWithText("완독 기록 저장").performScrollTo().performClick()
+        compose.onNodeWithText("완독 기록 보기").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals("saved-activity", opened) }
+    }
+
+    @Test fun networkFailureKeepsFamilyPlaybackAvailableAndBadDeviceAudioShowsADifferentError() {
+        val transport = object : Transport, MediaTransport {
+            override fun send(method: String, path: String, body: org.json.JSONObject?, bearer: String?): String {
+                check(path == "story-jobs/remote")
+                throw IOException("offline")
+            }
+            override fun audio(id: String, bearer: String) = byteArrayOf(1, 2, 3)
+            override fun upload(path: String, key: String, purpose: String, wav: ByteArray, bearer: String): String =
+                error("Unexpected upload")
+        }
+        val server = api(transport)
+        val f = flow(server).apply {
+            book = Book(BookRow("book", "동화", ""), emptyList(), listOf(Line("one", "role", 0, "이미 읽던 문장")))
+            reading = Reading("session", 0, 4, 1, null)
+            sound = SoundJob("remote", "completed", false, mapOf("one" to "https://example.invalid/old"), false, null, null)
+            clips = listOf(Clip("clip", "one", "media", user))
+            page = StoryPage.READING
+        }
+        compose.setContent { AirangTheme { HostedStoryFrame(f, false, MyServices(server, f.request), null, null) {} } }
+        compose.onNodeWithText("가족 목소리 듣기").performScrollTo().performClick()
+        compose.onNodeWithText("네트워크 연결을 확인", substring = true).assertExists()
+        compose.onNodeWithText("가족 목소리 듣기").assertIsEnabled()
+        compose.onNodeWithText("가족의 낭독 듣기").performScrollTo().performClick()
+        compose.waitUntil(6_000) { compose.onAllNodesWithText("기기 소리 설정", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("네트워크 연결을 확인", substring = true).assertDoesNotExist()
+        compose.runOnIdle { assertEquals("session", f.reading?.id) }
+    }
+
     @Test fun completionInputsFollowTheReadingSessionAcrossBackReopenAndCompletion() {
         var sessionId = "first"
         var finished = false

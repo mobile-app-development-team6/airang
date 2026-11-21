@@ -68,7 +68,9 @@ internal class FamilyWorkspace(val context: Context, val family: FamilyDetails, 
         report = get("$familyPath/weekly-report?weekOf=$date")
         week = LocalDate.parse(report!!.getString("weekStart"))
     }
-    fun detail(id: String, edit: Boolean = false) = request {
+    fun detail(id: String, edit: Boolean = false) = request { loadDetail(id, edit) }
+
+    suspend fun loadDetail(id: String, edit: Boolean = false) {
         record = get("$familyPath/activities/$id")
         if (edit && record!!.getString("authorId") == user) editor(true) else screen = "detail"
     }

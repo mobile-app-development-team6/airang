@@ -12,7 +12,7 @@ import com.airang.app.ui.*
         StoryPage.CAST -> StoryFooterButton(if (f.canGenerate) "이 목소리로 동화 준비" else "배역 저장하고 계속",
             f::prepareCast, !busy && f.allCast, busy)
         StoryPage.CHOICE -> StoryFooterButton("이 목소리 선택", f::confirmChoice, !busy && f.candidate != null, busy)
-        StoryPage.PREPARE -> StoryFooterButton("준비된 페이지부터 듣기", f::start, !busy && hasReader && f.firstPlayable, busy)
+        StoryPage.PREPARE -> StoryFooterButton("준비된 문장부터 듣기", f::startPrepared, !busy && hasReader && f.firstPlayable != null, busy)
         StoryPage.SETTINGS -> StoryFooterButton("동화로 돌아가기", f::back, !busy, false)
         else -> Unit
     }
@@ -57,6 +57,10 @@ import com.airang.app.ui.*
             "sound", { f.start() }.takeIf { !busy && f.child != null }, "story_sound_40")
         PrimaryButton("기기 기본 음성 미리듣기", { player.speak(example.text, f.speed, failed) {} },
             enabled = !busy, secondary = true)
+    }
+    if (example != null && player.deviceVoiceUnavailable) {
+        Notice("한국어 기본 음성이 없어요", "기기의 음성 합성 설정에서 한국어 음성을 설치하거나 가족이 직접 읽을 수 있어요.")
+        PrimaryButton("동화 직접 읽기", f::start, enabled = !busy && f.child != null, secondary = true)
     }
     PrimaryButton("내 목소리 등록·관리", f::showVoices, secondary = true, enabled = !busy)
 }

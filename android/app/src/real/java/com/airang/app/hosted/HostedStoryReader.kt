@@ -4,6 +4,8 @@ import androidx.compose.runtime.*
 import androidx.lifecycle.compose.LifecycleStartEffect
 import com.airang.app.domain.PlayDraft
 import com.airang.app.ui.*
+import java.io.IOException
+import kotlinx.coroutines.delay
 
 private sealed interface Narration {
     data object Family : Narration
@@ -16,6 +18,14 @@ private sealed interface Narration {
     val reading = f.reading ?: return
     val index = book.lines.indexOfFirst { it.position == reading.position }
     val line = book.lines.getOrNull(index) ?: return
+    val job = f.sound
+    val atDeadline by produceState(false, job?.id, job?.expiresAtMillis) {
+        value = false
+        val expires = job?.expiresAtMillis ?: return@produceState
+        delay((expires - System.currentTimeMillis()).coerceAtLeast(0))
+        value = true
+    }
+    val expired = job?.expired == true || (atDeadline && job?.links?.isNotEmpty() == true)
     var settingsPrompt by remember { mutableStateOf(false) }
     var continuation by remember(reading.id) { mutableStateOf<Pair<String, Narration>?>(null) }
     var notice by remember(line.id) { mutableStateOf<String?>(null) }
@@ -31,6 +41,10 @@ private sealed interface Narration {
     fun play(source: Narration) {
         val token = player.token()
         notice = null
+        val deviceFailure = { notice = devicePlaybackHint }
+        val networkFailure = {
+            notice = "음성을 불러오지 못했어요. 네트워크 연결을 확인한 뒤 다시 눌러 주세요."
+        }
         val finished = {
             val next = book.lines.getOrNull(index + 1)
             if (f.page == StoryPage.READING && f.reading?.position == line.position && f.autoPage && next != null) {
@@ -52,18 +66,29 @@ private sealed interface Narration {
             Narration.Family -> {
                 val job = f.sound ?: return
                 f.request {
-                    val fresh = f.server.status(job.id)
+                    val fresh = try { f.server.status(job.id) }
+                    catch (_: IOException) { networkFailure(); return@request }
                     f.sound = fresh
                     val link = fresh.links[line.id]
-                    if (link != null) player.play(link, token, failed, f.speed, finished)
-                    else notice = "이 문장의 음성을 사용할 수 없어요."
+                    if (link != null) player.play(link, token, deviceFailure, networkFailure, f.speed, finished)
+                    else if (fresh.state != "invalidated") notice = "이 문장의 음성이 아직 준비되지 않았어요."
                 }
             }
-            Narration.Device -> player.speak(line.text, f.speed, failed, finished)
+            Narration.Device -> player.speak(line.text, f.speed, deviceFailure, finished)
             is Narration.Recording -> {
                 val clip = f.clips.find { it.owner == source.owner && it.sentence == line.id } ?: return
-                f.request { player.play(f.server.audio(clip.media), token, failed, f.speed, finished) }
+                f.request {
+                    val bytes = try { f.server.audio(clip.media) }
+                    catch (_: IOException) { networkFailure(); return@request }
+                    player.play(bytes, token, deviceFailure, f.speed, finished)
+                }
             }
+        }
+    }
+    LaunchedEffect(reading.id, line.id, f.listenOnEntry, busy, player.active) {
+        if (!busy && f.listenOnEntry == line.id && player.active) {
+            f.clearEntryPlayback()
+            play(Narration.Family)
         }
     }
     LaunchedEffect(line.id, continuation, busy) {
@@ -77,7 +102,16 @@ private sealed interface Narration {
     AText("${index + 1} / ${book.lines.size} 문장" + (role?.let { " · $it" } ?: ""), 12, true, AirangColors.Primary)
     StoryPageArt(line.text, book.row.title, highlight = f.highlight)
     notice?.let { Notice("음성 안내", it) }
-    if (line.id in f.sound?.links.orEmpty())
+    if (expired) {
+        Notice("가족 음성 재생 기간이 끝났어요", "이 문장에서 음성을 다시 준비하거나 기본 음성 또는 직접 읽기로 계속할 수 있어요.")
+        if (f.voiceSetting.enabled) PrimaryButton("이 문장에서 가족 음성 다시 준비", { player.stop(); notice = null; f.prepare() }, enabled = !busy)
+        else AText("앱 설정에서 새 AI 음성 생성을 켜면 가족 음성을 다시 준비할 수 있어요.", 12)
+    } else if (job?.state == "invalidated") {
+        Notice("이 가족 음성을 사용할 수 없어요", "책 상세의 가족 캐스팅에서 목소리를 다시 확인해 주세요.")
+    } else if (job?.needsRefresh == true && line.id !in job.links) {
+        AText("이 문장의 가족 음성을 준비하고 있어요. 기다리는 동안 직접 읽을 수 있어요.", 12)
+    }
+    if (!expired && line.id in job?.links.orEmpty())
         PrimaryButton("가족 목소리 듣기", { play(Narration.Family) }, enabled = !busy)
     f.clips.filter { it.sentence == line.id }.forEach { clip ->
         val who = f.family.members.find { it.id == clip.owner }?.name ?: "가족"
@@ -86,6 +120,8 @@ private sealed interface Narration {
     }
     if (player.deviceVoiceReady)
         PrimaryButton("기기 기본 음성으로 듣기", { play(Narration.Device) }, secondary = true, enabled = !busy)
+    if (player.deviceVoiceUnavailable)
+        AText("이 기기에 한국어 기본 음성이 없어요. 화면의 문장을 직접 읽거나 기기의 음성 합성 설정에서 한국어 음성을 설치해 주세요.", 12)
     if (index > 0) PrimaryButton("이전 문장", { player.stop(); f.position(book.lines[index - 1].position) }, secondary = true, enabled = !busy)
     if (index < book.lines.lastIndex)
         PrimaryButton("다음 문장", { player.stop(); f.position(book.lines[index + 1].position) }, enabled = !busy)

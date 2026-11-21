@@ -13,13 +13,17 @@ internal data class Book(val row: BookRow, val roles: List<Role>, val lines: Lis
 internal data class Cast(val version: Int, val members: Map<String, String>)
 internal data class Voice(val id: String, val owner: String, val state: String, val simulated: Boolean, val errorCode: String?)
 internal data class Clip(val id: String, val sentence: String, val media: String, val owner: String)
-internal data class Reading(val id: String, val position: Int, val seconds: Int, val version: Int, val completed: Boolean)
+internal data class Reading(val id: String, val position: Int, val seconds: Int, val version: Int, val activityId: String?) {
+    val completed get() = activityId != null
+}
 internal data class SoundJob(val id: String, val state: String, val simulated: Boolean, val links: Map<String, String>,
-    val needsRefresh: Boolean)
+    val needsRefresh: Boolean, val errorCode: String?, val expiresAtMillis: Long?) {
+    val expired get() = state == "invalidated" && errorCode == "CACHE_EXPIRED"
+}
 
 private fun bookRow(o: JSONObject) = BookRow(o.getString("id"), o.getString("title"), o.getString("description"))
 private fun reading(raw: String) = JSONObject(raw).let {
-    Reading(it.getString("id"), it.getInt("position"), it.getInt("elapsedSeconds"), it.getInt("version"), !it.isNull("activityId"))
+    Reading(it.getString("id"), it.getInt("position"), it.getInt("elapsedSeconds"), it.getInt("version"), it.textOrNull("activityId"))
 }
 private fun cast(raw: String) = JSONObject(raw).let {
     Cast(it.getInt("version"), it.getJSONArray("assignments").rows().associate { row -> row.getString("roleId") to row.getString("memberId") })
@@ -37,7 +41,8 @@ private fun job(raw: String) = JSONObject(raw).let { o ->
             .associate { it.getString("sentenceId") to it.getString("audioUrl") }
     val pending = state == "queued" || state == "running" ||
         (state == "partial" && sentences.any { it.optString("state") == "pending" })
-    SoundJob(o.getString("id"), state, o.getBoolean("simulated"), links, pending)
+    val expiresAt = o.textOrNull("expiresAt")?.let { java.time.Instant.parse(it).toEpochMilli() }
+    SoundJob(o.getString("id"), state, o.getBoolean("simulated"), links, pending, o.textOrNull("errorCode"), expiresAt)
 }
 
 internal class StoryServer(private val api: HostedApi, private val family: String) {
