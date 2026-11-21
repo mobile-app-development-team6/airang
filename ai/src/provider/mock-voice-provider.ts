@@ -47,7 +47,14 @@ export class MockVoiceProvider implements VoiceProvider {
    * @param synthesisDelayMs how long each sentence takes, to stand in for the
    *   second or two a real provider needs. Zero answers at once.
    */
-  constructor(private readonly synthesisDelayMs = 0) {}
+  constructor(
+    private readonly synthesisDelayMs = 0,
+    /**
+     * Sentences holding this text fail, every time, so that a story comes out
+     * partly made. Empty fails nothing.
+     */
+    private readonly failText = '',
+  ) {}
 
   private readonly failures = new Map<MockOperation, ProviderError[]>();
 
@@ -117,6 +124,10 @@ export class MockVoiceProvider implements VoiceProvider {
       await new Promise((resolve) =>
         setTimeout(resolve, this.synthesisDelayMs),
       );
+    }
+    // Not retryable: the same text would fail again.
+    if (this.failText && input.text.includes(this.failText)) {
+      throw new ProviderError('INVALID_TEXT');
     }
 
     // Longer text and slower speed give a longer clip, like real speech.

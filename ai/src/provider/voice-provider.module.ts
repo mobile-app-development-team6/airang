@@ -15,8 +15,11 @@ export function createVoiceProvider(
   name: VoiceProviderName,
   mockSynthesisDelayMs = 0,
   elevenLabs?: ElevenLabsOptions,
+  mockFailText = '',
 ): VoiceProvider {
-  if (name === 'mock') return new MockVoiceProvider(mockSynthesisDelayMs);
+  if (name === 'mock') {
+    return new MockVoiceProvider(mockSynthesisDelayMs, mockFailText);
+  }
   if (name === 'elevenlabs') {
     if (!elevenLabs) throw new Error('ElevenLabs settings are missing');
     return new ElevenLabsVoiceProvider(elevenLabs);
@@ -44,6 +47,7 @@ export function createVoiceProvider(
                 log: (message) => logger.warn(message),
               }
             : undefined,
+          config.getOrThrow<string>('MOCK_FAIL_TEXT'),
         );
       },
     },

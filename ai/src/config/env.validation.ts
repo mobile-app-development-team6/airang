@@ -266,6 +266,12 @@ export function validateEnvironment(env: Environment): Environment {
   const jobSubmitWaitMs = integer('JOB_SUBMIT_WAIT_MS', 1000, 0, 4500);
   // Only the mock reads this: a real provider is as slow as it is.
   const mockSynthesisDelayMs = integer('MOCK_SYNTHESIS_DELAY_MS', 0, 0, 10000);
+  // Only the mock reads this: sentences holding the text fail, to rehearse a
+  // story that is only partly made.
+  const mockFailText = env.MOCK_FAIL_TEXT ?? '';
+  if (typeof mockFailText !== 'string' || mockFailText.length > 200) {
+    throw new Error('MOCK_FAIL_TEXT must be at most 200 characters');
+  }
 
   // After this the template is shown. The backend itself waits 5 seconds at most.
   const storyWriterTimeoutMs = integer(
@@ -282,6 +288,7 @@ export function validateEnvironment(env: Environment): Environment {
     VOICE_PROVIDER: voiceProvider,
     ...elevenLabs,
     MOCK_SYNTHESIS_DELAY_MS: mockSynthesisDelayMs,
+    MOCK_FAIL_TEXT: mockFailText,
     STORY_WRITER: storyWriter,
     ...openAi,
     STORY_WRITER_TIMEOUT_MS: storyWriterTimeoutMs,

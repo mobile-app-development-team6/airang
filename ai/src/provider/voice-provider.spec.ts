@@ -327,6 +327,38 @@ describe('MockVoiceProvider with a synthesis delay', () => {
     expect(Date.now() - startedAt).toBeLessThan(1000);
   });
 
+  it('fails the sentences that hold the configured text, and only those', async () => {
+    const provider = createVoiceProvider(
+      'mock',
+      0,
+      undefined,
+      '작은 곰이',
+    ) as MockVoiceProvider;
+    const providerVoiceId = await clone(provider);
+    expect(
+      await codeOf(() =>
+        provider.synthesize({
+          text: '작은 곰이 노란 우산을 들고 길을 나섰어요.',
+          providerVoiceId,
+        }),
+      ),
+    ).toBe('INVALID_TEXT');
+    // The same text fails again: retrying must not get around it.
+    expect(
+      await codeOf(() =>
+        provider.synthesize({
+          text: '작은 곰이 노란 우산을 들고 길을 나섰어요.',
+          providerVoiceId,
+        }),
+      ),
+    ).toBe('INVALID_TEXT');
+    const made = await provider.synthesize({
+      text: '나도 함께 걸어도 될까?',
+      providerVoiceId,
+    });
+    expect(made.durationMs).toBeGreaterThan(0);
+  });
+
   it('passes the delay from the configuration to the mock', async () => {
     const provider = createVoiceProvider('mock', 60) as MockVoiceProvider;
     const providerVoiceId = await clone(provider);

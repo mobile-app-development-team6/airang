@@ -606,3 +606,24 @@ describe('ALLOW_LOCAL_AUDIO_LINKS', () => {
     ).toThrow('ALLOW_LOCAL_AUDIO_LINKS is not allowed in production');
   });
 });
+
+describe('MOCK_FAIL_TEXT', () => {
+  it('is empty unless set', () => {
+    expect(validateEnvironment({ AI_SERVICE_KEY: KEY }).MOCK_FAIL_TEXT).toBe(
+      '',
+    );
+  });
+
+  it('keeps the text and refuses an overlong one', () => {
+    expect(
+      validateEnvironment({ AI_SERVICE_KEY: KEY, MOCK_FAIL_TEXT: '작은 곰이' })
+        .MOCK_FAIL_TEXT,
+    ).toBe('작은 곰이');
+    expect(() =>
+      validateEnvironment({
+        AI_SERVICE_KEY: KEY,
+        MOCK_FAIL_TEXT: 'x'.repeat(201),
+      }),
+    ).toThrow('MOCK_FAIL_TEXT must be at most 200 characters');
+  });
+});
