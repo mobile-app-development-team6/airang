@@ -5,7 +5,7 @@ import { HttpException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import { AudioCache } from '../audio/audio-cache.js';
 import { LocalAudioStorage } from '../audio/audio-storage.js';
-import { toneWav } from '../audio/wav.js';
+import { burstWav, toneWav } from '../audio/wav.js';
 import { IN_MEMORY, openDatabase } from '../database/database.js';
 import type { Database } from '../database/database.js';
 import { DisabledVoiceProvider } from '../provider/disabled-voice-provider.js';
@@ -46,6 +46,8 @@ interface Options {
   minSeconds?: number;
   maxSeconds?: number;
   waitMs?: number;
+  /** False for a host that starts with an empty database every time. */
+  recordsDurable?: boolean;
 }
 
 function setup<P extends VoiceProvider = MockVoiceProvider>(
@@ -53,10 +55,11 @@ function setup<P extends VoiceProvider = MockVoiceProvider>(
 ) {
   const db = options.db ?? openDatabase(IN_MEMORY);
   const provider = (options.provider ?? new MockVoiceProvider()) as P;
-  const values: Record<string, number> = {
+  const values: Record<string, number | boolean> = {
     VOICE_SAMPLE_MIN_SECONDS: options.minSeconds ?? 1,
     VOICE_SAMPLE_MAX_SECONDS: options.maxSeconds ?? 10,
     VOICE_REGISTER_WAIT_MS: options.waitMs ?? 1000,
+    VOICE_RECORDS_DURABLE: options.recordsDurable ?? true,
   };
   const config = {
     getOrThrow: (name: string) => values[name],
@@ -389,13 +392,81 @@ describe('VoicesService.delete', () => {
     expect(provider.callCount('deleteVoice')).toBe(1);
   });
 
-  it('deletes a failed registration without calling the provider', async () => {
+  it('deletes a failed registration after asking the provider whether a voice was left', async () => {
     const { service, provider } = setup();
     provider.failNext('cloneVoice', new ProviderError('UNAVAILABLE'));
     const { voiceId } = await service.register(request());
+    provider.calls.length = 0;
     await service.delete(voiceId);
     expect((await service.get(voiceId)).status).toBe('deleted');
-    expect(provider.callCount('deleteVoice')).toBe(0);
+    expect(provider.calls).toEqual([
+      { operation: 'findVoices', label: `airang-${voiceId}` },
+    ]);
+  });
+
+  it('deletes the voice of a registration whose answer was lost', async () => {
+    // The provider made the voice, and the answer never arrived.
+    class LostAnswer extends MockVoiceProvider {
+      override async cloneVoice(
+        input: CloneVoiceInput,
+      ): Promise<{ providerVoiceId: string }> {
+        await super.cloneVoice(input);
+        throw new ProviderError('TIMEOUT');
+      }
+    }
+    const { service, provider, db } = setup({ provider: new LostAnswer() });
+    const view = await service.register(request());
+    expect(view).toMatchObject({ status: 'failed', errorCode: 'TIMEOUT' });
+    const label = `airang-${view.voiceId}`;
+    const [left] = await provider.findVoices(label);
+    expect(left).toBeDefined();
+    expect(
+      db
+        .prepare(
+          'SELECT provider_voice_id AS id FROM voices WHERE voice_id = ?',
+        )
+        .get(view.voiceId),
+    ).toEqual({ id: null });
+
+    provider.calls.length = 0;
+    await service.delete(view.voiceId);
+    expect(provider.calls).toEqual([
+      { operation: 'findVoices', label },
+      { operation: 'deleteVoice', providerVoiceId: left },
+    ]);
+    expect(await provider.findVoices(label)).toEqual([]);
+    expect((await service.get(view.voiceId)).status).toBe('deleted');
+  });
+
+  it('does not report a failed registration as deleted while the provider cannot be asked', async () => {
+    const { service, provider } = setup();
+    provider.failNext('cloneVoice', new ProviderError('UNAVAILABLE'));
+    const { voiceId } = await service.register(request());
+    provider.failNext('findVoices', new ProviderError('UNAVAILABLE'));
+    expect(await errorOf(() => service.delete(voiceId))).toEqual({
+      status: 503,
+      code: 'VOICE_DELETE_FAILED',
+    });
+    expect(await service.get(voiceId)).toEqual({
+      voiceId,
+      status: 'failed',
+      errorCode: 'DELETION_PENDING',
+    });
+
+    await service.delete(voiceId);
+    expect((await service.get(voiceId)).status).toBe('deleted');
+  });
+
+  it('does not claim deletion of an attempt another provider made, even without its id', async () => {
+    const { service, provider, db } = setup();
+    db.prepare(
+      `INSERT INTO voices VALUES ('v_lost','family-1','key-8','print','failed','elevenlabs',NULL,'TIMEOUT','t','t')`,
+    ).run();
+    expect(await errorOf(() => service.delete('v_lost'))).toEqual({
+      status: 503,
+      code: 'VOICE_DELETE_FAILED',
+    });
+    expect(provider.calls).toEqual([]);
   });
 
   it('does not claim deletion of a voice another provider made', async () => {
@@ -744,5 +815,124 @@ describe('VoicesService after its records are lost', () => {
     );
     expect(second.voiceId).toBe(first.voiceId);
     expect(other.voiceId).not.toBe(first.voiceId);
+  });
+});
+
+// Render's free plan: an empty database on every start. While the service runs
+// with the mock or with no provider, the voices of other days are still held
+// by the real one, and nobody here can be asked about them.
+describe('VoicesService on a host that forgets its records', () => {
+  const UNKNOWN = `v_${'1'.repeat(32)}`;
+
+  it.each([
+    ['the mock', () => new MockVoiceProvider()],
+    ['no provider', () => new DisabledVoiceProvider()],
+  ])(
+    'does not call a voice gone that %s cannot know about',
+    async (_, make) => {
+      const { service, db } = setup({
+        provider: make(),
+        recordsDurable: false,
+      });
+      // The backend marks a voice failed on this 404, and deleted on the next.
+      expect(await errorOf(() => service.get(UNKNOWN))).toEqual({
+        status: 503,
+        code: 'VOICE_LOOKUP_FAILED',
+      });
+      expect(await errorOf(() => service.delete(UNKNOWN))).toEqual({
+        status: 503,
+        code: 'VOICE_LOOKUP_FAILED',
+      });
+      expect(rowCount(db)).toBe(0);
+    },
+  );
+
+  it('does not record a cancellation it cannot carry out', async () => {
+    const { service, db } = setup({ recordsDurable: false });
+    expect(await errorOf(() => service.cancel('family-1', 'key-1'))).toEqual({
+      status: 503,
+      code: 'VOICE_LOOKUP_FAILED',
+    });
+    expect(rowCount(db)).toBe(0);
+  });
+
+  it('still knows the voices it registered itself', async () => {
+    const { service } = setup({ recordsDurable: false });
+    const { voiceId } = await service.register(request());
+    expect(await service.get(voiceId)).toEqual({ voiceId, status: 'ready' });
+    await service.delete(voiceId);
+    expect(await service.get(voiceId)).toEqual({ voiceId, status: 'deleted' });
+  });
+
+  it('still says not found for an id it could never have issued', async () => {
+    const { service } = setup({ recordsDurable: false });
+    expect(await errorOf(() => service.get('v_real'))).toEqual({
+      status: 404,
+      code: 'VOICE_NOT_FOUND',
+    });
+  });
+
+  it('says not found when a provider that keeps its voices has none', async () => {
+    class Keeping extends MockVoiceProvider {
+      override readonly keepsVoices = true;
+    }
+    const { service } = setup({
+      provider: new Keeping(),
+      recordsDurable: false,
+    });
+    expect(await errorOf(() => service.get(UNKNOWN))).toEqual({
+      status: 404,
+      code: 'VOICE_NOT_FOUND',
+    });
+  });
+
+  it('says not found as before where the records are kept', async () => {
+    const { service } = setup({ provider: new DisabledVoiceProvider() });
+    expect(await errorOf(() => service.get(UNKNOWN))).toEqual({
+      status: 404,
+      code: 'VOICE_NOT_FOUND',
+    });
+  });
+});
+
+describe('VoicesService and a sample without speech', () => {
+  /** Stands for a provider that really clones: only the mock is simulated. */
+  class Cloning extends MockVoiceProvider {
+    override readonly simulated = false;
+  }
+  const sampleOf = (wav: Buffer) =>
+    request({ sampleBase64: wav.toString('base64') });
+
+  it('refuses a tone before the provider is called', async () => {
+    const { service, provider, db } = setup({ provider: new Cloning() });
+    expect(
+      await errorOf(() => service.register(sampleOf(toneWav(2000, 220)))),
+    ).toEqual({ status: 400, code: 'SAMPLE_NOT_SPEECH' });
+    expect(provider.calls).toEqual([]);
+    expect(rowCount(db)).toBe(0);
+  });
+
+  it('refuses a recording with nothing in it', async () => {
+    const { service } = setup({ provider: new Cloning() });
+    const silent = Buffer.from(toneWav(2000, 220));
+    silent.fill(0, 44);
+    expect(await errorOf(() => service.register(sampleOf(silent)))).toEqual({
+      status: 400,
+      code: 'SAMPLE_NOT_SPEECH',
+    });
+  });
+
+  it('registers a sample that sounds in syllables', async () => {
+    const { service } = setup({ provider: new Cloning() });
+    expect((await service.register(sampleOf(burstWav(2000, 220)))).status).toBe(
+      'ready',
+    );
+  });
+
+  it('lets the mock take a tone, as its tests and rehearsals send', async () => {
+    const { service } = setup();
+    expect((await service.register(sampleOf(toneWav(2000, 220)))).status).toBe(
+      'ready',
+    );
   });
 });

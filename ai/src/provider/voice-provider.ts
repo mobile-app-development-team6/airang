@@ -30,6 +30,8 @@ export class ProviderError extends Error {
     public readonly code: ProviderErrorCode,
     /** Whether sending the same request again can succeed. */
     public readonly retryable: boolean = RETRYABLE.has(code),
+    /** How long the vendor asked us to wait before the next attempt, if it said. */
+    public readonly retryAfterMs?: number,
   ) {
     super(code);
     this.name = 'ProviderError';
@@ -65,6 +67,12 @@ export interface VoiceProvider {
    * changing the model must change this value.
    */
   readonly model: string;
+  /**
+   * True when findVoices asks a vendor that keeps every voice it was given.
+   * False when there is no such list to ask: an empty answer then does not
+   * say that the voice does not exist.
+   */
+  readonly keepsVoices: boolean;
 
   /** Creates a voice from a recording and returns the vendor's id for it. */
   cloneVoice(input: CloneVoiceInput): Promise<{ providerVoiceId: string }>;

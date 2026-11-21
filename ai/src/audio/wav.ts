@@ -22,6 +22,23 @@ const EXTENSIBLE = 0xfffe;
 
 /** Reads the header of a PCM WAV. Throws WavFormatError for anything else. */
 export function readWavInfo(buffer: Buffer): WavInfo {
+  const {
+    dataOffset: _dataOffset,
+    encoding: _encoding,
+    ...info
+  } = locateWavData(buffer);
+  return info;
+}
+
+export interface WavData extends WavInfo {
+  /** Where the samples start in the buffer. */
+  dataOffset: number;
+  /** 1 for plain PCM. 0xfffe when the real encoding is named further on. */
+  encoding: number;
+}
+
+/** Like readWavInfo, and also says where the samples are. */
+export function locateWavData(buffer: Buffer): WavData {
   if (
     buffer.length < 12 ||
     buffer.toString('latin1', 0, 4) !== 'RIFF' ||
@@ -32,6 +49,7 @@ export function readWavInfo(buffer: Buffer): WavInfo {
 
   let format: Omit<WavInfo, 'dataBytes' | 'durationMs'> | null = null;
   let blockAlign = 0;
+  let encoding = 0;
   let offset = 12;
   // Chunks may come in any order and recorders add extra ones (LIST, fact).
   while (offset + 8 <= buffer.length) {
@@ -43,7 +61,7 @@ export function readWavInfo(buffer: Buffer): WavInfo {
       if (size < 16 || start + 16 > buffer.length) {
         throw new WavFormatError('format chunk is truncated');
       }
-      const encoding = buffer.readUInt16LE(start);
+      encoding = buffer.readUInt16LE(start);
       if (encoding !== PCM && encoding !== EXTENSIBLE) {
         throw new WavFormatError('only PCM WAV is supported');
       }
@@ -70,6 +88,8 @@ export function readWavInfo(buffer: Buffer): WavInfo {
         ...format,
         dataBytes,
         durationMs: Math.round((frames / format.sampleRate) * 1000),
+        dataOffset: start,
+        encoding,
       };
     }
     offset = start + size + (size % 2); // chunks are padded to an even size
@@ -107,6 +127,32 @@ export function pcmToWav(pcm: Buffer, sampleRate: number): Buffer {
   buffer.writeUInt32LE(dataBytes, 40);
   pcm.copy(buffer, HEADER_BYTES, 0, dataBytes);
   return buffer;
+}
+
+/**
+ * A tone that comes and goes several times a second, the way speech comes in
+ * syllables. It is what the speech check lets through (speech-check.ts), for
+ * tests that register a voice with a provider that is not the mock.
+ */
+export function burstWav(
+  durationMs: number,
+  frequencyHz: number,
+  sampleRate = 16000,
+): Buffer {
+  const length = Math.max(1, Math.round((durationMs / 1000) * sampleRate));
+  const period = Math.round(sampleRate * 0.3);
+  const sounding = Math.round(sampleRate * 0.18);
+  const fade = Math.round(sampleRate * 0.01);
+  const samples = new Int16Array(length);
+  for (let index = 0; index < length; index += 1) {
+    const within = index % period;
+    if (within >= sounding) continue;
+    const gain = Math.min(1, within / fade, (sounding - 1 - within) / fade);
+    samples[index] = Math.round(
+      Math.sin((2 * Math.PI * frequencyHz * index) / sampleRate) * 6000 * gain,
+    );
+  }
+  return encodeWav(samples, sampleRate);
 }
 
 /** A quiet sine tone with short fades, as a stand-in for speech. */

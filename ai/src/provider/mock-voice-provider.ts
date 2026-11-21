@@ -33,8 +33,10 @@ const MOCK_VOICE_ID = /^mock_[0-9a-f]{32}$/;
  */
 export class MockVoiceProvider implements VoiceProvider {
   readonly name = 'mock';
-  readonly simulated = true;
+  readonly simulated: boolean = true;
   readonly model: string = 'mock-tone-v1';
+  /** Its list is this process's memory, which a restart empties. */
+  readonly keepsVoices: boolean = false;
 
   /** Every call that reached the provider, including the ones that failed. */
   readonly calls: MockCall[] = [];

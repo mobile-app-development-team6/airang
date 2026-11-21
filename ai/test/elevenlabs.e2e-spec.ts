@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
-import { readWavInfo, toneWav } from '../src/audio/wav.js';
+import { burstWav, readWavInfo, toneWav } from '../src/audio/wav.js';
 
 const KEY = 'e2e-only-service-key-0001';
 const VENDOR_KEY = 'e2e-only-elevenlabs-key-0001';
@@ -211,7 +211,8 @@ describe('ElevenLabs provider behind the routes (e2e)', () => {
       [method](`/v1/${path}`)
       .set('Authorization', `Bearer ${KEY}`);
 
-  const sample = toneWav(1500, 220);
+  // In bursts, like syllables: a plain tone is refused before the vendor is asked.
+  const sample = burstWav(1500, 220);
 
   const register = async (key: string) => {
     const created = await api('post', 'voices')
@@ -299,6 +300,32 @@ describe('ElevenLabs provider behind the routes (e2e)', () => {
       simulated: false,
     });
     expect(JSON.stringify(status.body)).not.toContain(VENDOR_KEY);
+  });
+
+  it('says without a key that the voices are real', async () => {
+    await request(app.getHttpServer())
+      .get('/v1/health')
+      .expect(200)
+      .expect({ status: 'ok', service: 'airang-ai', simulated: false });
+  });
+
+  it('refuses a sample without speech before the vendor is asked', async () => {
+    // A 61 second tone once came back from the real vendor as a ready voice.
+    const refused = await api('post', 'voices')
+      .send({
+        familyId: 'family-kim',
+        sampleMediaId: 'media-tone',
+        idempotencyKey: 'voice-tone',
+        sampleBase64: toneWav(1500, 220).toString('base64'),
+        sampleContentType: 'audio/wav',
+      })
+      .expect(400);
+    expect(refused.body).toEqual({
+      statusCode: 400,
+      code: 'SAMPLE_NOT_SPEECH',
+      message: 'Sample is a steady sound, not speech',
+    });
+    expect(vendor.calls).toHaveLength(0);
   });
 
   it('uploads the sample under our own id and nothing about the family', async () => {
@@ -475,7 +502,8 @@ describe('ElevenLabs voices after the service lost its database (e2e)', () => {
   let app: NestExpressApplication | undefined;
   let starts = 0;
 
-  const sample = toneWav(1500, 220);
+  // In bursts, like syllables: a plain tone is refused before the vendor is asked.
+  const sample = burstWav(1500, 220);
 
   const api = (method: 'get' | 'post' | 'delete', path: string) =>
     request(app!.getHttpServer())

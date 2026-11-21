@@ -133,6 +133,7 @@ async function vendorFailureOf(response: Response): Promise<VendorFailure> {
 export class ElevenLabsVoiceProvider implements VoiceProvider {
   readonly name = 'elevenlabs';
   readonly simulated = false;
+  readonly keepsVoices = true;
   readonly model: string;
 
   private readonly apiKey: string;
