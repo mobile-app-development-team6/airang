@@ -69,15 +69,22 @@ function addVoice(
 }
 
 function setup<P extends VoiceProvider = MockVoiceProvider>(
-  options: { provider?: P; db?: Database; waitMs?: number } = {},
+  options: {
+    provider?: P;
+    db?: Database;
+    waitMs?: number;
+    audioBaseUrl?: string;
+    allowLocalAudioLinks?: boolean;
+  } = {},
 ) {
   const fresh = !options.db;
   const db = options.db ?? openDatabase(IN_MEMORY);
   const provider = (options.provider ?? new MockVoiceProvider()) as P;
-  const values: Record<string, number> = {
+  const values: Record<string, number | boolean> = {
     TTS_CONCURRENCY: 3,
     TTS_RETRY_BASE_MS: 0,
     JOB_SUBMIT_WAIT_MS: options.waitMs ?? 1000,
+    ALLOW_LOCAL_AUDIO_LINKS: options.allowLocalAudioLinks ?? false,
   };
   const config = {
     getOrThrow: (name: string) => values[name],
@@ -88,7 +95,11 @@ function setup<P extends VoiceProvider = MockVoiceProvider>(
     provider,
     new SentenceAudioService(db, provider, cache, config),
     cache,
-    new AudioUrlSigner('https://audio.example.test/v1', KEY, 300),
+    new AudioUrlSigner(
+      options.audioBaseUrl ?? 'https://audio.example.test/v1',
+      KEY,
+      300,
+    ),
     config,
   );
   service.onModuleInit();
@@ -254,6 +265,79 @@ describe('StoryJobsService.create', () => {
     ]);
     expect(stored).not.toContain('호랑이');
     expect(stored).not.toContain('떡');
+  });
+});
+
+describe('StoryJobsService and the audio address', () => {
+  it('refuses a job before making anything when the backend would refuse the links', async () => {
+    const { service, provider, db } = setup({
+      audioBaseUrl: 'http://localhost:4000/v1',
+    });
+    try {
+      await service.create(request());
+      throw new Error('expected the service to reject');
+    } catch (error) {
+      const http = error as HttpException;
+      expect(http.getStatus()).toBe(503);
+      const body = http.getResponse() as { code: string; message: string };
+      expect(body.code).toBe('AUDIO_ADDRESS_NOT_USABLE');
+      expect(body.message).toContain('No sentence was made');
+      expect(body.message).toContain(
+        'AUDIO_PUBLIC_BASE_URL is http://localhost:4000',
+      );
+      expect(body.message).toContain('AI_AUDIO_HOSTS');
+    }
+    // Nothing was asked of the provider and nothing was stored: the same
+    // request is refused again instead of finding a job.
+    expect(provider.calls).toHaveLength(0);
+    expect(
+      db.prepare('SELECT COUNT(*) AS n FROM story_jobs').get(),
+    ).toMatchObject({ n: 0 });
+    expect(await errorOf(() => service.create(request()))).toEqual({
+      status: 503,
+      code: 'AUDIO_ADDRESS_NOT_USABLE',
+    });
+  });
+
+  it('refuses an https address on another port as well', async () => {
+    const { service, provider } = setup({
+      audioBaseUrl: 'https://localhost:8443/v1',
+    });
+    expect(await errorOf(() => service.create(request()))).toEqual({
+      status: 503,
+      code: 'AUDIO_ADDRESS_NOT_USABLE',
+    });
+    expect(provider.calls).toHaveLength(0);
+  });
+
+  it('makes the story anyway when local links are allowed', async () => {
+    const { service } = setup({
+      audioBaseUrl: 'http://localhost:4000/v1',
+      allowLocalAudioLinks: true,
+    });
+    const job = await service.create(request());
+    expect(job.status).toBe('completed');
+    expect(
+      job.sentences[0].audioUrl?.startsWith('http://localhost:4000/v1/audio/'),
+    ).toBe(true);
+  });
+
+  it('still answers for a job that was made before the address changed', async () => {
+    const path = join(directory, 'address-change.sqlite');
+    const first = openDatabase(path);
+    addVoice(first, MOM, 'ready', '1');
+    addVoice(first, DAD, 'ready', '2');
+    const made = await setup({ db: first }).service.create(request());
+    first.close();
+
+    const second = openDatabase(path);
+    const after = setup({
+      db: second,
+      audioBaseUrl: 'http://localhost:4000/v1',
+    });
+    expect((await after.service.create(request())).jobId).toBe(made.jobId);
+    expect(after.provider.calls).toHaveLength(0);
+    second.close();
   });
 });
 

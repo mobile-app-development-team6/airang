@@ -30,8 +30,11 @@ export class AiExceptionFilter implements ExceptionFilter {
       typeof details.code === 'string' && /^[A-Z0-9_]{1,80}$/.test(details.code)
         ? details.code
         : (DEFAULT_CODES[status] ?? 'INTERNAL_ERROR');
+    // A 5xx we raised ourselves with a code says what the operator has to fix.
+    // Any other 5xx may carry details that must not leave the service.
+    const ours = typeof details.code === 'string' && code === details.code;
     const message =
-      status >= 500
+      status >= 500 && !ours
         ? 'Internal server error'
         : typeof details.message === 'string' || Array.isArray(details.message)
           ? details.message

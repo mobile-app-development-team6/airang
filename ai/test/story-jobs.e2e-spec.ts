@@ -95,6 +95,15 @@ describe('Story job routes (e2e)', () => {
     await server.get('/v1/story-jobs/j_any').expect(401);
   });
 
+  it('says in the status that story jobs are accepted, and which host the links carry', async () => {
+    const response = await api('get', 'status').expect(200);
+    expect((response.body as { audioLinks: unknown }).audioLinks).toEqual({
+      host: 'audio.example.test',
+      storyJobs: 'accepted',
+      problem: null,
+    });
+  });
+
   it('creates a job, reports every sentence, and serves the audio by link', async () => {
     const created = await api('post', 'story-jobs')
       .set('Idempotency-Key', 'job-1')

@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { audioAddressProblem } from '../audio/audio-address.js';
 import { AudioCache } from '../audio/audio-cache.js';
 import { AudioUrlSigner } from '../audio/audio-url.js';
 import {
@@ -70,6 +71,8 @@ export class StoryJobsService implements OnModuleInit {
   /** Jobs being generated in this process, by jobId. They never reject. */
   private readonly running = new Map<string, Promise<void>>();
   private readonly submitWaitMs: number;
+  /** Why the backend would refuse this service's audio links, or null. */
+  private readonly addressProblem: string | null;
 
   constructor(
     @Inject(DATABASE) db: Database,
@@ -82,6 +85,9 @@ export class StoryJobsService implements OnModuleInit {
   ) {
     this.jobs = new StoryJobRepository(db);
     this.submitWaitMs = config.getOrThrow<number>('JOB_SUBMIT_WAIT_MS');
+    this.addressProblem = config.getOrThrow<boolean>('ALLOW_LOCAL_AUDIO_LINKS')
+      ? null
+      : audioAddressProblem(signer.baseUrl);
   }
 
   onModuleInit(): void {
@@ -108,6 +114,17 @@ export class StoryJobsService implements OnModuleInit {
       throw new ServiceUnavailableException({
         code: 'PROVIDER_DISABLED',
         message: 'No voice provider is configured',
+      });
+    }
+    // Before anything is made: the backend would refuse every link of this
+    // job, and a real provider would have been paid for all of them by then.
+    if (this.addressProblem) {
+      this.logger.warn(
+        `story job refused before any sentence was made: ${this.addressProblem}`,
+      );
+      throw new ServiceUnavailableException({
+        code: 'AUDIO_ADDRESS_NOT_USABLE',
+        message: `No sentence was made. ${this.addressProblem}`,
       });
     }
 
