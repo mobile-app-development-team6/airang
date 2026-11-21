@@ -9,7 +9,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
+import { SkipThrottle, Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { AuthGuard, CurrentPrincipal } from './auth.guard.js';
 import type { Principal } from './auth.service.js';
 import { AuthService } from './auth.service.js';
@@ -32,7 +32,11 @@ export class IdentityController {
     @Inject(PoliciesService) private readonly policies: PoliciesService,
     @Inject(RecoveryService) private readonly recovery: RecoveryService,
   ) {}
-  @Get('auth/options') @Header('Cache-Control', 'no-store') options() {
+  // Read before every sign-in screen; it returns configuration only.
+  @Get('auth/options')
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
+  @Header('Cache-Control', 'no-store')
+  options() {
     return this.policies.options();
   }
   @Post('auth/google/challenges') challenge() {
@@ -48,7 +52,11 @@ export class IdentityController {
   link(@CurrentPrincipal() p: Principal, @Body() b: GoogleLinkDto) {
     return this.auth.linkGoogle(p.user.id, b);
   }
+  // The app reads these two with every reload of the account, also after
+  // each save. They are signed-in reads like any other and are not counted
+  // against the limit that guards sign-in, linking and reset below.
   @Get('users/me/auth-methods')
+  @SkipThrottle()
   @Header('Cache-Control', 'private, no-store')
   @UseGuards(AuthGuard)
   @ApiBearerAuth()
@@ -56,6 +64,7 @@ export class IdentityController {
     return this.auth.methods(p.user.id);
   }
   @Get('users/me/consents')
+  @SkipThrottle()
   @Header('Cache-Control', 'private, no-store')
   @UseGuards(AuthGuard)
   @ApiBearerAuth()
