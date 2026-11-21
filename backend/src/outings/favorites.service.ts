@@ -47,4 +47,18 @@ export class FamilyFavoritesService {
         );
     });
   }
+  async status(familyId: string, userId: string, contentId: string) {
+    await this.families.requireMember(familyId, userId);
+    const [row] = await this.db.query(
+      `SELECT c.id AS "contentId",EXISTS(SELECT 1 FROM family_place_favorites f WHERE f.family_id=$1 AND f.content_id=c.id) AS favorite
+       FROM catalog_items c WHERE c.id=$2 AND c.kind='place' AND c.published=true`,
+      [familyId, contentId],
+    );
+    if (!row)
+      throw new NotFoundException({
+        code: 'CONTENT_NOT_FOUND',
+        message: 'Published place not found',
+      });
+    return row;
+  }
 }
