@@ -35,8 +35,32 @@ describe('legal pages', () => {
       authSettings({ AUTH_POLICY_DOCUMENTS: policies('v1') }),
     ).toThrow('approved legal page');
     expect(() =>
-      authSettings({ AUTH_POLICY_DOCUMENTS: policies('draft-2026-11-19') }),
+      authSettings({
+        AUTH_POLICY_DOCUMENTS: policies(legalDocuments.privacy.version),
+      }),
     ).toThrow('approved legal page');
+  });
+  it('says where a registered voice goes and does not call the deployed integrations disabled', () => {
+    const privacy = legalHtml('privacy');
+    expect(privacy).toContain('ElevenLabs(미국)');
+    expect(privacy).toContain(
+      'AIRANG AI 서비스는 녹음 원본을 저장하지 않습니다',
+    );
+    expect(privacy).toContain(
+      '목소리를 삭제하거나 탈퇴할 때까지 ElevenLabs 계정에 남습니다',
+    );
+    expect(privacy).toContain('동화 문장의 글도 ElevenLabs로 전송됩니다');
+    // What was not verified stays an open item instead of a promise.
+    expect(privacy).toContain(
+      'ElevenLabs가 전송받은 녹음과 문장을 자체적으로 얼마나 보관하는지는 확인하지 못했습니다',
+    );
+    expect(privacy).toContain('약관·계약으로 검증한 내용이 아닙니다');
+    expect(privacy).not.toContain('현재 배포에서는 비활성');
+    expect(privacy).not.toContain('현재 배포 설정에는 활성 값이 없습니다');
+    expect(privacy).not.toMatch(/학습에 (사용|이용)되지 않/);
+    expect(legalHtml('terms')).toContain(
+      '현재 배포에서는 AI 음성이 켜져 있고 공개 후기는 꺼져 있습니다',
+    );
   });
   it('does not promise physical child deletion or unverified backup and log retention', () => {
     expect(legalHtml('terms')).toContain('숨기는 방식');

@@ -8,7 +8,7 @@ QA Q01: `AUTH_REQUIRE_POLICY_DOCUMENTS=false`(기본값)는 수업용 모드입�
 
 ## 1. 정식 약관 문서 게시
 
-NestJS가 `/legal/terms`와 `/legal/privacy`에 모바일용 검토 초안을 제공합니다. 두 페이지의 현재 버전은 `draft-2026-11-19`, 시행일은 **확정 전**입니다. 수업 프로젝트에서는 `AUTH_POLICY_DOCUMENTS`를 비워 두어도 `/auth/options`가 `registrationEnabled=true`, `policies=[]`를 반환하고 이메일·Google 신규 가입이 가능합니다. 이때 동의 UI는 표시되지 않으며 동의 기록도 생성하지 않습니다. 검토 초안을 동의 문서로 등록하지 않습니다. 정식 공개로 전환한다면 운영·법률 검토와 문서 버전별 보관이 먼저 필요합니다.
+NestJS가 `/legal/terms`와 `/legal/privacy`에 모바일용 검토 초안을 제공합니다. 두 페이지의 현재 버전은 `draft-2026-11-22`, 시행일은 **확정 전**입니다. 수업 프로젝트에서는 `AUTH_POLICY_DOCUMENTS`를 비워 두어도 `/auth/options`가 `registrationEnabled=true`, `policies=[]`를 반환하고 이메일·Google 신규 가입이 가능합니다. 이때 동의 UI는 표시되지 않으며 동의 기록도 생성하지 않습니다. 검토 초안을 동의 문서로 등록하지 않습니다. 정식 공개로 전환한다면 운영·법률 검토와 문서 버전별 보관이 먼저 필요합니다.
 
 최종 문서를 승인하고 두 페이지의 초안 표시·TODO·버전·시행일을 갱신해 배포한 뒤 Render → `airang-backend` → Environment에서 `AUTH_POLICY_DOCUMENTS`를 **한 줄 JSON 배열**로 입력합니다. 아래 URL은 현재 배포 주소를 사용한 예시이며, `v1`은 실제 페이지에 표시한 확정 버전과 반드시 같아야 합니다. 현재 초안 버전 또는 페이지와 다른 버전을 설정하면 서버의 환경 검증이 실패합니다.
 
