@@ -49,7 +49,7 @@ export const operationContracts: Record<string, OperationContract> = {
     '먼저 기존 계정으로 로그인합니다. 현재 비밀번호와 새 Google challengeId·idToken으로 재확인합니다. Google 이메일과 현재 계정 이메일이 일치해야 하며 다른 계정에 연결된 Google ID는 사용할 수 없습니다.',
     'GoogleLinked',
     {
-      401: 'INVALID_CREDENTIALS 또는 GOOGLE_TOKEN_INVALID',
+      401: 'INVALID_CREDENTIALS(현재 비밀번호 불일치) 또는 GOOGLE_TOKEN_INVALID. 세션 토큰이 유효하지 않으면 INVALID_TOKEN',
       409: 'GOOGLE_ACCOUNT_CONFLICT',
       503: 'GOOGLE_NOT_CONFIGURED',
       429: '인증 요청 횟수 초과',
@@ -145,10 +145,10 @@ export const operationContracts: Record<string, OperationContract> = {
   ],
   AuthController_refresh: [
     '로그인 토큰 갱신',
-    '현재 refreshToken을 보내 새 토큰 쌍을 받습니다. 갱신 시 기존 토큰 쌍은 폐기되므로 새 토큰 둘 다 저장하세요.',
+    '현재 refreshToken을 보내 새 토큰 쌍을 받습니다. 갱신 시 기존 토큰 쌍은 폐기되므로 새 토큰 둘 다 저장하세요. 응답을 받지 못했다면 같은 refreshToken을 30초 안에 다시 보내 새 쌍을 받을 수 있습니다(직전 갱신에 쓴 토큰에 한함). 그 밖에 이미 사용한 토큰을 다시 보내면 재사용으로 보고 세션 전체를 폐기합니다.',
     'TokenResponse',
     {
-      401: '유효하지 않거나 이미 사용된 refreshToken',
+      401: 'INVALID_TOKEN: 유효하지 않거나 만료·폐기·재사용된 refreshToken. 다시 로그인해야 합니다.',
       429: '인증 요청 횟수 초과',
     },
   ],
@@ -539,6 +539,7 @@ export const operationContracts: Record<string, OperationContract> = {
     '현재 password 또는 새 Google idToken·challengeId 중 하나와 confirm=true로 재인증합니다. Google 토큰은 이 계정에 연결된 subject와 일치해야 합니다. 세션은 즉시 폐기됩니다. 다른 구성원이 있는 가족의 마지막 owner는 권한을 이전해야 합니다. 응답의 id와 receipt를 보관하여 삭제 상태를 조회하세요.',
     'AccountDeletionReceipt',
     {
+      401: 'INVALID_CREDENTIALS: 재인증 비밀번호 또는 Google 계정이 맞지 않음. 세션은 유지됩니다. 토큰 자체가 유효하지 않으면 INVALID_TOKEN',
       409: 'TRANSFER_FAMILY_OWNERSHIP 또는 ACCOUNT_CHANGED_RETRY',
       503: 'GOOGLE_NOT_CONFIGURED: Google 재인증 설정 미완료',
       429: '탈퇴 요청은 분당 5회로 제한됩니다.',

@@ -175,6 +175,12 @@ describe('auth over HTTP with isolated PostgreSQL', () => {
       .get('/api/v1/users/me')
       .set('Authorization', `Bearer ${rotated.body.accessToken}`)
       .expect(200);
+    // A repeat right after the rotation is a lost response (see
+    // session-tokens.api-test.mjs); past that window it is a replay.
+    await source.query(
+      "UPDATE consumed_refresh_tokens SET consumed_at=now()-interval '31 seconds' WHERE token_hash=$1",
+      [tokenHash(initial.refreshToken)],
+    );
     await request(http)
       .post('/api/v1/auth/refresh')
       .send({ refreshToken: initial.refreshToken })
@@ -188,7 +194,7 @@ describe('auth over HTTP with isolated PostgreSQL', () => {
       .send({ refreshToken: rotated.body.refreshToken })
       .expect(401);
   });
-  it('limits concurrent refresh to one rotation and detects replay', async () => {
+  it('serializes concurrent refresh of one token and keeps only the later pair valid', async () => {
     const login = (
       await request(http)
         .post('/api/v1/auth/login')
@@ -203,13 +209,29 @@ describe('auth over HTTP with isolated PostgreSQL', () => {
         .post('/api/v1/auth/refresh')
         .send({ refreshToken: login.refreshToken }),
     ]);
-    expect(results.map((r) => r.status).sort((a, b) => a - b)).toEqual([
-      200, 401,
-    ]);
-    const winner = results.find((r) => r.status === 200).body;
+    // The second request finds the token just consumed by the first and is
+    // answered like a retry after a lost response: it replaces the first pair.
+    expect(results.map((r) => r.status)).toEqual([200, 200]);
+    const access = [];
+    for (const result of results)
+      access.push(
+        (
+          await request(http)
+            .get('/api/v1/users/me')
+            .set('Authorization', `Bearer ${result.body.accessToken}`)
+        ).status,
+      );
+    expect([...access].sort((a, b) => a - b)).toEqual([200, 401]);
+    const replaced = results[access.indexOf(401)].body;
+    const kept = results[access.indexOf(200)].body;
+    // A client that kept the replaced pair replays it later: the session ends.
+    await request(http)
+      .post('/api/v1/auth/refresh')
+      .send({ refreshToken: replaced.refreshToken })
+      .expect(401);
     await request(http)
       .get('/api/v1/users/me')
-      .set('Authorization', `Bearer ${winner.accessToken}`)
+      .set('Authorization', `Bearer ${kept.accessToken}`)
       .expect(401);
   });
   it('enforces expiry and makes logout invalidate both tokens', async () => {
