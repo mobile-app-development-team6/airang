@@ -1,10 +1,10 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Equals, IsString, Length, ValidateIf, IsUUID } from 'class-validator';
 export class DeleteAccountDto {
-  @ApiPropertyOptional({ writeOnly: true, minLength: 12, maxLength: 128 })
+  @ApiPropertyOptional({ writeOnly: true, minLength: 8, maxLength: 128 })
   @ValidateIf((_o, v) => v !== undefined)
   @IsString()
-  @Length(12, 128)
+  @Length(8, 128)
   password?: string;
   @ApiPropertyOptional({ writeOnly: true, maxLength: 8192 })
   @ValidateIf((_o, v) => v !== undefined)

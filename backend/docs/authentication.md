@@ -10,7 +10,7 @@
 | POST | `/auth/logout` | Bearer access token의 세션 폐기, 204 |
 | GET | `/users/me` | Bearer access token의 `{id,email,displayName}`, 200 |
 
-등록·로그인·refresh 응답은 `{accessToken,refreshToken,expiresIn:900,user:{id,email,displayName}}`입니다. 이메일은 trim/lowercase 후 검증하며 비밀번호는 12~128자, 표시 이름은 trim 후 1~80자입니다. DTO에 정의하지 않은 userId·role 등의 입력은 400으로 거부합니다. 비밀번호 해시·DB 세션 hash는 응답하지 않습니다. Swagger에 실제 route와 Bearer 인증, write-only 비밀번호 schema를 기록했습니다.
+등록·로그인·refresh 응답은 `{accessToken,refreshToken,expiresIn:900,user:{id,email,displayName}}`입니다. 이메일은 trim/lowercase 후 검증하며 비밀번호는 8~128자, 표시 이름은 trim 후 1~80자입니다. DTO에 정의하지 않은 userId·role 등의 입력은 400으로 거부합니다. 비밀번호 해시·DB 세션 hash는 응답하지 않습니다. Swagger에 실제 route와 Bearer 인증, write-only 비밀번호 schema를 기록했습니다.
 
 비밀번호는 개별 난수 salt와 scrypt(N=131072,r=8,p=1,64-byte key,256MiB memory ceiling)로 해시합니다. 로그인에서 없는 이메일도 동일한 scrypt 연산을 수행하고 잘못된 비밀번호와 같은 공개 오류를 반환합니다. 등록 이메일 중복은 409 `EMAIL_EXISTS`이며 DB unique constraint가 동시 요청도 제한합니다.
 

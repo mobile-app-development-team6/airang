@@ -81,7 +81,7 @@ export const operationContracts: Record<string, OperationContract> = {
   ],
   IdentityController_confirm: [
     '새 비밀번호 저장',
-    '메일의 일회용 token과 12~128자 새 password를 보냅니다. 성공 시 기존 access/refresh 세션을 모두 폐기합니다. 이미 사용·만료된 토큰은 400이며 Google 계정도 비밀번호를 설정할 수 있습니다.',
+    '메일의 일회용 token과 8~128자 새 password를 보냅니다. 성공 시 기존 access/refresh 세션을 모두 폐기합니다. 이미 사용·만료된 토큰은 400이며 Google 계정도 비밀번호를 설정할 수 있습니다.',
     undefined,
     { 503: 'PASSWORD_RESET_NOT_CONFIGURED', 429: '인증 요청 횟수 초과' },
   ],

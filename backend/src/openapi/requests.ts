@@ -15,7 +15,7 @@ const fields: Record<string, readonly [string, unknown?]> = {
   accepted: ['해당 버전의 문서에 대한 실제 동의 여부', true],
   email: ['로그인 이메일 (앞뒤 공백 제거·소문자 저장)', 'parent@example.com'],
   password: [
-    '비밀번호 (12~128자); 예시는 실제 계정이 아닙니다.',
+    '비밀번호 (8~128자); 예시는 실제 계정이 아닙니다.',
     'Example-only-password-123!',
   ],
   displayName: ['표시 이름 (1~80자)', '보호자'],

@@ -150,25 +150,47 @@ it('requires the same published document versions for new email and Google regis
   }
 });
 
-it('accepts class-project registration without policies and enforces the unchanged password limits', async () => {
-  const c = await createApiContext('classpolicy');
+it('accepts class-project registration without policies and enforces the 8 to 128 character password limits', async () => {
+  const tokens = new Map();
+  const c = await createApiContext('classpolicy', {
+    config: { GOOGLE_CLIENT_IDS: audience },
+    googleIdentity: {
+      async verify(token) {
+        return tokens.get(token);
+      },
+    },
+  });
   try {
     const call = (m, p) => request(c.http)[m]('/api/v1' + p);
     expect((await call('get', '/auth/options').expect(200)).body).toMatchObject(
       { registrationEnabled: true, policies: [] },
     );
-    for (const length of [11, 129])
+    for (const length of [7, 129])
       await call('post', '/auth/register')
         .send({ ...account, password: 'a'.repeat(length) })
         .expect(400);
     const user = (
       await call('post', '/auth/register')
-        .send({ ...account, password: 'a'.repeat(12) })
+        .send({ ...account, password: 'a'.repeat(8) })
         .expect(201)
     ).body;
     await call('post', '/auth/login')
-      .send({ email: account.email, password: 'a'.repeat(12) })
+      .send({ email: account.email, password: 'a'.repeat(8) })
       .expect(200);
+    const maximum = {
+      ...account,
+      email: 'maximum@example.test',
+      password: 'a'.repeat(128),
+    };
+    await call('post', '/auth/register').send(maximum).expect(201);
+    await call('post', '/auth/login')
+      .send({ email: maximum.email, password: maximum.password })
+      .expect(200);
+    for (const length of [7, 129]) {
+      await call('post', '/auth/login')
+        .send({ email: account.email, password: 'a'.repeat(length) })
+        .expect(400);
+    }
     expect(
       (
         await request(c.http)
@@ -177,6 +199,37 @@ it('accepts class-project registration without policies and enforces the unchang
           .expect(200)
       ).body.items,
     ).toEqual([]);
+    const challenge = (
+      await call('post', '/auth/google/challenges').expect(201)
+    ).body;
+    const idToken = 'qa-' + challenge.id;
+    tokens.set(idToken, {
+      subject: 'qa-eight-character-password',
+      email: account.email,
+      name: account.displayName,
+      nonce: challenge.nonce,
+    });
+    const authenticated = (method, path) =>
+      call(method, path).set('Authorization', `Bearer ${user.accessToken}`);
+    for (const length of [7, 129]) {
+      await authenticated('post', '/users/me/google')
+        .send({
+          idToken,
+          challengeId: challenge.id,
+          password: 'a'.repeat(length),
+        })
+        .expect(400);
+      await authenticated('delete', '/users/me')
+        .send({ confirm: true, password: 'a'.repeat(length) })
+        .expect(400);
+    }
+    await authenticated('post', '/users/me/google')
+      .send({ idToken, challengeId: challenge.id, password: 'a'.repeat(8) })
+      .expect(200);
+    await authenticated('delete', '/users/me')
+      .send({ confirm: true, password: 'a'.repeat(8) })
+      .expect(202);
+    await authenticated('get', '/users/me').expect(401);
   } finally {
     await c.close();
   }
