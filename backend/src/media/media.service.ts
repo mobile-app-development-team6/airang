@@ -175,13 +175,15 @@ export class MediaService {
         [id],
       )) as MediaRow[];
       if (!media) throw missing();
-      await this.families.requireMember(
-        media.family_id,
-        userId,
-        false,
-        manager,
-      );
+      // The uploader may always remove their own file, also after leaving or
+      // being removed from the family; reading still requires membership.
       if (media.uploaded_by !== userId) {
+        await this.families.requireMember(
+          media.family_id,
+          userId,
+          false,
+          manager,
+        );
         try {
           await this.families.requireMember(
             media.family_id,

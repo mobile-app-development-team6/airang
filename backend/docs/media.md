@@ -10,6 +10,8 @@ multipart 전체 파일 한도는 12MiB이고 가족별 ready/deleting 파일 �
 - GET `/api/v1/media/:id/content`: 가족 권한을 다시 확인한 실제 파일. private/no-store·nosniff 적용
 - DELETE `/api/v1/media/:id`: uploader 또는 family owner만 삭제, 완료 시 204
 
-공개 파일 URL이나 정적 디렉터리를 제공하지 않습니다. 파일 hash·저장 경로·원래 파일명은 응답하지 않습니다. BE-16에서 raw voice 등록 샘플은 uploader만 읽도록 제한했습니다(가족 owner도 다른 사람의 샘플을 다운로드할 수 없음). 목적 recording의 직접 낭독은 기존 가족 권한을 사용합니다. 삭제는 DB state를 deleting으로 커밋해 읽기를 차단하고 실제 파일을 제거한 뒤 deleted로 바꿉니다. 제거 실패는 503 `MEDIA_UNAVAILABLE`이며 deleting을 유지해 같은 요청으로 재시도할 수 있습니다. deleted의 과거 생성 키 재시도로 파일을 되살리지 않습니다. 계정·가족 정리 시 이 절차를 호출해야 하며 단순 FK cascade만으로 물리 파일이 지워지는 것은 아닙니다.
+공개 파일 URL이나 정적 디렉터리를 제공하지 않습니다. 파일 hash·저장 경로·원래 파일명은 응답하지 않습니다. BE-16에서 raw voice 등록 샘플은 uploader만 읽도록 제한했습니다(가족 owner도 다른 사람의 샘플을 다운로드할 수 없음). 목적 recording의 직접 낭독은 기존 가족 권한을 사용합니다. 삭제는 DB state를 deleting으로 커밋해 읽기를 차단하고 실제 파일을 제거한 뒤 deleted로 바꿉니다. 제거 실패는 503 `MEDIA_UNAVAILABLE`이며 deleting을 유지해 같은 요청으로 재시도할 수 있습니다. deleted의 과거 생성 키 재시도로 파일을 되살리지 않습니다. 목소리 삭제나 가족 구성원 제거처럼 서버가 대신 `deleting`으로 바꾼 파일, 그리고 삭제에 실패해 `deleting`에 남은 파일은 hosted cleanup이 1분마다 최대 20개씩 다시 지웁니다. 수동으로는 `npm run cleanup:media`(한 번에 최대 100개)를 실행하며, 남은 파일이 있으면 종료 코드 2입니다. 계속 실패하는 파일이 뒤의 파일을 막지 않도록 지난 실행이 멈춘 자리부터 이어서 처리합니다.
+
+올린 사람은 가족을 나가거나 제거된 뒤에도 자기 파일을 삭제할 수 있습니다. 조회는 여전히 가족 소속이 필요합니다. 계정·가족 정리 시 이 절차를 호출해야 하며 단순 FK cascade만으로 물리 파일이 지워지는 것은 아닙니다.
 
 `Media1794480600000` migration에 가족·사용자 FK와 멱등 unique·조회 인덱스를 추가했습니다. Node 24.22.3·실제 PostgreSQL에서 전체 Jest HTTP35(미디어6 추가), migration 전체 up/down/up 통합, health E2E, typecheck/build/lint 통과. 실제 multipart·이미지 재인코딩·EXIF 제거·WAV bytes·타 가족/삭제 권한·대용량·중복·변경 payload·물리 삭제 및 실패 후 재시도를 검증했습니다. 테스트 디렉터리는 backend/.data 내 검증된 경로만 정리합니다. 외부 저장소·실제 Android 녹음·AI 화자 등록은 미연동이며 배포·클라우드는 구성하지 않았습니다.
