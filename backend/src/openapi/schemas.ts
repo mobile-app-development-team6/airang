@@ -370,6 +370,29 @@ export const responseSchemas: Record<string, SchemaObject> = {
     { familyId: uuid('가입한 가족 UUID') },
     '초대 수락 결과',
   ),
+  InviteStatus: object(
+    {
+      id: uuid('초대 UUID'),
+      role,
+      state: choice('서버 기준 초대 상태', [
+        'active',
+        'used',
+        'expired',
+        'revoked',
+      ]),
+      expiresAt: timestamp('만료 시각'),
+      usedAt: nullable(timestamp('수락 시각')),
+      revokedAt: nullable(timestamp('취소 시각')),
+    },
+    '관리자용 초대 상태. 토큰·해시·수락자 개인정보를 반환하지 않습니다.',
+  ),
+  InviteStatusPage: object(
+    {
+      items: array(ref('InviteStatus')),
+      nextCursor: nullable(text('다음 페이지 불투명 cursor')),
+    },
+    '초대 상태 페이지',
+  ),
   Child: object(
     {
       id: uuid('아이 UUID'),

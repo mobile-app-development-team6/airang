@@ -217,6 +217,18 @@ export const operationContracts: Record<string, OperationContract> = {
     undefined,
     { 403: 'OWNER_REQUIRED' },
   ],
+  FamilyController_invites: [
+    '발급한 가족 초대 상태 목록',
+    'owner 전용. 최신순으로 active/used/expired/revoked 상태를 조회합니다. 토큰 원문은 다시 반환하지 않습니다. active 초대 재발급은 기존 초대를 DELETE로 취소한 뒤 새 idempotencyKey로 POST하세요.',
+    'InviteStatusPage',
+    { 403: 'OWNER_REQUIRED' },
+  ],
+  FamilyController_inviteStatus: [
+    '가족 초대 단건 상태',
+    'owner 전용. 다른 기기에서 수락하거나 서버 시각으로 만료된 상태도 즉시 반영합니다. 토큰·해시·수락자 식별자를 노출하지 않습니다. used 상태는 취소 이력보다 우선합니다.',
+    'InviteStatus',
+    { 403: 'OWNER_REQUIRED' },
+  ],
   FamilyController_role: [
     '가족 구성원 권한 변경',
     'owner가 다른 구성원을 owner/member로 변경합니다. 마지막 owner의 권한을 내릴 수 없습니다.',

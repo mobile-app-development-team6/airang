@@ -9,7 +9,8 @@ import { DataSource } from 'typeorm';
 import type { EntityManager } from 'typeorm';
 import { randomBytes } from 'node:crypto';
 import { tokenHash } from '../auth/auth.service.js';
-import type { CreateFamilyDto } from './family.dto.js';
+import type { CreateFamilyDto, InviteQueryDto } from './family.dto.js';
+import { decodeCursor, encodeCursor } from '../common/cursor.js';
 const missing = () =>
   new NotFoundException({
     code: 'FAMILY_NOT_FOUND',
@@ -17,6 +18,8 @@ const missing = () =>
   });
 const conflict = (code: string) =>
   new ConflictException({ code, message: code });
+const inviteStatusColumns = `id,role,expires_at AS "expiresAt",used_at AS "usedAt",revoked_at AS "revokedAt",
+  CASE WHEN used_at IS NOT NULL THEN 'used' WHEN revoked_at IS NOT NULL THEN 'revoked' WHEN expires_at<=now() THEN 'expired' ELSE 'active' END AS state`;
 
 @Injectable()
 export class FamilyService {
@@ -104,6 +107,38 @@ export class FamilyService {
       FROM family_invites i JOIN families f ON f.id=i.family_id
       WHERE i.token_hash=$1 AND i.revoked_at IS NULL AND i.used_at IS NULL AND i.expires_at>now()`,
       [tokenHash(token), userId],
+    );
+    if (!row) throw missing();
+    return row;
+  }
+  async invites(familyId: string, userId: string, q: InviteQueryDto) {
+    await this.requireMember(familyId, userId, true);
+    const values: unknown[] = [familyId];
+    let cursor = '';
+    if (q.cursor) {
+      const c = decodeCursor(q.cursor);
+      values.push(c.time, c.id);
+      cursor = 'AND (expires_at,id)<($2::timestamptz,$3::uuid)';
+    }
+    values.push(q.limit + 1);
+    const rows = await this.db.query(
+      `SELECT ${inviteStatusColumns} FROM family_invites WHERE family_id=$1 ${cursor} ORDER BY expires_at DESC,id DESC LIMIT $${values.length}`,
+      values,
+    );
+    const items = rows.slice(0, q.limit);
+    return {
+      items,
+      nextCursor:
+        rows.length > q.limit
+          ? encodeCursor(items.at(-1).expiresAt, items.at(-1).id)
+          : null,
+    };
+  }
+  async inviteStatus(familyId: string, inviteId: string, userId: string) {
+    await this.requireMember(familyId, userId, true);
+    const [row] = await this.db.query(
+      `SELECT ${inviteStatusColumns} FROM family_invites WHERE family_id=$1 AND id=$2`,
+      [familyId, inviteId],
     );
     if (!row) throw missing();
     return row;
