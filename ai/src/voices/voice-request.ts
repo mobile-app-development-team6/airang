@@ -30,6 +30,23 @@ export function assertId(
 const sha256 = (value: string | Buffer) =>
   createHash('sha256').update(value).digest('hex');
 
+const BASE64_BODY = /^[A-Za-z0-9+/]*={0,2}$/;
+
+/**
+ * True for the one way to write some bytes in Base64: whole groups of four,
+ * padded with "=", and no bits left over in the last group. It says the same
+ * as encoding the bytes again and comparing, without building a second copy of
+ * a text that can be sixteen million characters long.
+ */
+export function isCanonicalBase64(value: string): boolean {
+  if (value.length % 4 !== 0 || !BASE64_BODY.test(value)) return false;
+  if (value.endsWith('==')) return 'AQgw'.includes(value.at(-3) ?? '');
+  if (value.endsWith('=')) {
+    return 'AEIMQUYcgkosw048'.includes(value.at(-2) ?? '');
+  }
+  return true;
+}
+
 /** Validates the body of POST /v1/voices. Error messages never include the sample. */
 export function parseRegisterVoice(
   body: unknown,
@@ -60,11 +77,13 @@ export function parseRegisterVoice(
   if (sampleBase64.length > MAX_BASE64_LENGTH) {
     throw invalid('sampleBase64 is too large');
   }
-  const sample = Buffer.from(sampleBase64, 'base64');
+  const sample = isCanonicalBase64(sampleBase64)
+    ? Buffer.from(sampleBase64, 'base64')
+    : null;
   if (
+    !sample ||
     sample.length < MIN_SAMPLE_BYTES ||
-    sample.length > MAX_SAMPLE_BYTES ||
-    sample.toString('base64') !== sampleBase64
+    sample.length > MAX_SAMPLE_BYTES
   ) {
     throw invalid(
       'sampleBase64 must be canonical Base64 of 44 bytes to 12 MiB',

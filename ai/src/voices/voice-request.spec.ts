@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { toneWav } from '../audio/wav.js';
 import {
   assertId,
+  isCanonicalBase64,
   parseCancelRegistration,
   parseRegisterVoice,
 } from './voice-request.js';
@@ -189,4 +190,35 @@ describe('assertId', () => {
       expect(() => assertId(value, 'id')).toThrow(BadRequestException);
     },
   );
+});
+
+describe('isCanonicalBase64', () => {
+  it.each([1, 2, 3, 4, 5, 44, 45, 46, 1000, 1001, 1002])(
+    'agrees with encoding %i bytes again',
+    (length) => {
+      const bytes = Buffer.alloc(length, 0);
+      for (let index = 0; index < length; index += 1) {
+        bytes[index] = (index * 37 + 201) % 256;
+      }
+      const text = bytes.toString('base64');
+      expect(isCanonicalBase64(text)).toBe(true);
+      expect(Buffer.from(text, 'base64').equals(bytes)).toBe(true);
+    },
+  );
+
+  it.each([
+    ['missing padding', 'QQ'],
+    ['a length that is not a multiple of four', 'QUJDR'],
+    ['a line break inside', 'QUJD\nRA=='],
+    ['a space at the end', 'QUJD '],
+    ['the url alphabet', 'QUJ-'],
+    ['padding in the middle', 'QQ==QUJD'],
+    ['three padding characters', 'Q==='],
+    ['bits left over before ==', 'QR=='],
+    ['bits left over before =', 'QUJ='],
+  ])('refuses %s', (_label, text) => {
+    expect(isCanonicalBase64(text)).toBe(false);
+    // What the old check compared: the text against its own bytes written again.
+    expect(Buffer.from(text, 'base64').toString('base64')).not.toBe(text);
+  });
 });
