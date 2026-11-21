@@ -336,7 +336,7 @@ export const operationContracts: Record<string, OperationContract> = {
   ],
   MediaController_content: [
     '비공개 파일 다운로드',
-    'Bearer 인증이 필요한 바이너리 응답입니다. image 목적은 image/webp, voice/recording은 audio/wav입니다. JSON으로 파싱하지 말고 Blob/바이트로 처리하세요.',
+    'Bearer 인증이 필요한 바이너리 응답입니다. image 목적은 image/webp, voice/recording은 audio/wav입니다. JSON으로 파싱하지 말고 Blob/바이트로 처리하세요. image·recording 응답에는 ETag와 Cache-Control: private, no-cache가 있습니다. 받은 ETag를 If-None-Match로 보내면 권한을 다시 확인한 뒤 본문 없는 304를 받습니다. voice(목소리 등록 녹음)는 no-store이며 ETag가 없습니다.',
     'binary',
   ],
   MediaController_remove: [

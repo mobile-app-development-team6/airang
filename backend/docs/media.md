@@ -7,7 +7,7 @@ POST `/api/v1/families/:familyId/media`는 Bearer 인증과 가족 소속을 검
 multipart 전체 파일 한도는 12MiB이고 가족별 ready/deleting 파일 합계 한도는 100MiB입니다. 클라이언트 파일명은 저장 경로에 사용하지 않습니다. `MEDIA_ROOT`는 `backend/.data/` 안의 상대 디렉터리만 허용하며 기본값은 `.data/media`입니다. 실제 경로도 검사합니다. 난수 UUID 파일명, 임시 파일 후 rename, DB transaction을 사용하며 실패 시 정리합니다. DB 실패·프로세스 강제 종료 간 filesystem/DB 원자성의 완전한 보장은 아니므로 강제 종료 후 orphan 파일 정리는 별도 점검이 필요합니다. `.data/`는 Git에서 제외합니다.
 
 - GET `/api/v1/media/:id`: 가족 소속을 검증한 제한된 메타데이터(id/purpose/contentType/bytes/createdAt)
-- GET `/api/v1/media/:id/content`: 가족 권한을 다시 확인한 실제 파일. private/no-store·nosniff 적용
+- GET `/api/v1/media/:id/content`: 가족 권한을 다시 확인한 실제 파일. nosniff 적용. 사진과 문장 녹음은 `ETag`와 `Cache-Control: private, no-cache`로 보냅니다. 파일은 ID가 같으면 내용이 바뀌지 않으므로 ETag는 미디어 ID이고 파일 hash를 드러내지 않습니다. 클라이언트가 `If-None-Match`를 보내면 권한을 다시 확인한 뒤 저장소를 읽지 않고 304로 답합니다. `no-cache`는 사본을 쓸 때마다 서버에 다시 묻게 하므로, 가족에서 나간 사람의 사본은 더 이상 유효하다고 답하지 않습니다. 다만 `no-store`와 달리 기기의 HTTP 캐시에 바이트가 남을 수 있습니다. 목소리 등록 녹음(`voice`)은 지금처럼 `private, no-store`이며 ETag가 없습니다. Range 요청은 지원하지 않습니다.
 - DELETE `/api/v1/media/:id`: uploader 또는 family owner만 삭제, 완료 시 204
 
 공개 파일 URL이나 정적 디렉터리를 제공하지 않습니다. 파일 hash·저장 경로·원래 파일명은 응답하지 않습니다. BE-16에서 raw voice 등록 샘플은 uploader만 읽도록 제한했습니다(가족 owner도 다른 사람의 샘플을 다운로드할 수 없음). 목적 recording의 직접 낭독은 기존 가족 권한을 사용합니다. 삭제는 DB state를 deleting으로 커밋해 읽기를 차단하고 실제 파일을 제거한 뒤 deleted로 바꿉니다. 제거 실패는 503 `MEDIA_UNAVAILABLE`이며 deleting을 유지해 같은 요청으로 재시도할 수 있습니다. deleted의 과거 생성 키 재시도로 파일을 되살리지 않습니다. 목소리 삭제나 가족 구성원 제거처럼 서버가 대신 `deleting`으로 바꾼 파일, 그리고 삭제에 실패해 `deleting`에 남은 파일은 hosted cleanup이 1분마다 최대 20개씩 다시 지웁니다. 수동으로는 `npm run cleanup:media`(한 번에 최대 100개)를 실행하며, 남은 파일이 있으면 종료 코드 2입니다. 계속 실패하는 파일이 뒤의 파일을 막지 않도록 지난 실행이 멈춘 자리부터 이어서 처리합니다.
