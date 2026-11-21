@@ -4,7 +4,15 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
 import { audioAddressProblem } from './audio/audio-address.js';
+import { describeError } from './common/ai-exception.filter.js';
 import { configureApp } from './configure-app.js';
+
+// Work that runs after a request was answered has nobody to report to. Left
+// alone, one rejected promise there ends the process, and on a host without a
+// disk that takes every voice record and every finished sentence with it.
+process.on('unhandledRejection', (reason) => {
+  new Logger('Process').error(`Unhandled rejection: ${describeError(reason)}`);
+});
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);

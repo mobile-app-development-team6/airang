@@ -18,11 +18,19 @@ export class HealthController {
     @Inject(ConfigService) private readonly config: ConfigService,
   ) {}
 
-  /** Process liveness only. Says nothing about the voice provider. */
+  /**
+   * Process liveness, and one fact anyone on the team may need without the
+   * key: whether the voices heard right now are placeholder tones. It does not
+   * say that the provider is reachable.
+   */
   @Public()
   @Get('health')
   check() {
-    return { status: 'ok', service: SERVICE_NAME };
+    return {
+      status: 'ok',
+      service: SERVICE_NAME,
+      simulated: this.provider.simulated,
+    };
   }
 
   /**

@@ -144,13 +144,21 @@ export class StoryJobsService implements OnModuleInit {
     const task = Promise.allSettled(
       request.sentences.map((sentence) => this.generate(jobId, sentence)),
     ).then((results) => {
+      const outcomes = results.map((result) =>
+        result.status === 'fulfilled' ? result.value : 'failed',
+      );
       const count = (outcome: Outcome) =>
-        results.filter(
-          (result) => result.status === 'fulfilled' && result.value === outcome,
-        ).length;
+        outcomes.filter((value) => value === outcome).length;
+      // What a real provider charges for: the characters of the sentences it
+      // read, not of the ones that came from the cache.
+      const characters = request.sentences.reduce(
+        (sum, sentence, index) =>
+          outcomes[index] === 'generated' ? sum + sentence.text.length : sum,
+        0,
+      );
       // How many provider calls a job cost. Ids and counts only, never text.
       this.logger.log(
-        `job ${jobId}: ${results.length} sentences, ${count('generated')} generated, ${count('cached')} from cache, ${count('failed')} failed`,
+        `job ${jobId}: ${results.length} sentences, ${count('generated')} generated (${characters} characters), ${count('cached')} from cache, ${count('failed')} failed`,
       );
     });
     this.running.set(jobId, task);

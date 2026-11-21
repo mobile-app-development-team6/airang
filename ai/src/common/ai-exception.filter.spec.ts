@@ -5,7 +5,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import type { ArgumentsHost } from '@nestjs/common';
-import { AiExceptionFilter } from './ai-exception.filter.js';
+import { AiExceptionFilter, describeError } from './ai-exception.filter.js';
 
 function run(exception: unknown) {
   const sent: { status?: number; body?: unknown } = {};
@@ -93,5 +93,34 @@ describe('AiExceptionFilter', () => {
       },
     });
     expect(JSON.stringify(sent.body)).not.toContain('sk-secret-value');
+  });
+});
+
+describe('describeError', () => {
+  it('says what was thrown and where, without what it said', () => {
+    const text = describeError(new TypeError('provider said: sk-secret-value'));
+    expect(text).toMatch(/^TypeError at .*ai-exception\.filter\.spec\.ts:\d+/);
+    expect(text).not.toContain('sk-secret-value');
+    expect(text).not.toContain('provider said');
+  });
+
+  it('leaves out a message that spans lines', () => {
+    const text = describeError(new Error('first line\n    at secret (x:1:1)'));
+    expect(text).not.toContain('secret');
+    expect(text).not.toContain('first line');
+  });
+
+  it('does not trust the name of an error', () => {
+    const error = new Error('quiet');
+    error.name = 'sk-secret-value with spaces';
+    expect(describeError(error)).toMatch(/^Error at /);
+  });
+
+  it('copes with an error that has no stack, and with a thrown value', () => {
+    const bare = new RangeError('quiet');
+    bare.stack = undefined;
+    expect(describeError(bare)).toBe('RangeError');
+    expect(describeError('sk-secret-value')).toBe('a string was thrown');
+    expect(describeError(undefined)).toBe('a undefined was thrown');
   });
 });

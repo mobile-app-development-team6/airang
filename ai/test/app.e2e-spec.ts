@@ -40,7 +40,8 @@ describe('AI service (e2e)', () => {
     await request(app.getHttpServer())
       .get('/v1/health')
       .expect(200)
-      .expect({ status: 'ok', service: 'airang-ai' });
+      // simulated: the voices of this app are the mock's tones.
+      .expect({ status: 'ok', service: 'airang-ai', simulated: true });
   });
 
   it('GET /v1/status needs a key', async () => {
