@@ -144,9 +144,10 @@ describe('explicit AI simulator', () => {
 });
 
 describe('HTTP adapter with a real local HTTP contract fixture', () => {
-  let server;
+  const servers = new Set();
   async function adapter(handler, options = {}) {
-    server = createServer(handler);
+    const server = createServer(handler);
+    servers.add(server);
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     return new HttpAiAdapter({
@@ -164,11 +165,11 @@ describe('HTTP adapter with a real local HTTP contract fixture', () => {
     response.end(JSON.stringify(value));
   }
   afterEach(async () => {
-    if (server) {
+    for (const server of servers) {
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));
-      server = undefined;
     }
+    servers.clear();
   });
 
   it('sends service credentials and a stable idempotency key across bounded 5xx retries', async () => {
