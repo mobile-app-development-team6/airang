@@ -73,6 +73,7 @@ internal val extraScreens = setOf(Screen.CONNECTION, Screen.MEMORY, Screen.REPOR
 @Composable internal fun EditorFrame(screen: Screen, dirty: Boolean, busy: Boolean, back: () -> Unit, footer: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     var confirm by rememberSaveable { mutableStateOf(false) }
     ScreenFrame(screen, { if (!busy) { if (dirty) confirm = true else back() } }, footer, !busy, content)
-    if (confirm) ConfirmDialog("변경사항을 남겨둘까요?", "나가면 작성 중인 내용을 잃게 돼요.", "저장하지 않고 나가기",
+    // The question and its confirming button say the same thing: leaving discards what was typed.
+    if (confirm) ConfirmDialog("저장하지 않고 나갈까요?", "나가면 작성 중인 내용을 잃게 돼요.", "저장하지 않고 나가기",
         { confirm = false; back() }, { confirm = false }, "계속 작성")
 }

@@ -107,21 +107,62 @@ fun illustration(name: String, size: Dp = 40.dp): String = when (name) {
     else -> when (size) { 34.dp -> "play_34"; 72.dp -> "play_72"; 80.dp -> "play_80"; 88.dp -> "play_88"; else -> "play_40" }
 }
 
+/**
+ * [arrow] says the button moves to another screen. The filled button shows it by default as in the design;
+ * the soft secondary button shows it only on request, in its own colour, because the white arrow is invisible there.
+ * A disabled secondary button is greyed like a disabled filled one, so it cannot be mistaken for an active one.
+ */
 @Composable fun PrimaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier,
-    enabled: Boolean = true, loading: Boolean = false, secondary: Boolean = false, tag: String = label) {
+    enabled: Boolean = true, loading: Boolean = false, secondary: Boolean = false, tag: String = label,
+    arrow: Boolean = !secondary) {
     val shape = RoundedCornerShape(12.dp)
     val interaction = remember { MutableInteractionSource() }
-    val background = when { loading || secondary -> Brush.linearGradient(listOf(AirangColors.Soft, AirangColors.Soft))
-        !enabled -> Brush.linearGradient(listOf(AirangColors.Line, AirangColors.Line)); else -> AirangColors.Button }
+    val background = when { loading -> Brush.linearGradient(listOf(AirangColors.Soft, AirangColors.Soft))
+        !enabled -> Brush.linearGradient(listOf(AirangColors.Line, AirangColors.Line))
+        secondary -> Brush.linearGradient(listOf(AirangColors.Soft, AirangColors.Soft)); else -> AirangColors.Button }
+    val content = when { loading -> AirangColors.Primary; !enabled -> AirangColors.Muted
+        secondary -> AirangColors.Primary; else -> Color.White }
     Row(modifier.fillMaxWidth().heightIn(min = 48.dp).pressFeedback(interaction).clip(shape).background(background)
         .clickable(interactionSource = interaction, indication = LocalIndication.current,
             enabled = enabled && !loading, role = Role.Button, onClick = onClick).testTag(tag)
         .semantics { if (!enabled || loading) disabled() }.padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         if (loading) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
-        AText(label, 14, true, if (loading || secondary) AirangColors.Primary else if (enabled) Color.White else AirangColors.Muted,
-            Modifier.weight(1f, fill = false), TextAlign.Center)
-        if (enabled && !loading) { Spacer(Modifier.width(8.dp)); SvgAsset("hm01_icon_arrow", 18.dp) }
+        AText(label, 14, true, content, Modifier.weight(1f, fill = false), TextAlign.Center)
+        if (arrow && enabled && !loading) {
+            Spacer(Modifier.width(8.dp))
+            if (secondary) AText("→", 14, true, content, Modifier.clearAndSetSemantics {})
+            else SvgAsset("hm01_icon_arrow", 18.dp)
+        }
+    }
+}
+
+/** A text link for a secondary route such as "forgot password". Keeps a 48dp touch target. */
+@Composable fun LinkButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, tag: String = label) {
+    Box(modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
+        .clickable(enabled = enabled, role = Role.Button, onClick = onClick).testTag(tag)
+        .semantics { if (!enabled) disabled() }.padding(horizontal = 12.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
+        AText(label, 14, true, if (enabled) AirangColors.Primary else AirangColors.Muted, align = TextAlign.Center)
+    }
+}
+
+/**
+ * Keeps the display awake while [active], for work that outlasts the screen timeout without a touch:
+ * recording a voice sample or listening to a story. [lingerMillis] bridges short pauses between sentences,
+ * because a display whose timeout already passed turns off the moment the flag is cleared.
+ */
+@Composable fun KeepScreenOn(active: Boolean, lingerMillis: Long = 0) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    var awake by remember { mutableStateOf(false) }
+    LaunchedEffect(active) {
+        if (active) awake = true
+        else { if (awake && lingerMillis > 0) kotlinx.coroutines.delay(lingerMillis); awake = false }
+    }
+    DisposableEffect(view, awake) {
+        // Read once: by the time this effect is disposed the state already holds the next value.
+        val held = awake
+        if (held) view.keepScreenOn = true
+        onDispose { if (held) view.keepScreenOn = false }
     }
 }
 
@@ -210,7 +251,8 @@ fun illustration(name: String, size: Dp = 40.dp): String = when (name) {
     placeholder: String = "", transformation: VisualTransformation = VisualTransformation.None, trailing: (@Composable () -> Unit)? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(AirangSpacing.Sm)) {
         AText(label, 14, true)
-        OutlinedTextField(value, onChange, Modifier.fillMaxWidth().testTag(tag), enabled = enabled,
+        // The visible label is a separate text, so a screen reader would announce only "edit box" without this.
+        OutlinedTextField(value, onChange, Modifier.fillMaxWidth().testTag(tag).semantics { contentDescription = label }, enabled = enabled,
             textStyle = TextStyle(fontFamily = Noto, fontSize = 14.sp, color = AirangColors.Secondary),
             shape = RoundedCornerShape(12.dp), singleLine = singleLine, minLines = 1, maxLines = if (singleLine) 1 else 6,
             visualTransformation = transformation, trailingIcon = trailing,
@@ -233,9 +275,12 @@ fun illustration(name: String, size: Dp = 40.dp): String = when (name) {
     }
 }
 
-@Composable fun ErrorNotice(message: String, retry: () -> Unit) {
+@Composable fun ErrorNotice(message: String, retry: () -> Unit) = ErrorNotice(message, "잠시 연결이 어려워요", retry)
+
+/** Use this form with its own [title] when the cause is known not to be the connection. */
+@Composable fun ErrorNotice(message: String, title: String, retry: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(AirangSpacing.Md)) {
-        Notice("잠시 연결이 어려워요", message, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        Notice(title, message, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         PrimaryButton("다시 시도", retry, secondary = true)
     }
 }

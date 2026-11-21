@@ -24,6 +24,8 @@ internal fun ActivityDateField(
     enabled: Boolean,
     onDate: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
+    /** The first day that can be chosen, such as the child's birthday. Earlier days are greyed out in the picker. */
+    earliest: LocalDate? = null,
 ) {
     val context = LocalContext.current
     var choosing by rememberSaveable { mutableStateOf(false) }
@@ -35,12 +37,15 @@ internal fun ActivityDateField(
     }
 
     if (choosing && enabled) {
-        DisposableEffect(context, latest) {
+        DisposableEffect(context, latest, earliest) {
             val dialog = DatePickerDialog(context, { _, year, month, day ->
                 select(LocalDate.of(year, month + 1, day))
             }, date.year, date.monthValue - 1, date.dayOfMonth)
             // The native picker interprets its epoch bound in the device time zone.
             dialog.datePicker.maxDate = latest.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            earliest?.takeIf { it <= latest }?.let {
+                dialog.datePicker.minDate = it.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            }
             dialog.setOnDismissListener { choosing = false }
             dialog.show()
             onDispose {

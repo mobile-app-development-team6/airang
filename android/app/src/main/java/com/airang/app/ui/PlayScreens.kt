@@ -119,7 +119,8 @@ internal data class PlaySuggestion(val id: String, val title: String, val descri
 @Composable internal fun PlayDetailContent(title: String, description: String, icon: String, labels: List<String>,
     materials: String, steps: List<String>, tip: String) {
     Feature(title, description, icon, 72.dp)
-    Choices(labels, labels.firstOrNull())
+    // Facts about the play, not a choice: none of them is shown as selected.
+    Choices(labels, null)
     AText("준비물 · $materials", 14, true)
     if (steps.isNotEmpty()) WhiteCard {
         steps.forEachIndexed { i, text ->

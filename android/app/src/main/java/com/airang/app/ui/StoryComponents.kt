@@ -73,7 +73,7 @@ import com.airang.app.domain.StoryScreen
 
 @Composable internal fun StoryRoleRow(index: Int, name: String, voice: String, enabled: Boolean, choose: () -> Unit) {
     val icons = listOf("story_book_40", "story_user_40", "story_record_40")
-    ContentRow(name, voice, "목소리 고르기", "book", choose.takeIf { enabled }, icons[index % icons.size])
+    ContentRow(name, voice, "목소리 고르기", "book", choose.takeIf { enabled }, icons[index % icons.size], chevron = true)
 }
 
 @Composable internal fun StoryChoiceIntro(role: String?) {
