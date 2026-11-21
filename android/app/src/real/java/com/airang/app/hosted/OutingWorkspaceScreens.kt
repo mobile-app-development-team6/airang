@@ -87,7 +87,6 @@ import com.airang.app.ui.*
             PrimaryButton("조건 바꾸기", o::conditions, enabled = !busy, secondary = true)
         }
         "familyFavorites" -> Favorites(f.sharedPlaces,busy)
-        "reviewEdit" -> ReviewEditor(f, busy)
         "mine" -> {
             Intro("내 후기", "저장한 초안과 게시한 후기를 확인해요.")
             if (o.mine.items?.isEmpty() == true) AText("작성한 후기가 없어요.")
@@ -113,16 +112,3 @@ import com.airang.app.ui.*
 }
 
 internal fun reviewState(s: String) = when (s) { "draft" -> "초안"; "published" -> "게시됨"; "hidden" -> "숨김"; else -> "철회·삭제됨" }
-
-@Composable private fun ReviewEditor(f: FamilyWorkspace, busy: Boolean) {
-    val source = f.outings.preview?.getJSONObject("publicPreview") ?: return
-    var title by rememberSaveable { mutableStateOf(source.optString("title")) }
-    var body by rememberSaveable { mutableStateOf(source.optString("body")) }
-    var area by rememberSaveable { mutableStateOf(source.optString("neighborhood")) }
-    var consent by rememberSaveable { mutableStateOf(false) }
-    Intro("게시 문안 수정", "가족 기록과 별도로 공개할 내용을 확인해주세요.")
-    ReviewFields(title, { title = it }, body, { body = it }, area, { area = it }, !busy)
-    ConsentRow("수정한 문안 공개에 동의합니다.", consent, !busy) { consent = it }
-    PrimaryButton("공개 문안 저장", { f.outings.change(title, body, area, consent) },
-        enabled = !busy && title.isNotBlank() && body.isNotBlank() && area.isNotBlank() && consent)
-}

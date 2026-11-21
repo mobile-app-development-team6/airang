@@ -1,34 +1,47 @@
 package com.airang.app.hosted
 
 import androidx.compose.runtime.*
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import com.airang.app.domain.IdentityRules
 import com.airang.app.ui.*
 import com.airang.app.data.ActivityType
 import org.json.JSONObject
 import androidx.activity.compose.LocalActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 
-@Composable internal fun FavoriteButton(my: MyServices, id: String, kind: String, busy: Boolean) {
-    var attempt by remember(my, id, kind) { mutableIntStateOf(0) }
-    var checking by remember(my, id, kind) { mutableStateOf(true) }
-    var failed by remember(my, id, kind) { mutableStateOf(false) }
-    LaunchedEffect(my, id, kind, attempt) {
-        checking = true
-        failed = false
-        try { my.check(id, kind) }
-        catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (e: Exception) {
-            failed = true
-        } finally { checking = false }
+@Composable internal fun FavoriteButton(my: MyServices, id: String, busy: Boolean, label: String = "찜") {
+    var attempt by remember(my, id) { mutableIntStateOf(0) }
+    var checking by remember(my, id) { mutableStateOf(true) }
+    var failed by remember(my, id) { mutableStateOf(false) }
+    var unavailable by remember(my, id) { mutableStateOf(false) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(my, id, attempt, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            checking = true
+            failed = false
+            unavailable = false
+            try {
+                my.check(id)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failed = true
+                unavailable = e is ApiError && e.status == 404
+            } finally {
+                checking = false
+            }
+        }
     }
     val selected = my.saved[id]
-    val label = when {
-        checking -> "찜 상태 확인 중"
-        failed || selected == null -> "찜 상태 다시 확인"
-        selected -> "찜 해제"
-        else -> "찜 추가"
+    val action = when {
+        checking -> "$label 상태 확인 중"
+        unavailable -> "이 콘텐츠의 ${label}을 확인할 수 없어요 · 다시 조회"
+        failed || selected == null -> "$label 상태 다시 확인"
+        selected -> "$label 해제"
+        else -> "$label 추가"
     }
-    PrimaryButton(label, {
+    PrimaryButton(action, {
         if (failed || selected == null) attempt++ else my.toggle(id, !selected)
     }, enabled = !busy && !checking, secondary = true)
 }
@@ -92,15 +105,14 @@ private val favoriteTypes = mapOf("play" to ActivityType.PLAY, "story" to Activi
         "재인증 후 내 계정과 목소리 삭제를 요청해요. 접수 후 처리 상태를 확인할 수 있어요.",
         "가족이 함께 보관하는 기록은 서버의 가족 보관 정책에 따라 처리돼요.",
         submit = {
-            PrimaryButton("계정 탈퇴 요청", { confirm = true }, enabled = !busy && consent && (!needsPassword || password.isNotEmpty()))
+            PrimaryButton("계정 탈퇴 요청", { confirm = true }, enabled = !busy && consent && (!needsPassword || IdentityRules.validPassword(password)))
             if (confirm) ConfirmDialog("계정 탈퇴를 요청할까요?", "복구할 수 없는 작업이에요.", "계정 탈퇴 요청", {
                 confirm = false
                 if (needsPassword) vm.withdraw(password) else vm.google(activity, "delete")
                 password = ""
             }, { confirm = false })
         }) {
-        if (needsPassword) AirangField("현재 비밀번호", password, { password = it }, "", singleLine = true, enabled = !busy,
-            keyboardType = KeyboardType.Password, transformation = PasswordVisualTransformation())
+        if (needsPassword) IdentityPassword("현재 비밀번호", password, { password = it }, !busy, "withdraw_password")
         ConsentRow("계정 탈퇴와 데이터 처리 안내를 확인했어요.", consent, !busy) { consent = it }
         AccountFeedback(vm)
     }

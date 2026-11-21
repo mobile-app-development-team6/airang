@@ -217,7 +217,7 @@ private fun shareInvite(context: Context, s: IdentityState, vm: IdentityViewMode
                     "age" -> "AIRANG은 2–6세 아이를 기준으로 만들었어요. 입력한 연월이 맞으면 계속할 수 있어요."
                     "discard" -> "저장하지 않은 변경사항을 버리고 이전 화면으로 돌아가요."
                     "logout" -> if (pending > 0) "로컬 연결 체험에서 ${pending}건이 대기 중이에요. 로그아웃해도 이 가족의 대기 항목은 기기에 보관돼요." else "로컬 체험 기록은 기기에 보관돼요. 서버로 동기화할 대기 기록은 없어요. 로그아웃하면 시작 화면으로 돌아가요."
-                    else -> "체험 계정: caregiver@example.com\n비밀번호: 임의의 12~128자 (검증·저장 안 함)\n초대: AIR240(조부모), AIR241(부모), AIR000(만료)\n선택한 실패는 다음 요청에 한 번 적용돼요."
+                    else -> "체험 계정: caregiver@example.com\n비밀번호: 임의의 ${IdentityRules.passwordRange} (검증·저장 안 함)\n초대: AIR240(조부모), AIR241(부모), AIR000(만료)\n선택한 실패는 다음 요청에 한 번 적용돼요."
                 }, 14)
                 s.error?.let { AText(it, 12, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
                 if (kind == "debug") IdentityOperation.entries.forEach { op ->

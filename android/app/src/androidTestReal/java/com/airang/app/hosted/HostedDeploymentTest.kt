@@ -59,16 +59,18 @@ class HostedDeploymentTest {
             assertTrue(initial.families.isEmpty())
             val me = initial.me.id
             val family = owner.repo.createFamily(me, "통합 검증 가족")
-            owner.repo.invite(me, family)
-            val invite = owner.repo.load(family).selected!!.invite!!
-            assertEquals(family, guest.repo.join(invite.token!!))
+            val invite = owner.repo.invite(me, family)
+            assertEquals("active", owner.repo.inviteStatus(family, invite.id).state)
+            assertEquals(family, guest.repo.join(invite.token))
+            assertEquals("used", owner.repo.inviteStatus(family, invite.id).state)
+            assertTrue(owner.repo.invites(family, null).items.any { it.id == invite.id && it.state == "used" })
             val guestData = guest.repo.load()
             assertFalse(guestData.selected!!.family.owner)
             val member = guestData.me.id
             owner.repo.member(family, member, true)
             assertTrue(guest.repo.load().selected!!.family.owner)
             owner.repo.member(family, member, false)
-            owner.repo.revoke(me, family, invite.id)
+            owner.repo.revoke(family, invite.id)
             owner.repo.member(family, member, null)
             assertTrue(guest.repo.load().families.isEmpty())
 

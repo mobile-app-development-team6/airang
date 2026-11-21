@@ -417,16 +417,25 @@ class HostedFamilyServicesTest {
             assertEquals("published", outing.preview!!.getString("state"))
             outing.community()
             assertTrue(outing.feed.items!!.any { it.getString("id") == review })
+            outing.own(review)
+            outing.editPreview()
             outing.change("산책 후기", "유모차로 걷기 편해요", "상도동", true)
             runBlocking { reader.register() }
             try {
                 val guest = workspace(reader).outings
                 guest.openReview(review)
+                runBlocking { guest.refreshPublicReview(review) }
                 val image = guest.publicReview!!.getJSONArray("images").getJSONObject(0).getString("id")
                 runBlocking { assertTrue(reader.api.publicPhoto(image).isNotEmpty()) }
                 guest.helpful(true)
-                assertEquals(1, guest.publicReview!!.getInt("helpfulCount"))
-                guest.helpful(false)
+                assertEquals(HelpfulReaction(true, 1), guest.reaction)
+                val restored = workspace(reader).outings
+                restored.openReview(review)
+                runBlocking { restored.refreshPublicReview(review) }
+                assertEquals(HelpfulReaction(true, 1), restored.reaction)
+                restored.helpful(false)
+                runBlocking { guest.refreshPublicReview(review) }
+                assertEquals(HelpfulReaction(false, 0), guest.reaction)
                 guest.report("other", "테스트 후 정리")
             } finally { runBlocking { reader.cleanup() } }
             outing.mine()

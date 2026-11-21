@@ -6,7 +6,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.*
@@ -14,21 +13,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.activity.compose.LocalActivity
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.platform.LocalContext
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Intent
-import android.content.ActivityNotFoundException
-import android.os.PersistableBundle
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import java.time.Instant
-import kotlinx.coroutines.delay
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.airang.app.domain.IdentityRules
 import com.airang.app.domain.IdentityScreen
@@ -197,12 +184,19 @@ import java.time.ZoneId
             Intro("약관 문서·동의 내역","동의한 문서 버전과 저장 시각을 확인할 수 있어요.")
             vm.consentHistory.orEmpty().forEach { r -> WhiteCard { AText("${r.getString("policyId")} · ${r.getString("version")}",16,true);AText(if(r.getBoolean("accepted")) "동의" else "동의하지 않음");AText(r.getString("recordedAt"),12) } }
             if(vm.consentHistory?.isEmpty()==true)AText("저장된 동의 내역이 없어요. 과거 동의를 임의로 생성하지 않아요.")
-            val docs=s.options?.optJSONArray("policies")?.rows().orEmpty()
-            val documents = docs.map { it.getString("id") to it.getString("version") }
+            val docs = s.options?.optJSONArray("policies")?.rows().orEmpty()
+            val versions = docs.associate { it.getString("id") to it.getString("version") }
             val existing = acceptedPolicyIds(docs, vm.consentHistory.orEmpty())
-            var selected by rememberSaveable(data.me.id, documents, existing) { mutableStateOf(existing) }
-            PolicyChoices(docs,selected,enabled){id->selected=if(id in selected)selected-id else selected+id}
-            if(docs.isNotEmpty()) PrimaryButton("현재 문서 동의 저장",{vm.saveConsents(org.json.JSONArray(docs.map{json("policyId" to it.getString("id"),"version" to it.getString("version"),"accepted" to (it.getString("id") in selected))}))},enabled=enabled&&docs.filter{it.getBoolean("required")}.all{it.getString("id") in selected})
+            var edits by rememberSaveable(data.me.id) { mutableStateOf(emptyMap<Pair<String, String>, Boolean>()) }
+            val selected = versions.keys.filter { id -> edits[id to versions.getValue(id)] ?: (id in existing) }
+            if (s.options == null) PrimaryButton("현재 동의 문서 다시 확인", vm::retryConsentOptions, enabled = enabled)
+            PolicyChoices(docs, selected, enabled) { id -> edits = edits + ((id to versions.getValue(id)) to (id !in selected)) }
+            if (docs.isNotEmpty()) PrimaryButton("현재 문서 동의 저장", {
+                vm.saveConsents(org.json.JSONArray(docs.map {
+                    val id = it.getString("id")
+                    json("policyId" to id, "version" to versions.getValue(id), "accepted" to (id in selected))
+                }))
+            }, enabled = enabled && docs.all { !it.getBoolean("required") || it.getString("id") in selected })
         }
         form == "noFamilyRecords" -> Notice("가족을 연결해주세요", "홈에서 가족을 만들거나 초대로 참여하면 활동 기록을 볼 수 있어요.")
         form == "setupWelcome" -> {
@@ -220,7 +214,7 @@ import java.time.ZoneId
             PrimaryButton("지금은 건너뛰기", { vm.form("setupWelcome") }, enabled = enabled, secondary = true)
         }
         form == "setupChild" && family != null -> ChildForm(family, "", vm, enabled, setup = true)
-        form == "invite" && family != null && family.family.owner -> FamilyInvite(family, vm, enabled)
+        form == "invite" && family != null && family.family.owner -> FamilyInvite(family, s.inviteRevision, vm, enabled)
         form == "family" && family != null -> FamilyMembers(family, vm, enabled)
         form?.startsWith("child/") == true && family != null -> ChildForm(family, form.substringAfter('/'), vm, enabled)
         form?.startsWith("supply/") == true && family != null -> SupplyForm(family, form.substringAfter('/'), vm, enabled)
@@ -269,7 +263,8 @@ import java.time.ZoneId
         AccountFeedback(vm)
         AText(me.email, 12)
         if (me.googleLinked) AText("Google 계정이 연결되어 있어요.") else if (me.passwordEnabled) {
-            AirangField("Google 연결용 현재 비밀번호",password,{password=it.take(128)},"현재 계정과 같은 이메일의 Google 계정을 선택해주세요.",singleLine=true,enabled=enabled,keyboardType=KeyboardType.Password,transformation=PasswordVisualTransformation())
+            IdentityPassword("Google 연결용 현재 비밀번호", password, { password = it }, enabled, "google_link_password")
+            AText("현재 계정과 같은 이메일의 Google 계정을 선택해주세요.", 12)
             PrimaryButton("Google 계정 연결",{vm.google(activity,"link",password);password=""},enabled=enabled&&IdentityRules.validPassword(password),secondary=true)
         }
     })
@@ -329,72 +324,6 @@ internal fun acceptedPolicyIds(documents: List<org.json.JSONObject>, history: Li
     if (f.family.owner) PrimaryButton("함께할 가족 초대", { vm.form("invite") }, enabled = enabled)
 }
 
-@Composable private fun FamilyInvite(f: FamilyDetails, vm: HostedAccountModel, enabled: Boolean) {
-    FamilyInviteIntro()
-    var inviteRole by rememberSaveable { mutableStateOf("가족 구성원") }
-    val role = if (inviteRole == "가족 관리자") "owner" else "member"
-    val invite = f.invite
-    Choices(listOf("가족 구성원", "가족 관리자"), inviteRole, { if (enabled) inviteRole = it })
-    if (role == "owner") Notice("관리자 초대예요", "새 초대로 참여하면 구성원 초대·제외와 권한 변경을 할 수 있어요.")
-    if (invite == null) {
-        PrimaryButton("초대 발급", { vm.invite(role) }, enabled = enabled)
-        return
-    }
-
-    val context = LocalContext.current
-    val expiry = Instant.parse(invite.expiry)
-    var now by remember(invite.id) { mutableStateOf(Instant.now()) }
-    var shareable by remember(invite.id) { mutableStateOf<Boolean?>(null) }
-    var feedback by remember(invite.id) { mutableStateOf("") }
-    var statusCheck by remember(invite.id) { mutableIntStateOf(0) }
-    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
-    LaunchedEffect(invite.id, lifecycle, statusCheck) {
-        if (lifecycle != Lifecycle.State.RESUMED) return@LaunchedEffect
-        now = Instant.now()
-        if (invite.token != null && expiry > now && shareable != false) {
-            shareable = try { vm.canShareInvite(invite.token) }
-            catch (_: java.io.IOException) { null }
-            catch (_: ApiError) { null }
-        }
-        while (expiry > now) {
-            delay(minOf(60_000L, (expiry.toEpochMilli() - System.currentTimeMillis()).coerceAtLeast(1L)))
-            now = Instant.now()
-        }
-    }
-    WhiteCard {
-        AText("가족 초대", 16, true)
-        val token = invite.token
-        when {
-            expiry <= now -> AText("초대가 만료됐어요. 새 초대를 발급해주세요.")
-            shareable == false -> AText("이미 사용했거나 취소된 초대예요. 새 초대를 발급해주세요.")
-            else -> {
-                val minutes = (expiry.toEpochMilli() - now.toEpochMilli() + 59_999) / 60_000
-                AText("만료까지 ${minutes / 60}시간 ${minutes % 60}분", 12)
-                if (token == null) AText("토큰은 발급 직후에만 보여요. 다시 전달하려면 새 초대를 발급해주세요.")
-                else {
-                    SelectionContainer { AText(token) }
-                    PrimaryButton("초대 토큰 복사", {
-                        val clip = ClipData.newPlainText("AIRANG 가족 초대", token)
-                        clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
-                        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
-                        feedback = "초대 토큰을 복사했어요."
-                    }, enabled = enabled, secondary = true)
-                    PrimaryButton("초대 공유", {
-                        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, token)
-                        try { context.startActivity(Intent.createChooser(send, "가족 초대 공유")) }
-                        catch (_: ActivityNotFoundException) { feedback = "공유할 앱을 찾지 못했어요. 토큰을 복사해서 전달해주세요." }
-                    }, enabled = enabled, secondary = true)
-                    if (shareable == null) AText("초대 사용 여부는 연결 후 다시 확인할 수 있어요.", 12)
-                    PrimaryButton("초대 상태 확인", { statusCheck++ }, enabled = enabled, secondary = true)
-                    if (feedback.isNotBlank()) AText(feedback, 12)
-                }
-            }
-        }
-        ConfirmAction("새 초대 발급", "기존 초대를 취소하고 ${inviteRole} 권한으로 다시 발급할까요?", enabled) { vm.replaceInvite(role) }
-        ConfirmAction("초대 취소", "이 초대를 취소할까요?", enabled, vm::revoke)
-    }
-}
-
 @Composable private fun ChildForm(f: FamilyDetails, id: String, vm: HostedAccountModel, enabled: Boolean, setup: Boolean = false) {
     val child = f.children.find { it.id == id }
     val writable = enabled && f.family.owner
@@ -431,7 +360,7 @@ internal fun acceptedPolicyIds(documents: List<org.json.JSONObject>, history: Li
     }
 }
 
-@Composable private fun ConfirmAction(label: String, question: String, enabled: Boolean, action: () -> Unit) {
+@Composable internal fun ConfirmAction(label: String, question: String, enabled: Boolean, action: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     PrimaryButton(label, { open = true }, secondary = true, enabled = enabled)
     if (open) ConfirmDialog(question, if (label == "로그아웃") "다음 이용 시 다시 로그인해야 해요." else "확인하면 변경 사항을 적용해요.", label, { open = false; action() }, { open = false })

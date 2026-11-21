@@ -12,6 +12,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.unit.dp
 import com.airang.app.domain.OutingScreen
 import com.airang.app.domain.PlayDraft
@@ -20,7 +23,7 @@ import org.json.JSONObject
 import java.time.LocalDate
 
 internal val outingDetailRoutes = mapOf("place" to OutingScreen.PLACE, "visit" to OutingScreen.MEMORY,
-    "outingSaved" to OutingScreen.SAVED, "draft" to OutingScreen.PREVIEW, "preview" to OutingScreen.PREVIEW,
+    "outingSaved" to OutingScreen.SAVED, "draft" to OutingScreen.PREVIEW, "reviewEdit" to OutingScreen.PREVIEW, "preview" to OutingScreen.PREVIEW,
     "community" to OutingScreen.FEED, "public" to OutingScreen.REVIEW)
 
 @Composable internal fun HostedOutingDetails(f: FamilyWorkspace, busy: Boolean, error: String?,
@@ -31,7 +34,7 @@ internal val outingDetailRoutes = mapOf("place" to OutingScreen.PLACE, "visit" t
     key(f, route, o.previewId.takeIf { route == "preview" }) {
         when (route) {
             "visit" -> HostedVisit(f, busy, error)
-            "draft" -> HostedShareDraft(f, busy, error)
+            "draft", "reviewEdit" -> HostedShareDraft(f, busy, error)
             else -> HostedOutingPage(f, screen, busy, error, records, tabs)
         }
     }
@@ -69,40 +72,61 @@ internal val outingDetailRoutes = mapOf("place" to OutingScreen.PLACE, "visit" t
                 "가족 기록을 저장했어요. 공유할 문장과 사진을 따로 고를 수 있어요.", !busy, records)
             "preview" -> HostedReviewPreview(f, busy, canPublish, consent, { consent = it }, imageConsent, { imageConsent = it }, closePreview)
             "community" -> HostedFeed(f, busy, records)
-            "public" -> o.publicReview?.let { review ->
-                ReviewDetailContent(reviewAuthor(review), review.getString("title"), "부모 후기", review.getString("body")) {
-                    review.optJSONArray("images")?.rows().orEmpty().forEach { ServerPhoto(it.getString("id"), f, public = true) }
-                    val voted = o.helpfulVote
-                    val count = review.getInt("helpfulCount")
-                    var chooseReaction by remember(review.getString("id")) { mutableStateOf(false) }
-                    val label = when (voted) {
-                        true -> "✓ 도움 됐어요  $count"
-                        false -> "도움 됐어요  $count"
-                        null -> "도움 반응 설정 · ${count}명"
-                    }
-                    PrimaryButton(label, {
-                        if (voted == null) chooseReaction = true else o.helpful(!voted)
-                    }, enabled = !busy, secondary = true, tag = "outing_helpful")
-                    if (chooseReaction) androidx.compose.material3.AlertDialog(
-                        onDismissRequest = { chooseReaction = false },
-                        title = { AText("내 반응 설정", 18, true) },
-                        text = { AText("도움이 됐다고 표시하거나 기존 반응을 취소할 수 있어요.", 14) },
-                        confirmButton = { androidx.compose.material3.TextButton(onClick = {
-                            chooseReaction = false; o.helpful(true)
-                        }) { AText("도움 됐어요", 14) } },
-                        dismissButton = { androidx.compose.material3.TextButton(onClick = {
-                            chooseReaction = false; o.helpful(false)
-                        }) { AText("내 반응 취소", 14) } },
-                    )
-                    WhiteCard(onClick = if (busy) null else ({ f.screen = "reportReview" })) { AText("후기 신고하기") }
-                }
-            } ?: if (!busy) {
-                Notice("이 후기를 볼 수 없어요", "숨김·삭제되었거나 일시적으로 불러올 수 없어요.")
-                PrimaryButton("다시 조회", { o.reviewId?.let(o::openReview) }, secondary = true)
-                PrimaryButton("후기 목록으로", o::community, secondary = true)
-            } else Unit
+            "public" -> HostedPublicReview(f, busy)
         }
     }
+}
+
+@Composable private fun HostedPublicReview(f: FamilyWorkspace, busy: Boolean) {
+    val o = f.outings
+    val id = o.reviewId ?: return
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var attempt by remember(f, id) { mutableIntStateOf(0) }
+    var loading by remember(f, id) { mutableStateOf(true) }
+    LaunchedEffect(f, id, attempt, lifecycle) {
+        var retryReaction = attempt > 0 && o.publicReview != null
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            loading = true
+            try {
+                o.refreshPublicReview(id, reactionOnly = retryReaction)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // A failed read keeps the reaction unknown until the user retries.
+            } finally {
+                retryReaction = false
+                loading = false
+            }
+        }
+    }
+
+    val review = o.publicReview
+    when {
+        o.policy == false -> Notice("공개 후기를 준비 중이에요", "가족 방문 기록과 공유 미리보기는 이용할 수 있어요.")
+        o.reviewUnavailable -> Notice("이 후기를 볼 수 없어요", "공개 중인 후기만 조회할 수 있어요.")
+        review != null -> ReviewDetailContent(reviewAuthor(review), review.getString("title"), "부모 후기", review.getString("body")) {
+            review.optJSONArray("images")?.rows().orEmpty().forEach { ServerPhoto(it.getString("id"), f, public = true) }
+            val reaction = o.reaction
+            when {
+                o.ownReview -> AText("내가 쓴 후기에는 도움 반응을 남길 수 없어요.", 14)
+                reaction != null -> PrimaryButton(
+                    if (reaction.selected) "✓ 도움 됐어요  ${reaction.count}" else "도움 됐어요  ${reaction.count}",
+                    { o.helpful(!reaction.selected) }, enabled = !busy && !loading, secondary = true, tag = "outing_helpful")
+                loading || busy -> AText("내 도움 반응을 확인하고 있어요.", 14)
+                else -> {
+                    AText("서버에 저장된 내 반응을 확인할 수 없어요.", 14)
+                    PrimaryButton("내 도움 반응 다시 확인", { attempt++ }, secondary = true)
+                }
+            }
+            WhiteCard(onClick = if (busy) null else ({ f.screen = "reportReview" })) { AText("후기 신고하기") }
+        }
+        loading -> SkeletonRows()
+        else -> {
+            Notice("후기를 불러오지 못했어요", "연결을 확인하고 다시 조회해 주세요.")
+            PrimaryButton("다시 조회", { attempt++ }, secondary = true)
+        }
+    }
+    if (review == null && !loading) PrimaryButton("후기 목록으로", o::community, secondary = true)
 }
 
 @Composable private fun OutingDetailFrame(screen: OutingScreen, busy: Boolean, error: String?,
@@ -142,7 +166,9 @@ internal val outingDetailRoutes = mapOf("place" to OutingScreen.PLACE, "visit" t
     PlaceDetailContent(p.getString("title"), p.optString("description"), listOf(age,
         d.textOrNull("indoorOutdoor") ?: "공간 확인", "유모차 확인"), facts, d.textOrNull("address"),
         p.textOrNull("source"), d.textOrNull("checkedOn"), d.textOrNull("officialUrl"), message) {
-        FavoriteButton(f.sharedPlaces, p.getString("id"), "place", busy)
+        val placeId = p.getString("id")
+        FavoriteButton(f.my, placeId, busy, label = "개인 찜")
+        FavoriteButton(f.sharedPlaces, placeId, busy, label = "가족 찜")
     }
 }
 
@@ -207,30 +233,67 @@ private fun reviewAuthor(r: JSONObject) = listOfNotNull(r.textOrNull("authorAlia
 }
 
 @Composable private fun HostedShareDraft(f: FamilyWorkspace, busy: Boolean, error: String?) {
-    val record = f.record ?: return
-    var title by rememberSaveable { mutableStateOf("") }
-    var body by rememberSaveable { mutableStateOf("") }
-    var area by rememberSaveable { mutableStateOf("") }
-    var photos by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    val o = f.outings
+    val review = o.editorReview
+    val initial = remember { review?.text ?: o.pendingReviewInput?.let { ReviewText.read(it) } ?: ReviewText("", "", "") }
+    val initialPhotos = remember { review?.photos ?: o.pendingReviewInput?.ids("photoMediaIds").orEmpty() }
+    var title by rememberSaveable { mutableStateOf(initial.title) }
+    var body by rememberSaveable { mutableStateOf(initial.body) }
+    var area by rememberSaveable { mutableStateOf(initial.area) }
+    var photos by rememberSaveable { mutableStateOf(initialPhotos) }
+    var consent by rememberSaveable(review?.id, review?.version, o.reviewSync) { mutableStateOf(false) }
     var discard by rememberSaveable { mutableStateOf(false) }
     val back = {
-        if (title.isNotEmpty() || body.isNotEmpty() || area.isNotEmpty() || photos.isNotEmpty()) discard = true
+        if (ReviewText(title, body, area) != (review?.text ?: initial) || (review == null && photos != initialPhotos)) discard = true
         else f.back()
     }
+    val current = o.reviewSync == ReviewSync.CURRENT
+    val editable = !busy && current && (review == null || review.state == "draft" ||
+        (review.state == "published" && o.policy == true && f.screen == "reviewEdit"))
+    val valid = title.isNotBlank() && body.isNotBlank() && area.isNotBlank()
     OutingDetailFrame(OutingScreen.PREVIEW, busy, error, back, footer = {
-        OutingFooter("공개 미리보기", !busy && title.isNotBlank() && body.isNotBlank() && area.isNotBlank()) {
-            f.outings.previewDraft(title, body, area, photos)
+        val label = when (review?.state) { null -> "공개 미리보기"; "draft" -> "초안 문안 저장"; else -> "공개 문안 저장" }
+        OutingFooter(label, editable && valid && (review == null || consent)) {
+            if (review == null) o.previewDraft(title, body, area, photos)
+            else o.change(title, body, area, consent)
         }
     }) {
-        ShareContent("가족 기록과 별도로 공개할 내용만 작성해주세요.", title.ifBlank { "나들이 후기" },
-            listOf("나들이 이웃", area).filter(String::isNotBlank).joinToString(" · "), "선택한 사진 ${photos.size}장") {
-            ReviewFields(title, { title = it }, body, { body = it }, area, { area = it }, !busy)
-            record.ids("photoMediaIds").forEachIndexed { index, id ->
-                ServerPhoto(id, f)
-                ConsentRow("사진 ${index + 1} 선택", id in photos, !busy) { checked ->
-                    photos = if (checked) photos + id else photos - id
-                }
+        when (o.reviewSync) {
+            ReviewSync.NEEDS_LOOKUP -> {
+                Notice("저장 결과를 확인하지 못했어요", "연결 후 저장된 후기를 확인하면 작성 중인 문안으로 계속할 수 있어요.")
+                PrimaryButton("저장된 후기 다시 확인", o::refreshEditor, enabled = !busy)
             }
+            ReviewSync.CHANGED -> {
+                Notice("서버의 최신 후기", review?.let {
+                    "${reviewState(it.state)} · ${it.text.title} · ${it.text.area} · ${it.text.body}"
+                } ?: "이 활동에 저장된 후기가 없어요.")
+                if (review == null || review.state == "draft" || (review.state == "published" && o.policy == true && f.screen == "reviewEdit")) {
+                    PrimaryButton("작성 중인 문안으로 계속", o::confirmLatestReview, enabled = !busy)
+                    if (review != null) PrimaryButton("서버 문안으로 바꾸기", {
+                        title = review.text.title; body = review.text.body; area = review.text.area
+                        o.confirmLatestReview()
+                    }, enabled = !busy, secondary = true)
+                } else PrimaryButton("기존 후기 보기", o::viewExistingReview, enabled = !busy)
+            }
+            ReviewSync.CURRENT -> Unit
+        }
+        ShareContent("가족 기록과 별도로 공유할 내용만 작성해주세요.", title.ifBlank { "나들이 후기" },
+            listOf("나들이 이웃", area).filter(String::isNotBlank).joinToString(" · "), "선택한 사진 ${review?.imageCount ?: photos.size}장") {
+            ReviewFields(title, { title = it }, body, { body = it }, area, { area = it }, editable)
+            if (review == null) {
+                f.record?.ids("photoMediaIds").orEmpty().forEachIndexed { index, id ->
+                    ServerPhoto(id, f)
+                    ConsentRow("사진 ${index + 1} 선택", id in photos, editable) { checked ->
+                        photos = if (checked) photos + id else photos - id
+                    }
+                }
+            } else {
+                if (review.imageCount > 0) AText("기존 후기는 문안만 수정할 수 있어요. 선택한 사진은 그대로 유지돼요.", 12)
+                review.photos.forEach { ServerPhoto(it, f) }
+                val consentLabel = if (review.state == "published") "수정한 문안 공개에 동의합니다." else "이 문안을 후기 초안으로 저장하는 데 동의합니다."
+                ConsentRow(consentLabel, consent, editable) { consent = it }
+            }
+            if (o.policy == false) AText("공개 게시가 꺼져 있어요. 비공개 초안은 저장할 수 있어요.", 12)
         }
     }
     if (discard) ConfirmDialog("작성 중인 공개 후기를 나갈까요?", "입력한 문안과 사진 선택을 지워요.", "저장하지 않고 나가기",
@@ -255,7 +318,9 @@ private fun reviewAuthor(r: JSONObject) = listOfNotNull(r.textOrNull("authorAlia
             if (count > 0) ConsentRow("선택한 사진 속 모든 인물의 공개 동의를 확인했습니다.", images, !busy, onImages)
             PrimaryButton("미리보기 닫기", close, enabled = !busy, secondary = true)
         } else if (state == "draft") AText("지금은 미리보기까지 이용할 수 있어요. 이 초안은 공개되지 않았어요.")
-        if (state == "published" && r.optBoolean("enabled")) PrimaryButton("게시 문안 수정", { f.screen = "reviewEdit" }, enabled = !busy)
+        if (state == "draft") PrimaryButton("초안 이어쓰기", o::editPreview, enabled = !busy, secondary = true)
+        if (state == "published" && r.optBoolean("enabled")) PrimaryButton("게시 문안 수정", o::editPreview, enabled = !busy)
+        if (state == "hidden") AText("숨김 처리된 후기의 문안은 수정할 수 없어요.", 12)
         if (state in setOf("draft", "published", "hidden"))
             ConfirmWrite("후기 삭제", "이 후기를 삭제할까요? 가족 기록은 보관돼요.", busy, o::delete)
         PrimaryButton("최신 후기 다시 조회", o::refreshPreview, enabled = !busy, secondary = true)

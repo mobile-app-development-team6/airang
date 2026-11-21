@@ -1,6 +1,7 @@
 package com.airang.app.hosted
 
 import android.content.Context
+import android.net.Uri
 import androidx.core.content.edit
 import java.security.MessageDigest
 import java.util.UUID
@@ -17,14 +18,19 @@ internal data class Child(val id: String, val name: String, val birthDate: Strin
 internal data class Supply(val id: String, val name: String, val available: Boolean)
 internal data class Settings(val notifications: Boolean, val weekly: Boolean, val locale: String)
 internal data class Account(val id: String, val name: String, val email: String, val settings: Settings, val addressAs: String = "", val neighborhood: String = "",val passwordEnabled:Boolean=true,val googleLinked:Boolean=false)
-internal class Invite(val id: String, val expiry: String, val token: String? = null)
-internal data class FamilyDetails(val family: Family, val members: List<Member>, val children: List<Child>, val supplies: List<Supply>, val invite: Invite?)
+internal data class IssuedInvite(val id: String, val token: String)
+internal data class InviteStatus(val id: String, val role: String, val state: String, val expiresAt: String,
+    val usedAt: String?, val revokedAt: String?)
+internal data class InvitePage(val items: List<InviteStatus>, val nextCursor: String?)
+
+private fun parseInviteStatus(row: JSONObject) = InviteStatus(row.getString("id"), row.getString("role"),
+    row.getString("state"), row.getString("expiresAt"), row.textOrNull("usedAt"), row.textOrNull("revokedAt"))
+internal data class FamilyDetails(val family: Family, val members: List<Member>, val children: List<Child>, val supplies: List<Supply>, val invite: IssuedInvite? = null)
 internal data class AccountData(val me: Account, val families: List<Family>, val selected: FamilyDetails?)
 
 /** Keep the server-issued family selection and replay keys separate for each signed-in user. */
 internal class AccountRepository(context: Context, private val api: HostedApi) {
     private val prefs = context.getSharedPreferences("hosted-account-ui", Context.MODE_PRIVATE)
-    private var visibleInvite: Invite? = null
 
     // Restore the local draft owner even when a cold start cannot reach the profile API.
     fun rememberSessionUser(sessionId: String, user: String) {
@@ -72,10 +78,7 @@ internal class AccountRepository(context: Context, private val api: HostedApi) {
                     Supply(row.getString("id"), row.getString("name"), row.getBoolean("available"))
                 }
             }
-            val saved = prefs.getString("invite/$userId/${it.id}", null)?.let(::JSONObject)
-            val invite = saved?.let { row -> visibleInvite?.takeIf { item -> item.id == row.getString("id") }
-                ?: Invite(row.getString("id"), row.getString("expiresAt")) }
-            FamilyDetails(it, members.await(), children.await(), supplies.await(), invite)
+            FamilyDetails(it, members.await(), children.await(), supplies.await())
         }
         val settings = options.await()
         val methods = authMethods.await()
@@ -104,17 +107,22 @@ internal class AccountRepository(context: Context, private val api: HostedApi) {
     suspend fun join(token: String) = JSONObject(api.request("POST", "invites/accept", json("token" to token.trim()))).getString("familyId")
 
     suspend fun preview(token: String) = JSONObject(api.request("POST", "invites/preview", json("token" to token.trim())))
-    suspend fun invite(me: String, family: String, role: String = "member") {
-        val result = create(me, "families/$family/invites", json("role" to role))
-        val id = result.getString("id")
-        val expiry = result.getString("expiresAt")
-        prefs.edit { putString("invite/$me/$family", json("id" to id, "expiresAt" to expiry).toString()) }
-        visibleInvite = Invite(id, expiry, result.getString("token"))
+    suspend fun invites(family: String, cursor: String?): InvitePage {
+        val query = "limit=20" + (cursor?.let { "&cursor=${Uri.encode(it)}" } ?: "")
+        val result = JSONObject(api.request("GET", "families/$family/invites?$query"))
+        return InvitePage(result.getJSONArray("items").rows().map(::parseInviteStatus), result.textOrNull("nextCursor"))
     }
-    suspend fun revoke(me: String, family: String, id: String) {
+
+    suspend fun inviteStatus(family: String, id: String): InviteStatus =
+        parseInviteStatus(JSONObject(api.request("GET", "families/$family/invites/$id")))
+
+    suspend fun invite(me: String, family: String, role: String = "member"): IssuedInvite {
+        val result = create(me, "families/$family/invites", json("role" to role))
+        return IssuedInvite(result.getString("id"), result.getString("token"))
+    }
+
+    suspend fun revoke(family: String, id: String) {
         api.request("DELETE", "families/$family/invites/$id")
-        prefs.edit { remove("invite/$me/$family") }
-        visibleInvite = null
     }
     suspend fun member(family: String, id: String, owner: Boolean?) {
         val path = "families/$family/members/$id"
@@ -137,5 +145,4 @@ internal class AccountRepository(context: Context, private val api: HostedApi) {
     suspend fun profile(name: String, addressAs: String, neighborhood: String) = api.request("PATCH", "users/me/profile", json("displayName" to name.trim(), "addressAs" to addressAs.trim(), "neighborhood" to neighborhood.trim()))
     suspend fun settings(value: Settings) = api.request("PATCH", "users/me/settings",
         json("notificationsEnabled" to value.notifications, "weeklyReportEnabled" to value.weekly, "locale" to value.locale))
-    fun forgetInviteToken() { visibleInvite = null }
 }

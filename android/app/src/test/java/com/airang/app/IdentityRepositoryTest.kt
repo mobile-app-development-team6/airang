@@ -50,6 +50,16 @@ class IdentityRepositoryTest {
         assertTrue(runCatching { r.register("a@example.com", "short", true) }.isFailure)
         assertNull(r.load().activeUserId)
     }
+    @Test fun passwordLengthMatchesServerBoundariesWithoutChangingInput() {
+        for (character in listOf("a", "가", "😀", "❤️")) {
+            assertFalse(IdentityRules.validPassword(character.repeat(7)))
+            assertTrue(IdentityRules.validPassword(character.repeat(8)))
+            assertTrue(IdentityRules.validPassword(character.repeat(128)))
+            assertFalse(IdentityRules.validPassword(character.repeat(129)))
+        }
+        assertTrue(IdentityRules.validPassword(" 123456 "))
+    }
+
     @Test fun mockLoginOnlyChecksFormShapeAndNeverPersistsPassword() = runTest {
         val disk = MemoryIdentityStorage(); val r = repo(disk)
         r.register("a@example.com", password, true); r.logout()

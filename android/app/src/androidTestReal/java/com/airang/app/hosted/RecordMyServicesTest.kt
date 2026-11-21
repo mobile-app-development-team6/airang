@@ -40,30 +40,25 @@ class RecordMyServicesTest {
         assertTrue("PUT users/me/favorites/a" in paths)
     }
 
-    @Test fun previouslyReadPagesAccelerateFreshFavoriteMembershipChecks() = runBlocking {
-        val ids = (1..150).map { it.toString().padStart(3, '0') }.toMutableList()
-        val requested = mutableListOf<String>()
-        val service = MyServices(api(Transport { _, path, _, _ ->
-            requested += path
-            val cursor = path.substringAfter("&cursor=", "")
-            val rows = ids.filter { it > cursor }
-            val page = rows.take(50)
-            val result = json("items" to org.json.JSONArray(page.map { json("id" to it) }))
-            if (rows.size > page.size) result.put("nextCursor", page.last())
-            result.toString()
+    @Test fun favoriteMembershipUsesOneFreshLookupAndPreservesMissingContentErrors() = runBlocking {
+        var selected = true
+        val paths = mutableListOf<String>()
+        val service = MyServices(api(Transport { method, path, _, _ ->
+            paths += "$method $path"
+            if (path.endsWith("/deleted")) throw ApiError(404, "CONTENT_NOT_FOUND")
+            json("contentId" to "150", "favorite" to selected).toString()
         }), run)
-        service.check("150", "story")
-        assertTrue(service.saved["150"] == true)
-        assertEquals(3, requested.size)
-        ids.remove("150")
-        requested.clear()
-        service.check("150", "story")
-        assertTrue(service.saved["150"] == false)
-        assertEquals(listOf("users/me/favorites?limit=50&kind=story&cursor=100"), requested)
-        requested.clear()
-        service.check("002", "story")
-        assertTrue(service.saved["002"] == true)
-        assertEquals(1, requested.size)
+        service.check("150")
+        assertEquals(true, service.saved["150"])
+        selected = false
+        service.check("150")
+        assertEquals(false, service.saved["150"])
+        try {
+            service.check("deleted")
+            fail("A missing item cannot be added to favorites")
+        } catch (e: ApiError) { assertEquals(404, e.status) }
+        assertNull(service.saved["deleted"])
+        assertEquals(listOf("GET users/me/favorites/150", "GET users/me/favorites/150", "GET users/me/favorites/deleted"), paths)
     }
 
     @Test fun generationOptOutIsAccountScopedAndBlocksNewAndRetriedJobs() {

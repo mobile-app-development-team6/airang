@@ -136,7 +136,7 @@ internal const val devicePlaybackHint = "기기 소리 설정을 확인하고 �
 @Composable private fun BookSetup(f: HostedStoryFlow, busy: Boolean, my: MyServices) {
     val book = f.book ?: return
     StoryBookCover(book.row.title, book.row.description)
-    FavoriteButton(my, book.row.id, "story", busy)
+    FavoriteButton(my, book.row.id, busy)
     if (book.lines.isEmpty()) Notice("등록된 문장이 없어요", "다른 동화를 선택해주세요.")
     if (f.family.children.isEmpty()) Notice("함께 읽을 아이를 등록해주세요", "가족 화면의 아이 프로필에서 등록할 수 있어요.")
     else {

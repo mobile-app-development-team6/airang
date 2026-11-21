@@ -39,7 +39,7 @@ class HostedStoryRecoveryTest {
         val statusReads = AtomicInteger()
         val api = api(Transport { method, path, _, _ ->
             when ("$method $path") {
-                "GET users/me/favorites?limit=50&kind=story" -> """{"items":[],"nextCursor":null}"""
+                "GET users/me/favorites/book" -> """{"contentId":"book","favorite":false}"""
                 "GET stories/book" -> """{"id":"book","title":"동화","description":"책","roles":[],"sentences":[{"sentenceId":"line","roleId":"role","position":0,"text":"첫 문장"}]}"""
                 "GET families/family/stories/book/casting" -> """{"version":0,"assignments":[]}"""
                 "GET families/family/stories/book/recordings" -> "[]"

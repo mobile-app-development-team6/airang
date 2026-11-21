@@ -35,6 +35,7 @@ class HostedStoryRecordNavigationTest {
                 path == "families/family/children" -> """[{"id":"child","nickname":"하늘","birthDate":"2022-01-01"}]"""
                 path == "families/family/supplies" -> "[]"
                 path == "families/family/dashboard" -> """{"weekly":{"byKind":{"play":0,"story":0},"activityCount":0}}"""
+                path == "users/me/favorites/book" -> """{"contentId":"book","favorite":true}"""
                 path.startsWith("users/me/favorites?") || path == "stories?limit=20" ->
                     json("items" to JSONArray().put(row)).toString()
                 path == "stories/book" -> row.put("roles", JSONArray().put(json("roleId" to "role", "name" to "화자")))
