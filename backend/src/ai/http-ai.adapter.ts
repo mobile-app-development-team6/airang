@@ -18,14 +18,24 @@ export interface HttpAiOptions {
   apiKey: string;
   audioHosts: string[];
   timeoutMs?: number;
+  /** Voice registration uploads a recording of up to 12 MiB and waits for the provider to clone it. */
+  registerTimeoutMs?: number;
   retries?: number;
+  retryBaseMs?: number;
   allowLocalHttp?: boolean;
 }
+
+export const AI_TIMEOUT_MS = 5000;
+export const AI_REGISTER_TIMEOUT_MS = 20000;
+export const AI_RETRIES = 2;
+export const AI_RETRY_BASE_MS = 25;
 
 export class HttpAiAdapter implements AiAdapter {
   private readonly baseUrl: URL;
   private readonly timeout: number;
+  private readonly registerTimeout: number;
   private readonly retries: number;
+  private readonly retryBase: number;
   constructor(private readonly options: HttpAiOptions) {
     this.baseUrl = new URL(options.baseUrl);
     const local =
@@ -46,15 +56,25 @@ export class HttpAiAdapter implements AiAdapter {
       options.audioHosts.length === 0
     )
       throw new AiError('INVALID_REQUEST');
-    this.timeout = options.timeoutMs ?? 5000;
-    this.retries = options.retries ?? 2;
+    this.timeout = options.timeoutMs ?? AI_TIMEOUT_MS;
+    // Never shorter than the general limit. A caller that sets only the
+    // general limit gets it for registration too, as before this option.
+    this.registerTimeout = Math.max(
+      options.registerTimeoutMs ??
+        (options.timeoutMs === undefined
+          ? AI_REGISTER_TIMEOUT_MS
+          : this.timeout),
+      this.timeout,
+    );
+    this.retries = options.retries ?? AI_RETRIES;
+    this.retryBase = options.retryBaseMs ?? AI_RETRY_BASE_MS;
+    const within = (value: number, min: number, max: number) =>
+      Number.isInteger(value) && value >= min && value <= max;
     if (
-      !Number.isInteger(this.timeout) ||
-      this.timeout < 1 ||
-      this.timeout > 60000 ||
-      !Number.isInteger(this.retries) ||
-      this.retries < 0 ||
-      this.retries > 3
+      !within(this.timeout, 1, 60000) ||
+      !within(this.registerTimeout, 1, 60000) ||
+      !within(this.retries, 0, 3) ||
+      !within(this.retryBase, 0, 5000)
     )
       throw new AiError('INVALID_REQUEST');
     if (!this.baseUrl.pathname.endsWith('/')) this.baseUrl.pathname += '/';
@@ -64,9 +84,10 @@ export class HttpAiAdapter implements AiAdapter {
     method: string,
     body?: unknown,
     key?: string,
+    timeout = this.timeout,
   ): Promise<unknown> {
     for (let attempt = 0; ; attempt++) {
-      const signal = AbortSignal.timeout(this.timeout);
+      const signal = AbortSignal.timeout(timeout);
       try {
         const response = await fetch(new URL(path, this.baseUrl), {
           method,
@@ -162,7 +183,7 @@ export class HttpAiAdapter implements AiAdapter {
                 ? new AiError('TIMEOUT', true)
                 : new AiError('UNAVAILABLE', true);
         if (!mapped.retryable || attempt >= this.retries) throw mapped;
-        await delay(25 * 2 ** attempt);
+        await delay(this.retryBase * 2 ** attempt);
       }
     }
   }
@@ -275,7 +296,13 @@ export class HttpAiAdapter implements AiAdapter {
   async registerVoice(input: VoiceRequest): Promise<VoiceResult> {
     validateVoiceRequest(input);
     return this.voice(
-      await this.request('voices', 'POST', input, input.idempotencyKey),
+      await this.request(
+        'voices',
+        'POST',
+        input,
+        input.idempotencyKey,
+        this.registerTimeout,
+      ),
     );
   }
   async cancelVoiceRegistration(input: VoiceRequest): Promise<void> {

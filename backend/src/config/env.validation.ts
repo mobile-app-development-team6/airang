@@ -1,5 +1,32 @@
 type Environment = Record<string, unknown>;
 import { authSettings } from '../auth/auth.settings.js';
+import {
+  AI_REGISTER_TIMEOUT_MS,
+  AI_RETRIES,
+  AI_RETRY_BASE_MS,
+  AI_TIMEOUT_MS,
+} from '../ai/http-ai.adapter.js';
+
+/** An optional whole number. Unset or empty means the default, never zero. */
+function integer(
+  env: Environment,
+  name: string,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
+  const raw = env[name];
+  if (raw === undefined || raw === '') return fallback;
+  const value =
+    typeof raw === 'number'
+      ? raw
+      : typeof raw === 'string' && /^\d+$/.test(raw.trim())
+        ? Number(raw.trim())
+        : NaN;
+  if (!Number.isInteger(value) || value < min || value > max)
+    throw new Error(`${name} must be an integer between ${min} and ${max}`);
+  return value;
+}
 
 export function validateEnvironment(env: Environment): Environment {
   const nodeEnv = env.NODE_ENV ?? 'development';
@@ -47,11 +74,30 @@ export function validateEnvironment(env: Environment): Environment {
     throw new Error('SWAGGER_ENABLED must be true or false');
   }
 
+  const aiTimeout = integer(env, 'AI_TIMEOUT_MS', AI_TIMEOUT_MS, 100, 60000);
+
   return {
     ...env,
     NODE_ENV: nodeEnv,
     PORT: port,
     CORS_ORIGINS: corsOrigins,
+    TRUST_PROXY: integer(env, 'TRUST_PROXY', 0, 0, 5),
+    AI_TIMEOUT_MS: aiTimeout,
+    AI_REGISTER_TIMEOUT_MS: integer(
+      env,
+      'AI_REGISTER_TIMEOUT_MS',
+      Math.max(AI_REGISTER_TIMEOUT_MS, aiTimeout),
+      100,
+      60000,
+    ),
+    AI_RETRIES: integer(env, 'AI_RETRIES', AI_RETRIES, 0, 3),
+    AI_RETRY_BASE_MS: integer(
+      env,
+      'AI_RETRY_BASE_MS',
+      AI_RETRY_BASE_MS,
+      0,
+      5000,
+    ),
     SWAGGER_ENABLED:
       swaggerSetting === undefined
         ? nodeEnv !== 'production'

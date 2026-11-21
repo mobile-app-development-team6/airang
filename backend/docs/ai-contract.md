@@ -12,7 +12,16 @@ Mock은 메모리에만 존재하는 시뮬레이터입니다. 반환하는 `htt
 
 ## AI 서비스 HTTP v1 제안
 
-공통 헤더: `Authorization: Bearer <service-key>`, `Content-Type: application/json`. 등록·합성 POST에 `Idempotency-Key`를 전송합니다. 동일 가족/작업 종류/키의 재시도는 같은 ID를 반환하고, 같은 키의 다른 payload는 409여야 합니다. 외부 서비스가 이 원칙을 구현해야 재시도도 안전합니다. Adapter는 최대 2회 재시도하며 설정상 0~3회로 제한합니다. 429·5xx·연결 실패·timeout만 재시도하며 25/50/100ms 지연을 적용합니다. 각 시도의 기본 제한은 응답 body까지 5초입니다.
+공통 헤더: `Authorization: Bearer <service-key>`, `Content-Type: application/json`. 등록·합성 POST에 `Idempotency-Key`를 전송합니다. 동일 가족/작업 종류/키의 재시도는 같은 ID를 반환하고, 같은 키의 다른 payload는 409여야 합니다. 외부 서비스가 이 원칙을 구현해야 재시도도 안전합니다. Adapter는 429·5xx·연결 실패·timeout만 재시도합니다. 제한 시간과 재시도는 환경 변수로 정하며, 설정하지 않거나 비워 두면 이전에 코드에 고정돼 있던 값이 기본값입니다.
+
+| 환경 변수 | 기본값 | 범위 | 뜻 |
+| --- | --- | --- | --- |
+| `AI_TIMEOUT_MS` | 5000 | 100~60000 | 한 번의 시도에서 응답 body까지 기다리는 시간 |
+| `AI_REGISTER_TIMEOUT_MS` | 20000 | 100~60000 | 목소리 등록(`POST voices`)의 제한 시간. `AI_TIMEOUT_MS`보다 짧게 설정해도 그 값 이상으로 적용 |
+| `AI_RETRIES` | 2 | 0~3 | 첫 시도 뒤의 재시도 횟수 |
+| `AI_RETRY_BASE_MS` | 25 | 0~5000 | 재시도 전 대기. 시도마다 두 배(25/50/100ms) |
+
+목소리 등록은 최대 12MiB의 녹음을 보내고 제공자의 복제를 기다리므로 다른 호출보다 오래 걸립니다. 5초에 묶여 있을 때는 긴 녹음의 등록이 `TIMEOUT`으로 실패할 수 있었습니다. 등록 요청은 응답까지 최악의 경우 `AI_REGISTER_TIMEOUT_MS × (AI_RETRIES + 1)` 동안 클라이언트를 기다리게 하므로, 값을 올릴 때는 앱의 읽기 제한(90초)과 `registering` 정리 기준(120초, [목소리 문서](voices.md))을 넘지 않게 합니다. AI 서비스가 잠에서 깨는 데 걸리는 시간이 제한보다 길면 첫 요청은 여전히 실패합니다.
 
 | AI endpoint | 입력 | 응답 |
 | --- | --- | --- |
@@ -27,7 +36,7 @@ Mock은 메모리에만 존재하는 시뮬레이터입니다. 반환하는 `htt
 
 BE-16은 본인 private 샘플을 서버에서 읽어 정규화된 WAV Base64를 함께 전송합니다. 샘플을 공개 URL로 바꾸지 않습니다. 등록 응답을 잃어 external voiceId가 없을 때는 요청 키 취소를 사용하며, 제공자는 취소 후 늦은 등록도 막고 해당 요청의 산출물을 삭제해야 합니다. 이 보장은 실제 AI 팀과 아직 합의·검증하지 않았습니다. 오디오 signed URL 만료 정책도 미합의입니다. 현재 계약에는 callback을 포함하지 않으며 서버가 polling합니다.
 
-오류 매핑: 401/403 → `AUTH_FAILED`, 404 → `NOT_FOUND`, 409 → `CONFLICT`, 429/5xx/연결 실패 → `UNAVAILABLE`, timeout → `TIMEOUT`, 잘못된 JSON·형태·ID·오디오 URL·1MiB 초과 응답 → `INVALID_RESPONSE`. 외부 오류 본문과 인증키는 오류 메시지나 로그에 포함하지 않습니다. payload는 문장 1~500개, 문장당 2,000자, 합계 100,000자로 제한합니다. opaque ID·멱등 키는 ASCII 영숫자·밑줄·하이픈 1~128자입니다.
+오류 매핑: 401/403 → `AUTH_FAILED`, 404 → `NOT_FOUND`, 409 → `CONFLICT`, 429/5xx/연결 실패 → `UNAVAILABLE`, timeout → `TIMEOUT`, 잘못된 JSON·형태·ID·오디오 URL·1MiB 초과 응답 → `INVALID_RESPONSE`. 400·402·429 응답 본문의 `code` 가운데 `SAMPLE_TOO_SHORT`, `SAMPLE_NOT_SPEECH`, `QUOTA_EXCEEDED`만 그대로 전달하고 나머지 4xx는 `INVALID_REQUEST`입니다. `SAMPLE_NOT_SPEECH`는 AI 서비스가 실제 제공자를 쓸 때 말소리가 없는 녹음(무음, 일정한 소리)에 보내는 코드입니다. 외부 오류 본문과 인증키는 오류 메시지나 로그에 포함하지 않습니다. payload는 문장 1~500개, 문장당 2,000자, 합계 100,000자로 제한합니다. opaque ID·멱등 키는 ASCII 영숫자·밑줄·하이픈 1~128자입니다.
 
 ## Android REST 계약 제안
 

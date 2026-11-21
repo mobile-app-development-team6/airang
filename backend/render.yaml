@@ -36,6 +36,10 @@ services:
         value: airang-ai.onrender.com
       - key: AI_API_KEY
         sync: false
+      # Optional, defaults apply when unset: AI_TIMEOUT_MS, AI_REGISTER_TIMEOUT_MS,
+      # AI_RETRIES, AI_RETRY_BASE_MS (docs/ai-contract.md), AI_POLL_GRACE_SECONDS
+      # (docs/story-jobs.md). TRUST_PROXY stays unset until the number of proxies
+      # in front of this service has been checked (docs/free-deployment.md).
       - key: PUBLIC_SHARING_ENABLED
         value: 'false'
       - key: SWAGGER_ENABLED
