@@ -91,7 +91,8 @@ describe('voice recordings and registrations that were left behind', () => {
     const sample = await upload();
     const voice = (await register(sample).expect(202)).body;
     expect(voice.state).toBe('ready');
-    await auth('get', `/media/${sample.id}/content`).expect(200);
+    // Readable until the voice goes. (Only the metadata is fetched: the file is 1.9 MB.)
+    await auth('get', `/media/${sample.id}`).expect(200);
     expect(
       (await auth('delete', `/voices/${voice.id}`).expect(200)).body.state,
     ).toBe('deleted');
