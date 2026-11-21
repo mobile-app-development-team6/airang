@@ -8,7 +8,7 @@ AIRANG 백엔드가 호출하는 AI 서비스입니다. NestJS 12 기반 TypeScr
 
 | 경로 | 인증 | 상태 |
 | --- | --- | --- |
-| GET `/v1/health` | 없음 | 구현 |
+| GET `/v1/health` | 없음 | 구현. `simulated`로 지금 목소리가 신호음(Mock)인지 알려 줍니다. |
 | GET `/v1/status` | 서비스 키 | 구현 |
 | POST `/v1/voices`, GET·DELETE `/v1/voices/:voiceId` | 서비스 키 | 구현 ([상세](docs/voices.md)) |
 | DELETE `/v1/voice-registrations/:requestKey` | 서비스 키 | 구현 ([상세](docs/voices.md)) |
@@ -39,7 +39,7 @@ Windows PowerShell에서는 `Copy-Item .env.example .env`를 사용합니다. `.
 | 변수 | 기본값 | 설명 |
 | --- | --- | --- |
 | `NODE_ENV` | `development` | `development`, `test`, `production` 중 하나 |
-| `PORT` | `4000` | 1~65535 사이의 포트 번호. 백엔드 기본 포트(3000)와 겹치지 않게 둡니다. |
+| `PORT` | `4000` | 1~65535 사이의 포트 번호. 백엔드 기본 포트(3000)와 겹치지 않게 둡니다. 이 표의 숫자 값은 모두 숫자만 적습니다(`0x40`, `1e3`은 거절). 비워 두면 기본값입니다. |
 | `AI_SERVICE_KEY` | 필수 | 백엔드만 호출할 수 있게 하는 공유 키. 공백 없는 ASCII 16~256자, 운영에서는 32자 이상 |
 | `VOICE_PROVIDER` | 코드 기본 `disabled`, 예제 `mock` | 음성 공급자. `disabled`, `mock`, `elevenlabs` 중 하나. `mock`은 개발/테스트 전용이며 운영에서는 서버가 뜨지 않습니다. |
 | `ELEVENLABS_API_KEY` | 없음 | `VOICE_PROVIDER=elevenlabs`일 때 필수. `ai/.env`에만 두고 커밋하지 않습니다. |
@@ -51,13 +51,14 @@ Windows PowerShell에서는 `Copy-Item .env.example .env`를 사용합니다. `.
 | `MOCK_FAIL_TEXT` | (없음) | `mock` 전용. 이 글이 든 문장은 매번 실패합니다. 일부 문장만 만들어진 동화를 재현할 때 씁니다. 200자 이하 |
 | `VOICE_SAMPLE_MIN_SECONDS` | `60` | 목소리 샘플의 최소 길이(초). 1~300. 앱과 백엔드도 등록용 녹음을 60초부터 받습니다. 받는 길이일 뿐이고 닮은 정도를 보장하지 않습니다([docs/elevenlabs.md](docs/elevenlabs.md)). |
 | `VOICE_SAMPLE_MAX_SECONDS` | `120` | 목소리 샘플의 최대 길이(초). 1~300 |
+| `VOICE_RECORDS_DURABLE` | `true` | `false`는 다시 시작할 때마다 기록이 지워지는 서버입니다. 그때 `mock`과 `disabled`는 기록에 없는 목소리를 404가 아니라 503 `VOICE_LOOKUP_FAILED`로 답합니다. Render에서는 시작 스크립트가 `false`로 둡니다. [docs/deployment.md](docs/deployment.md#물어볼-곳이-없는-공급자-ai-25) |
 | `AI_AUDIO_DIR` | `.data/audio` | 생성한 문장 오디오를 저장하는 폴더 |
-| `AUDIO_PUBLIC_BASE_URL` | `http://localhost:<PORT>/v1` | 플레이어가 오디오를 받는 주소. 백엔드는 HTTPS · 기본 포트 · `AI_AUDIO_HOSTS`에 있는 호스트의 링크만 받습니다. 그렇지 않은 주소면 동화 작업을 문장을 만들기 전에 거절합니다(기본값도 거절됩니다). 운영에서는 https 필수. `.env.example`의 값은 백엔드 예시와 맞춘 `https://audio.example.invalid/v1`입니다. |
+| `AUDIO_PUBLIC_BASE_URL` | `http://localhost:<PORT>/v1` | 플레이어가 오디오를 받는 주소. 백엔드는 HTTPS · 기본 포트 · `AI_AUDIO_HOSTS`에 있는 호스트의 링크만 받습니다. 그렇지 않은 주소면 동화 작업을 문장을 만들기 전에 거절합니다(기본값도 거절됩니다). 경로는 `/v1`로 끝나야 하고, 아니면 서버가 뜨지 않습니다(링크가 모두 404가 되기 때문). 운영에서는 https 필수. `.env.example`의 값은 백엔드 예시와 맞춘 `https://audio.example.invalid/v1`입니다. |
 | `ALLOW_LOCAL_AUDIO_LINKS` | `false` | `true`면 위 확인을 하지 않고 HTTP 주소로도 동화를 만듭니다. 백엔드 없이 이 서비스만 쓸 때의 값이고, 백엔드는 그 링크를 받지 않습니다. 운영에서는 켤 수 없습니다. |
 | `AUDIO_URL_TTL_SECONDS` | `300` | 오디오 링크 유효 시간(초). 30~3600 |
 | `KEEP_AWAKE_MINUTES` | `0` | 0이 아니면 그 간격(분)으로 `AUDIO_PUBLIC_BASE_URL`의 `/health`를 요청해 무료 호스트가 서비스를 재우지 않게 합니다. 0~14. [docs/deployment.md](docs/deployment.md) |
 | `TTS_CONCURRENCY` | `3` | 공급자 동시 호출 수. 1~10 |
-| `TTS_RETRY_BASE_MS` | `1000` | 첫 재시도 전 대기(ms). 이후 두 배씩 늘려 3번 재시도. 0~10000 |
+| `TTS_RETRY_BASE_MS` | `1000` | 첫 재시도 전 대기(ms). 이후 두 배씩 늘려 3번 재시도. 공급자가 `Retry-After`로 더 길게 요청하면 그만큼(최대 30초) 기다립니다. 0~10000 |
 | `JOB_SUBMIT_WAIT_MS` | `1000` | 동화 작업 요청이 응답 전에 기다리는 시간(ms). 0~4500 |
 | `VOICE_REGISTER_WAIT_MS` | `1000` | 등록 요청이 공급자를 기다리는 시간(ms). 넘으면 `pending`으로 응답합니다. 60초 이상의 녹음은 3초 안에 끝난 적이 없어 짧게 둡니다. 0~4500 |
 | `STORY_WRITER` | `disabled` | 세 문장 이야기 작성기. `disabled`는 템플릿으로 답합니다. `mock`은 개발/테스트 전용이며 운영에서는 서버가 뜨지 않습니다. `openai`는 OpenAI 모델이 쓰고 키가 필요합니다. |
@@ -75,15 +76,17 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 
 ## 음성 공급자
 
-외부 음성 서비스 호출은 `src/provider/`의 `VoiceProvider` 인터페이스 뒤에만 둡니다. 목소리 만들기(`cloneVoice`), 목소리 삭제(`deleteVoice`), 문장 합성(`synthesize`) 세 가지입니다. 공급자를 바꾸려면 이 인터페이스의 구현을 하나 추가합니다.
+외부 음성 서비스 호출은 `src/provider/`의 `VoiceProvider` 인터페이스 뒤에만 둡니다. 목소리 만들기(`cloneVoice`), 목소리 삭제(`deleteVoice`), 이름으로 목소리 찾기(`findVoices`), 문장 합성(`synthesize`) 네 가지입니다. 공급자를 바꾸려면 이 인터페이스의 구현을 하나 추가합니다.
 
 | `VOICE_PROVIDER` | 동작 |
 | --- | --- |
-| `disabled` | 모든 호출을 `UNAVAILABLE`로 거부합니다. 공급자 없이도 서버는 뜹니다. |
+| `disabled` | 만들기 · 삭제 · 합성을 `UNAVAILABLE`로 거부합니다. 공급자 없이도 서버는 뜹니다. 보관하는 목소리가 없어, 기록에 없는 목소리에 대해서는 답하지 못합니다. |
 | `mock` | 키 없이 동작합니다. **사람 목소리를 복제하지 않고**, 목소리마다 높이가 다른 신호음 WAV를 돌려줍니다. 글자 수와 속도에 따라 길이가 달라집니다. 상태는 메모리에만 있어 재시작하면 사라집니다. |
 | `elevenlabs` | 샘플을 ElevenLabs에 보내 목소리를 만들고 그 목소리로 문장을 읽습니다. 키가 필요하고 호출마다 크레딧이나 목소리 자리를 씁니다. [docs/elevenlabs.md](docs/elevenlabs.md) |
 
-Mock은 실제 공급자가 실패했을 때의 대체로 쓰지 않으며, `GET /v1/status`의 `simulated: true`로 구분할 수 있습니다.
+Mock은 실제 공급자가 실패했을 때의 대체로 쓰지 않으며, `GET /v1/health`(키 없음)와 `GET /v1/status`의 `simulated: true`로 구분할 수 있습니다.
+
+목소리 녹음과 문장이 어디로 가고 어디에 남는지는 [목소리 데이터 문서](docs/voice-data.md)에 있습니다.
 
 공급자 오류는 `ProviderError`의 코드로 통일합니다. `UNAVAILABLE`, `TIMEOUT`, `RATE_LIMITED`는 다시 시도할 수 있는 오류이고, `AUTH_FAILED`, `QUOTA_EXCEEDED`, `INVALID_SAMPLE`, `INVALID_TEXT`, `VOICE_NOT_FOUND`는 아닙니다. 오류 메시지에는 코드만 담아 공급자 응답이나 키가 새지 않게 합니다.
 
@@ -115,11 +118,15 @@ LLM 호출은 `src/short-stories/`의 `StoryWriter` 인터페이스 뒤에만 �
 | --- | --- | --- |
 | 헤더가 없거나 `Bearer` 형식이 아님 | 401 | `AUTH_REQUIRED` |
 | 키가 틀림 | 401 | `AUTH_FAILED` |
+| 압축한 본문(`Content-Encoding`) | 415 | `UNSUPPORTED_MEDIA_TYPE` |
+| 목소리 등록이 아닌 요청의 본문이 1MB 초과이거나 길이를 밝히지 않음 | 413 | `PAYLOAD_TOO_LARGE` |
 | 없는 경로 | 404 | `NOT_FOUND` |
 | 백엔드가 받지 않을 오디오 주소로 동화 작업을 요청 | 503 | `AUDIO_ADDRESS_NOT_USABLE` |
 | 처리하지 못한 내부 오류 | 500 | `INTERNAL_ERROR` |
 
-키와 내부 오류의 상세 내용은 응답과 로그에 남기지 않습니다. 이 서비스가 코드와 함께 직접 올린 503(`PROVIDER_DISABLED`, `AUDIO_ADDRESS_NOT_USABLE` 등)은 운영자가 고칠 것을 알 수 있도록 `message`를 그대로 내보냅니다. 백엔드 어댑터는 401을 `AUTH_FAILED`로 처리합니다.
+본문이 있는 요청은 **본문을 읽기 전에** 키를 확인합니다(AI-25). 키가 없으면 본문을 해석하지 않고 401로 답합니다. 본문을 받는 경로 가운데 키 없이 열린 것은 없습니다.
+
+키와 내부 오류의 상세 내용은 응답과 로그에 남기지 않습니다. 처리하지 못한 오류는 오류의 종류와 던져진 위치만 로그에 남깁니다. 이 서비스가 코드와 함께 직접 올린 503(`PROVIDER_DISABLED`, `AUDIO_ADDRESS_NOT_USABLE` 등)은 운영자가 고칠 것을 알 수 있도록 `message`를 그대로 내보냅니다. 백엔드 어댑터는 401을 `AUTH_FAILED`로 처리합니다.
 
 ## 백엔드와 연결
 
@@ -145,7 +152,7 @@ AI_AUDIO_HOSTS=audio.example.invalid
 - 호스트가 백엔드 목록과 어긋난 것은 이 서비스가 알 수 없습니다. `npm run check:audio-address`가 `ai/.env`와 `../backend/.env`를 함께 읽어 확인합니다.
 - 두 `.env.example`의 값(`audio.example.invalid`)으로는 작업이 완성되지만 링크는 열리지 않습니다(없는 이름). 기기에서 들으려면 배포하거나 터널을 써서 실제 HTTPS 주소를 넣어야 합니다.
 
-설정 표와 QA에서 요청받은 예시(부분 실패, 만료 뒤 재생성, 등록용 샘플)는 [QA 반영 문서](docs/qa-2026-11-21.md)에, 연동 확인의 결과는 [백엔드 연동 문서](docs/backend-integration.md)에 있습니다.
+설정 표와 QA에서 요청받은 예시(부분 실패, 만료 뒤 재생성, 등록용 샘플)는 [QA 반영 문서](docs/qa-2026-11-21.md)에, 연동 확인의 결과는 [백엔드 연동 문서](docs/backend-integration.md)에 있습니다. 2026-11-22 전체 QA에서 나온 AI 항목 14개의 조치는 [QA(2026-11-22) 반영 문서](docs/qa-2026-11-22.md)에 있습니다.
 
 ## 배포
 

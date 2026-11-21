@@ -60,8 +60,10 @@
 - 작업이 끝나면 서버 로그에 한 줄을 남깁니다. 문장 수와 횟수만 있고 문장 내용 · 가족 ID는 없습니다.
 
   ```
-  [StoryJobsService] job j_…: 4 sentences, 0 generated, 4 from cache, 0 failed
+  [StoryJobsService] job j_…: 4 sentences, 3 generated (36 characters), 1 from cache, 0 failed
   ```
+
+  괄호 안은 공급자가 새로 읽은 문장의 글자 수입니다(AI-25). 실제 공급자가 요금을 매기는 양이고, 캐시에서 온 문장은 들어가지 않습니다.
 
 | 상황 | 상태 | code |
 | --- | --- | --- |
@@ -101,7 +103,8 @@
 
 ## 한계와 남은 일
 
-- **실제 공급자 미연동.** 실제 음질, 공급자 지연에서의 `queued` → `running` 흐름, mp3 길이 측정은 검증하지 않았습니다. #25는 실제 공급자를 붙인 뒤에 닫을 수 있습니다.
+- 실제 공급자는 AI-10에서 연결했고, 배포한 두 서버로 네 문장 동화를 만들어 재생까지 확인했습니다([배포 문서](deployment.md)). 긴 동화와 공급자가 느릴 때의 `queued` → `running` 흐름은 실제 공급자로 보지 못했습니다.
+- **AI 서비스가 작업 기록을 잃으면**(디스크가 없는 서버의 재시작) 조회가 404 `JOB_NOT_FOUND`가 됩니다. 그 뒤 백엔드가 어떻게 하는지는 [배포 문서](deployment.md#작업-기록을-잃은-뒤-ai-25)에 있습니다.
 - 백엔드 전체(NestJS + PostgreSQL)를 띄운 확인은 AI-06에서 했습니다. 백엔드의 재조회와 재시도가 이 경로와 맞물리는 것을 확인했고, 결과는 [백엔드 연동 문서](backend-integration.md)에 있습니다.
 - **오디오 주소.** 백엔드는 HTTPS이고 `AI_AUDIO_HOSTS`에 있는 호스트의 링크만 받습니다. 로컬 HTTP 주소로는 연결되지 않습니다. 방법은 [문장 음성 문서](sentence-audio.md)에 있습니다.
 - 속도(`speed`)는 계약에 없어 항상 1.0으로 만듭니다.
