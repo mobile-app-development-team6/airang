@@ -17,7 +17,7 @@ internal data class GoogleFeedback(val message: String, val canAddAccount: Boole
 
 internal data class AccountUi(val signedIn: Boolean = false, val busy: Boolean = false, val needsLoad: Boolean = true,
     val data: AccountData? = null, val error: String? = null, val form: String? = null, val deletion: String? = null,val options:org.json.JSONObject?=null,val message:String?=null,
-    val googleBusy: Boolean = false, val googleError: GoogleFeedback? = null,
+    val googleBusy: Boolean = false, val googleError: GoogleFeedback? = null, val resetAllowedAt: Long = 0,
     val familyInput: String = "", val invitePreview: org.json.JSONObject? = null)
 
 internal class HostedAccountModel(
@@ -51,7 +51,7 @@ internal class HostedAccountModel(
             catch (e: Exception) {
                 if(e is ApiError && e.code=="POLICY_CONSENT_REQUIRED" && !state.value.signedIn) mutable.value=state.value.copy(form="signup")
                 if (e is ApiError && e.code == "SESSION_EXPIRED") {
-                    leaveSession()
+                    leaveAccount()
                 }
                 val message = errorText(e)
                 mutable.value = mutable.value.copy(error = message,
@@ -105,25 +105,45 @@ internal class HostedAccountModel(
     }
     fun authenticate(email: String, password: String, name: String?,consents:org.json.JSONArray?=null) = run {
         my.clear()
-        api.authenticate(email, password, name,consents)
+        try {
+            api.authenticate(email, password, name, consents)
+        } catch (e: ApiError) {
+            if (name != null && e.code == "POLICY_CONSENT_REQUIRED") {
+                val options = org.json.JSONObject(api.publicRequest("GET", "auth/options"))
+                mutable.value = state.value.copy(options = options)
+            }
+            throw e
+        }
         mutable.value = AccountUi(signedIn = true, busy = true,options=state.value.options)
         read()
     }
-    fun logout() = run {
-        api.logout()
-        leaveSession()
-    }
-
-    private suspend fun leaveSession() {
+    private suspend fun leaveAccount() {
         val user = state.value.data?.me?.id
+        my.clear()
         desk = null
         storyFlow = null
         playFlow = null
-        selected = null
+        consentHistory = null
+        pendingGoogleSignup = null
         repository.forgetInviteToken()
-        my.clear()
+        selected = null
         mutable.value = AccountUi(needsLoad = false, busy = true, options = state.value.options)
         if (user != null) withContext(Dispatchers.IO) { StoryCaptureStore.clearUser(getApplication(), user) }
+    }
+
+    fun logout() = run {
+        val detached = api.detachSession()
+        leaveAccount()
+        if (detached != null) viewModelScope.launch {
+            try { api.revokeDetached(detached) }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
+                val current = state.value
+                if (!current.signedIn && current.form == null && !current.busy) {
+                    mutable.value = current.copy(message = "이 기기에서 로그아웃했어요. 연결 문제로 서버의 세션 종료는 확인하지 못했어요.")
+                }
+            }
+        }
     }
     fun withdraw(password: String) = run { finishWithdrawal(json("password" to password,"confirm" to true)) }
     private suspend fun finishWithdrawal(credentials:org.json.JSONObject) {
@@ -181,7 +201,7 @@ internal class HostedAccountModel(
             }
             if (pendingGoogleSignup != null && error.code in setOf("GOOGLE_CHALLENGE_INVALID", "GOOGLE_TOKEN_INVALID")) {
                 pendingGoogleSignup = null
-                mutable.value = state.value.copy(form = "login", message = null)
+                mutable.value = state.value.copy(form = null, message = null)
             }
             throw error
         }
@@ -190,7 +210,20 @@ internal class HostedAccountModel(
         mutable.value = AccountUi(signedIn = true, busy = true, options = state.value.options)
         read()
     }
-    fun requestReset(email:String)=run{val r=org.json.JSONObject(api.publicRequest("POST","auth/password-reset/requests",json("email" to email.trim())));mutable.value=state.value.copy(message=r.getString("message"))}
+    fun requestReset(email: String) = run {
+        if (System.currentTimeMillis() < state.value.resetAllowedAt) return@run
+        mutable.value = state.value.copy(message = null)
+        try {
+            val result = org.json.JSONObject(api.publicRequest("POST", "auth/password-reset/requests", json("email" to email.trim())))
+            mutable.value = state.value.copy(message = result.getString("message"), resetAllowedAt = System.currentTimeMillis() + 60_000)
+        } catch (e: ApiError) {
+            if (e.status == 429) {
+                val seconds = (e.retryAfterSeconds ?: 60).coerceAtMost(Int.MAX_VALUE.toLong())
+                mutable.value = state.value.copy(resetAllowedAt = System.currentTimeMillis() + seconds * 1000)
+            }
+            throw e
+        }
+    }
     fun policies()=run{consentHistory=org.json.JSONObject(api.request("GET","users/me/consents")).getJSONArray("items").rows();mutable.value=state.value.copy(form="consents")}
     fun saveConsents(consents:org.json.JSONArray)=run{consentHistory=org.json.JSONObject(api.request("POST","users/me/consents",org.json.JSONObject().put("consents",consents))).getJSONArray("items").rows();mutable.value=state.value.copy(message="동의 내역을 저장했습니다.")}
     fun deletionStatus() = run {
@@ -300,6 +333,21 @@ internal class HostedAccountModel(
     }
     fun join(token: String) = update { selected = repository.join(token) }
     fun invite(role: String = "member") = update("invite") { repository.invite(it.me.id, it.selected!!.family.id, role) }
+    suspend fun canShareInvite(token: String): Boolean = try {
+        repository.preview(token)
+        true
+    } catch (e: ApiError) {
+        if (e.status == 404 || e.code in setOf("INVITE_USED", "INVITE_EXPIRED")) false else throw e
+    }
+
+    fun replaceInvite(role: String) = update("invite") { data ->
+        val family = checkNotNull(data.selected)
+        val invite = checkNotNull(family.invite)
+        repository.revoke(data.me.id, family.family.id, invite.id)
+        // If issuing the replacement fails the old token has already been revoked.
+        mutable.value = state.value.copy(data = data.copy(selected = family.copy(invite = null)))
+        repository.invite(data.me.id, family.family.id, role)
+    }
     fun revoke() = update("invite") { val f = it.selected!!; repository.revoke(it.me.id, f.family.id, f.invite!!.id) }
     fun member(id: String, owner: Boolean?) = update { repository.member(it.selected!!.family.id, id, owner) }
     fun child(id: String?, name: String, date: String, setup: Boolean = false) = update(if (setup) "setupSupplies" else editorOrigin) { repository.child(it.me.id, it.selected!!.family.id, id, name, date) }
@@ -333,12 +381,12 @@ private fun errorText(e: Exception): String {
         "GOOGLE_NO_CREDENTIAL" -> "선택할 수 있는 Google 계정을 찾지 못했어요. 이 기기에 Google 계정을 추가한 뒤 다시 시도해주세요."
         "GOOGLE_PROVIDER_UNAVAILABLE" -> "기기에서 Google 로그인 서비스를 사용할 수 없어요. Google Play 서비스를 확인해주세요."
         "GOOGLE_INTERRUPTED" -> "Google 계정 선택이 중단됐어요. 다시 시도해주세요."
-        "GOOGLE_OAUTH_CONFIGURATION" -> "앱의 Google 로그인 설정을 확인해야 해요. 개발팀에 알려주세요."
-        "GOOGLE_CREDENTIAL_FAILED" -> "Google 계정 선택을 시작하지 못했어요. 앱의 Google 로그인 설정을 확인해주세요."
+        "GOOGLE_OAUTH_CONFIGURATION" -> "지금은 Google로 연결할 수 없어요. 이메일 계정이 있다면 이메일로 로그인해주세요."
+        "GOOGLE_CREDENTIAL_FAILED" -> "Google 계정 선택을 시작하지 못했어요. 다시 시도하거나 이메일로 로그인해주세요."
         "GOOGLE_TOKEN_INVALID", "GOOGLE_CHALLENGE_INVALID" -> "Google 확인이 만료됐어요. 다시 시도해주세요."
         "GOOGLE_LINK_REQUIRED" -> "같은 이메일의 계정이 있어요. 이메일로 로그인한 뒤 내 프로필에서 Google을 연결해주세요."
         "GOOGLE_ACCOUNT_CONFLICT", "GOOGLE_EMAIL_MISMATCH" -> "현재 계정과 같은 이메일의 Google 계정을 선택해주세요. 다른 계정에 연결된 계정은 사용할 수 없어요."
-        "POLICY_NOT_CONFIGURED" -> "서버에서 신규 가입을 사용할 수 없어요. 잠시 후 다시 시도해주세요."
+        "POLICY_NOT_CONFIGURED" -> "현재 회원가입을 준비 중이에요. 기존 계정으로 로그인할 수 있어요."
         "POLICY_CONSENT_REQUIRED" -> "현재 버전의 필수 문서를 확인하고 동의해주세요."
         "PASSWORD_RESET_NOT_CONFIGURED" -> "비밀번호 재설정 메일을 준비 중이에요. 설정 완료 후 이용해주세요."
         "TRANSFER_FAMILY_OWNERSHIP" -> "다른 가족 구성원을 관리자로 지정한 후 탈퇴해주세요."

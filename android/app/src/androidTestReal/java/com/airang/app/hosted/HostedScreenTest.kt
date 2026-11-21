@@ -59,7 +59,6 @@ class HostedScreenTest {
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 scenario.onActivity { model = androidx.lifecycle.ViewModelProvider(it)[HostedAccountModel::class.java] }
-                click("이메일로 시작하기")
                 click("회원가입")
                 input("이메일", "invalid")
                 waitFor("이메일 형식을 확인해주세요.")
@@ -99,7 +98,7 @@ class HostedScreenTest {
                 waitFor("보호자 수정")
                 click("로그아웃")
                 compose.onNode(hasText("로그아웃") and hasAnyAncestor(isDialog())).performClick()
-                click("이메일로 시작하기")
+                click("이메일로 로그인")
                 input("이메일", person.email)
                 input("비밀번호", person.password)
                 compose.onNode(hasText("로그인") and hasClickAction()).performClick()
@@ -109,7 +108,7 @@ class HostedScreenTest {
                 assertTrue(vault.load() != null)
                 click("로그아웃")
                 compose.onNode(hasText("로그아웃") and hasAnyAncestor(isDialog())).performClick()
-                waitFor("이메일로 시작하기")
+                waitFor("이메일로 로그인")
                 org.junit.Assert.assertNull(vault.load())
             }
         } finally {

@@ -13,7 +13,7 @@ internal const val HOSTED_API_BASE = "https://airang-backend-7m7p.onrender.com/a
 
 internal fun json(vararg fields: Pair<String, Any>) = JSONObject().apply { fields.forEach { (name, value) -> put(name, value) } }
 internal fun JSONArray.rows() = List(length(), ::getJSONObject)
-internal class ApiError(val status: Int, val code: String) : Exception(code)
+internal class ApiError(val status: Int, val code: String, val retryAfterSeconds: Long? = null) : Exception(code)
 internal fun interface Transport {
     fun send(method: String, path: String, body: JSONObject?, bearer: String?): String
 }
@@ -63,7 +63,8 @@ internal class RenderTransport : Transport, MediaTransport {
             val status = connection.responseCode
             if (status !in 200..299) {
                 val raw = connection.errorStream?.bufferedReader()?.use { it.readText() }
-                throw ApiError(status, runCatching { JSONObject(raw.orEmpty()).optString("code") }.getOrDefault(""))
+                val retryAfter = connection.getHeaderField("Retry-After")?.toLongOrNull()?.takeIf { it >= 0 }
+                throw ApiError(status, runCatching { JSONObject(raw.orEmpty()).optString("code") }.getOrDefault(""), retryAfter)
             }
             return if (status == 204) byteArrayOf() else connection.inputStream.use { it.readBytes() }
         } finally { connection.disconnect() }
@@ -120,5 +121,24 @@ internal class HostedApi(private val transport: Transport, private val store: Se
     private val media: MediaTransport get() = checkNotNull(transport as? MediaTransport)
     suspend fun audio(id: String) = locked { authorized { media.audio(id, it) } }
     suspend fun publicPhoto(id: String) = withContext(Dispatchers.IO) { RenderTransport().publicPhoto(id) }
-    suspend fun logout() = locked { authorized { transport.send("POST", "auth/logout", null, it) }; store.clear() }
+    // The local session is gone before any network call. Revocation only uses the detached pair.
+    suspend fun detachSession(): Tokens? = locked { store.load()?.also { store.clear() } }
+
+    suspend fun revokeDetached(tokens: Tokens) = withContext(Dispatchers.IO) {
+        try {
+            transport.send("POST", "auth/logout", null, tokens.access)
+        } catch (e: ApiError) {
+            if (e.status != 401) throw e
+            val refreshed = try {
+                JSONObject(transport.send("POST", "auth/refresh", json("refreshToken" to tokens.refresh), null))
+            } catch (refresh: ApiError) {
+                if (refresh.status == 401) return@withContext
+                throw refresh
+            }
+            transport.send("POST", "auth/logout", null, refreshed.getString("accessToken"))
+        }
+        Unit
+    }
+
+    suspend fun logout() { detachSession()?.let { revokeDetached(it) } }
 }
