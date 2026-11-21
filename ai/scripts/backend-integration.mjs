@@ -796,25 +796,42 @@ const SCENARIOS = {
         const lost = await session.followJob(
           await api('GET', `/story-jobs/${created.body.id}`),
         );
+        note(`the job that was lost, as the app reads it: ${summarize(lost)}`);
         report(
-          lost.status === 200 && linksOf(lost).length === 0,
-          'the backend hands out no link of the job that was lost',
-          summarize(lost),
+          lost.status === 200 &&
+            (lost.body?.sentences ?? []).every(
+              (s) => !s.audioUrl || s.state === 'completed',
+            ),
+          'the backend still answers for the job, without a link to audio that is gone',
+          `status ${lost.status}, ${sentencesOf(lost)}`,
         );
-        note(`the lost job, as the app reads it: ${summarize(lost)}`);
+        // Every link it hands out has to open: the audio of before is gone.
+        let dead = 0;
+        for (const link of linksOf(lost)) {
+          const audio = await session.play(link);
+          if (audio.status !== 200 || !audio.wav) dead += 1;
+        }
+        report(dead === 0, 'no link of that job is dead', `${dead} dead`);
 
-        // What the app does next: it asks for the same story again, with the
-        // same cast and voice and a new key.
-        const second = await session.createJob();
-        const made = await session.followJob(second);
+        // Either way has to lead to the story: the backend makes the lost job
+        // again by itself, or the app asks again (the same cast and voice, a
+        // new key) and gets a new job. Neither happened before the backend's
+        // fix: the dead job came back for every request (QA 2026-11-22, BE-01).
+        const remade =
+          lost.body?.state === 'completed' && lost.body?.audioReady === true;
+        const second = remade ? null : await session.createJob();
+        const made = second ? await session.followJob(second) : lost;
         report(
-          second.status === 202 && second.body?.id !== created.body.id,
-          'asking for the story again starts a new job, not the lost one',
-          `status ${second.status}, ${second.body?.id === created.body.id ? 'the same job id came back' : 'a new job id'}, state ${second.body?.state}`,
+          remade ||
+            (second.status === 202 && second.body?.id !== created.body.id),
+          'the story is not stuck: the lost job is made again, or asking again starts a new one',
+          remade
+            ? 'the backend made the lost job again by itself'
+            : `asked again: status ${second.status}, ${second.body?.id === created.body.id ? 'the same dead job came back' : 'a new job id'}, state ${second.body?.state}`,
         );
         report(
           made.body?.state === 'completed' && made.body?.audioReady === true,
-          'the new job completes',
+          'the story completes after the loss',
           `${summarize(made)}; ${sentencesOf(made)}`,
         );
         let played = 0;
