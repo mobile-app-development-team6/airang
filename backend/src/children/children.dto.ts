@@ -1,13 +1,7 @@
 import { ApiProperty, PartialType, OmitType } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import {
-  IsBoolean,
-  IsDateString,
-  IsString,
-  IsUUID,
-  Length,
-  Matches,
-} from 'class-validator';
+import { IsBoolean, IsString, IsUUID, Length } from 'class-validator';
+import { IsCalendarDate } from '../common/validators.js';
 export class CreateChildDto {
   @ApiProperty({ maxLength: 40 })
   @Transform(({ value }: { value: unknown }) =>
@@ -17,8 +11,7 @@ export class CreateChildDto {
   @Length(1, 40)
   nickname: string;
   @ApiProperty({ format: 'date' })
-  @Matches(/^\d{4}-\d{2}-\d{2}$/)
-  @IsDateString({ strict: true })
+  @IsCalendarDate()
   birthDate: string;
   @ApiProperty({ format: 'uuid' }) @IsUUID() idempotencyKey: string;
 }

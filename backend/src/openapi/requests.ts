@@ -59,7 +59,7 @@ const fields: Record<string, readonly [string, unknown?]> = {
     '동작구',
   ],
   happenedAt: [
-    '활동 시각 ISO 8601; 생략 시 서버 현재 시각, 미래는 최대 5분 허용',
+    '활동 시각. 오프셋이 있는 ISO 8601 date-time(예: 2026-11-22T09:30:00+09:00 또는 ...Z, 1900~2099년)만 받습니다. 생략 시 서버 현재 시각, 미래는 최대 5분 허용',
     exampleTime,
   ],
   photoMediaIds: [
@@ -255,13 +255,14 @@ const queryFields: Record<string, SchemaObject> = {
     type: 'string',
     format: 'date-time',
     example: '2026-11-01T00:00:00+09:00',
-    description: '활동 발생 시각 시작 (포함)',
+    description: '활동 발생 시각 시작 (포함). 오프셋이 있는 date-time만 허용',
   },
   to: {
     type: 'string',
     format: 'date-time',
     example: '2026-12-01T00:00:00+09:00',
-    description: '활동 발생 시각 끝 (미포함); from보다 뒤여야 함',
+    description:
+      '활동 발생 시각 끝 (미포함); from보다 뒤여야 함. 오프셋이 있는 date-time만 허용',
   },
   weekOf: {
     type: 'string',
