@@ -558,9 +558,15 @@ export const operationContracts: Record<string, OperationContract> = {
   ],
   SharingController_draft: [
     '나들이 후기 초안 생성',
-    '내가 작성한 가족 outing 활동으로 공개용 초안을 만듭니다. 제목·본문에 실명·연락처·정확한 나이·링크를 넣을 수 없습니다. 사진은 해당 활동에 연결된 내 이미지 중 최대 5개를 선택합니다.',
+    '내가 작성한 가족 outing 활동으로 공개용 초안을 만듭니다. 같은 키·같은 본문 재시도는 기존 ID를 반환하며, 같은 키의 본문 변경은 IDEMPOTENCY_CONFLICT입니다. 새 키로 같은 활동에 중복 생성하면 REVIEW_ALREADY_EXISTS입니다. 응답 유실·다른 기기에서는 활동별 후기 조회로 기존 ID·version을 복구한 뒤 PATCH /reviews/{id}로 수정하세요. 제목·본문에 실명·연락처·정확한 나이·링크를 넣을 수 없습니다. 사진은 해당 활동에 연결된 내 이미지 중 최대 5개를 선택합니다.',
     'CreatedId',
     { ...conflict, 429: '공유 요청은 분당 20회로 제한됩니다.' },
+  ],
+  SharingController_byActivity: [
+    '원본 활동에서 내 후기 이어쓰기 조회',
+    '본인이 작성한 outing 활동의 기존 후기 ID·상태·version·문안·선택 photoMediaIds를 조회합니다. 다른 기기에서도 같은 계정이면 복구할 수 있고, 같은 가족의 관리자도 다른 작성자의 활동은 404입니다. 활성 후기가 없거나 삭제·철회된 경우 200 {review:null}; draft/published/hidden은 기존 정보를 반환합니다. draft는 조회한 ID·version으로 PATCH /reviews/{id}를 호출해 이어 쓰며, 동시 수정 409 발생 시 재조회합니다. 사진 ID는 인증된 비공개 미디어 API에서만 사용하며 기존 PATCH로 사진 선택은 변경할 수 없습니다. 공개 공유가 비활성화되어도 조회·초안 문안 수정이 가능합니다. 자동 공개·재생성·덮어쓰기는 하지 않습니다.',
+    'ActivityReviewLookup',
+    { 429: '공유 요청은 분당 20회로 제한됩니다.' },
   ],
   SharingController_publish: [
     '후기 공개',

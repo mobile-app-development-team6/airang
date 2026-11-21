@@ -12,6 +12,36 @@ BE-23: `POST /api/v1/families/:familyId/review-drafts`는 본인이 작성한 ou
 
 미리보기는 실제 공개 문안과 선택 이미지 개수를 반환합니다. 사진 미리보기는 클라이언트가 이미 선택한 이미지 또는 인증된 private media API를 사용하고 공개 문안 payload에 원본 URL을 넣지 않습니다. `POST /api/v1/reviews/:id/publish`는 현재 version과 consent:true를 요구하며 사진이 있으면 imageConsent:true도 필요합니다. 식별 가능한 모든 사람의 사진 공개 권한은 사용자가 명시적으로 확인해야 합니다. 게시 때 별도 무작위 파일 키로 WebP를 다시 인코딩하여 원본과 분리합니다. 반복/동시 게시는 복사본을 추가로 생성하지 않습니다.
 
+## 다른 기기에서 원본 활동의 후기 이어쓰기 (#196)
+
+`GET /api/v1/families/:familyId/activities/:activityId/review`는 Bearer 인증 후 **현재 가족 구성원이며 원본 outing 활동의 작성자인 계정**만 호출합니다. 가족 관리자도 다른 작성자의 활동은 404입니다. 같은 계정의 다른 기기·새 로그인 세션은 최초 생성 키나 후기 ID를 몰라도 사용할 수 있습니다. 응답은 `Cache-Control: private, no-store`이며 공개 공유 비활성 상태에서도 조회할 수 있습니다.
+
+```json
+{
+  "review": {
+    "id": "11111111-1111-4111-8111-111111111111",
+    "state": "draft",
+    "version": 1,
+    "title": "산책 후기",
+    "body": "그늘에서 쉬기 좋았어요.",
+    "neighborhood": "동작구",
+    "photoMediaIds": []
+  }
+}
+```
+
+활성 후기가 없거나 기존 후기가 삭제·철회되었으면 **200 `{"review":null}`**입니다. `draft`, `published`, `hidden`은 기존 정보를 반환하므로 이미 게시되거나 숨겨진 활동에 새 초안을 만들지 마세요. 없는 활동·삭제된 원본·다른 가족·다른 작성자·outing이 아닌 활동은 404입니다. 사진 ID는 현재 유효한 선택 사진을 선택 순서대로 반환하며 인증된 `/media/:id/content`로 표시합니다. 토큰·DB 키·공개/서명 파일 URL은 반환하지 않습니다.
+
+프론트 연동 순서:
+
+1. 원래 활동에서 공유 화면을 열 때 위 GET으로 조회합니다. `review:null`일 때만 새 키로 초안을 생성합니다.
+2. 최초 POST 응답이 끊겼다면 **처음의 요청 키와 본문 그대로** 재시도하면 기존 ID를 받습니다. 같은 키의 본문 변경은 409 `IDEMPOTENCY_CONFLICT`, 새 키로 같은 활동에 중복 생성하면 409 `REVIEW_ALREADY_EXISTS`입니다. 두 경우 모두 위 GET으로 기존 후기를 복구할 수 있습니다. 생성 API가 기존 문안을 자동으로 덮어쓰지는 않습니다.
+3. `state=draft`라면 반환된 ID·문안·사진 선택으로 폼을 복원하고 `PATCH /api/v1/reviews/:id`에 최신 `version`, `title`, `body`, `neighborhood`, `consent:true`를 보내 문안을 저장합니다. 응답의 새 version을 보관합니다. 저장만으로 공개 게시되지는 않습니다. 기존 PATCH는 사진 선택 변경을 지원하지 않습니다.
+4. 다른 기기에서 먼저 저장하여 PATCH가 409 `REVIEW_VERSION_OR_STATE`이면 다시 GET하여 최신 내용과 버전을 확인합니다. 작성 중 문안을 보관하고 사용자가 확인한 뒤 재시도하며 서버 내용을 무조건 덮어쓰지 마세요.
+5. `published`는 기존 게시물 관리 흐름, `hidden`은 수정 불가 안내로 연결합니다. 삭제·철회 후 새 초안을 만들기로 했다면 **새 생성 키**를 사용합니다. 원본 활동과 가족 비공개 기록은 이 조회로 변경되지 않습니다.
+
+두 계정 연동 환경과 실행 결과는 [검증 문서](review-recovery-testing.md)를 참고하세요.
+
 게시 전 알려진 아이/사용자/가족 이름, 전화·이메일·링크·정확한 생일/연령·좌표·상세 주소·HTML을 거부합니다. 이 검사는 완전한 개인정보 검출기가 아닙니다. 다른 사람의 이름, 이미지 속 얼굴·글자 등을 자동 비식별화한다고 보장하지 않습니다. 따라서 정책 승인 전 공개 기본 비활성 원칙을 유지합니다. 외부 장소 제공자가 없어도 직접 저장한 나들이로 게시 흐름을 검증할 수 있습니다.
 
 BE-24: 익명 `GET /api/v1/public/reviews`는 neighborhood/ageBand 필터와 limit(20, 최대100)/cursor를 받습니다. publishedAt과 UUID 복합 커서로 같은 millisecond의 게시물도 중복 없이 순회합니다. `GET /api/v1/public/reviews/:id`, `GET /api/v1/public/review-images/:id`는 published·현재 가족 소속 작성자·살아 있는 원본·ready 원본 이미지 여부를 다시 검사합니다. 초안/숨김/철회/삭제는 404, 전역 공개 비활성은 503입니다. 공개 사진 ID와 URL은 원본 ID/파일 키와 다릅니다. 모든 공개 응답은 no-store이며 사진은 image/webp, nosniff입니다. 가족에서 나간 작성자의 후기도 DB 트리거로 철회합니다. 이미 다운로드한 데이터까지 회수할 수는 없습니다.
