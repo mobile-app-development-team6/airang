@@ -8,8 +8,10 @@ import java.io.IOException
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -165,5 +167,52 @@ class HostedMemoryPhotoTest {
         assertTrue(error.feedback.contains("10MB"))
         assertTrue(uploadAttempts.isEmpty())
         assertEquals("editor", workspace.screen)
+    }
+
+    private fun jpeg(width: Int, height: Int, orientation: Int? = null): ByteArray {
+        val file = java.io.File.createTempFile("qa-photo", ".jpg", context.cacheDir)
+        try {
+            val image = Bitmap.createBitmap(width, height, Bitmap.Config.RGB_565)
+            image.eraseColor(Color.rgb(90, 140, 200))
+            file.outputStream().use { check(image.compress(Bitmap.CompressFormat.JPEG, 92, it)) }
+            image.recycle()
+            if (orientation != null) android.media.ExifInterface(file.path).apply {
+                setAttribute(android.media.ExifInterface.TAG_ORIENTATION, orientation.toString())
+                saveAttributes()
+            }
+            return file.readBytes()
+        } finally { file.delete() }
+    }
+
+    private fun size(bytes: ByteArray): Pair<Int, Int> {
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        return bounds.outWidth to bounds.outHeight
+    }
+
+    @Test fun cameraSizedPhotoIsReducedToTheSizeTheServerKeepsBeforeUpload() {
+        val original = jpeg(4000, 3000)
+        val prepared = preparePhoto(original)
+        assertEquals(maxPhotoEdge to 1536, size(prepared))
+        assertEquals("image/jpeg", photoType(prepared))
+        assertTrue("The reduced photo must be smaller to send", prepared.size < original.size)
+        // The same photo always yields the same bytes, so a repeated upload keeps its key.
+        assertArrayEquals(prepared, preparePhoto(original))
+    }
+
+    @Test fun photoWithinTheLimitIsSentUntouched() {
+        val small = jpeg(1600, 1200)
+        assertSame(small, preparePhoto(small))
+    }
+
+    @Test fun reducedPhotoIsTurnedUprightBecauseReencodingDropsTheOrientationMark() {
+        val sideways = jpeg(4000, 3000, android.media.ExifInterface.ORIENTATION_ROTATE_90)
+        assertEquals(1536 to maxPhotoEdge, size(preparePhoto(sideways)))
+    }
+
+    @Test fun photoWithMoreThanTwentyMegapixelsIsReducedInsteadOfRefused() {
+        // 24 megapixels: the server refuses the original as unreadable; reduced on the phone it is accepted.
+        val large = jpeg(6000, 4000)
+        assertEquals(maxPhotoEdge to 1365, size(preparePhoto(large)))
     }
 }
