@@ -1,4 +1,4 @@
-import { beforeAll, afterAll, describe, it, expect } from '@jest/globals';
+import { beforeEach, afterEach, describe, it, expect } from '@jest/globals';
 import { randomUUID } from 'node:crypto';
 import { readdir, stat, mkdir, rename, rmdir } from 'node:fs/promises';
 import request from 'supertest';
@@ -22,8 +22,7 @@ function wav(seconds = 60) {
   return buffer;
 }
 describe('private media upload, sanitization and deletion', () => {
-  let ctx, owner, member, outsider, family, png, image, voice;
-  const key = randomUUID();
+  let ctx, owner, member, outsider, family, png, key;
   const auth = (method, path, user = owner) =>
     request(ctx.http)
       [method](`/api/v1${path}`)
@@ -50,7 +49,8 @@ describe('private media upload, sanitization and deletion', () => {
         response.on('data', (chunk) => chunks.push(chunk));
         response.on('end', () => callback(null, Buffer.concat(chunks)));
       });
-  beforeAll(async () => {
+  beforeEach(async () => {
+    key = randomUUID();
     ctx = await createApiContext('media');
     owner = await ctx.user('owner');
     member = await ctx.user('member');
@@ -75,11 +75,11 @@ describe('private media upload, sanitization and deletion', () => {
       .png()
       .toBuffer();
   });
-  afterAll(async () => {
+  afterEach(async () => {
     await ctx?.close();
   });
   it('stores one sanitized image, strips metadata and exposes no storage paths', async () => {
-    image = (await upload(png, 'image/png', 'image', key).expect(201)).body;
+    const image = (await upload(png, 'image/png', 'image', key).expect(201)).body;
     const repeated = (await upload(png, 'image/png', 'image', key).expect(201))
       .body;
     expect(repeated.id).toBe(image.id);
@@ -103,6 +103,7 @@ describe('private media upload, sanitization and deletion', () => {
     await upload(changed, 'image/png', 'image', key).expect(409);
   });
   it('requires membership and uploader/owner deletion rights', async () => {
+    const image = (await upload(png, 'image/png').expect(201)).body;
     await auth('get', `/media/${image.id}`, outsider).expect(404);
     await download(image.id, outsider).expect(404);
     await auth('get', `/media/${image.id}`, member).expect(200);
@@ -126,7 +127,7 @@ describe('private media upload, sanitization and deletion', () => {
     const recording = (await upload(wav(1), 'audio/wav', 'recording').expect(201)).body;
     await auth('delete', `/media/${recording.id}`).expect(204);
     const sample = wav();
-    voice = (await upload(sample, 'audio/wav', 'voice').expect(201)).body;
+    const voice = (await upload(sample, 'audio/wav', 'voice').expect(201)).body;
     expect(voice.contentType).toBe('audio/wav');
     await download(voice.id, member).expect(404);
     const response = await download(voice.id).expect(200);
@@ -134,6 +135,7 @@ describe('private media upload, sanitization and deletion', () => {
     expect(response.headers['content-type']).toMatch(/audio\/wav/);
   });
   it('deletes physical media before reporting success and prevents resurrection', async () => {
+    const image = (await upload(png, 'image/png', 'image', key).expect(201)).body;
     const [row] = await ctx.source.query(
       'SELECT storage_key FROM media WHERE id=$1',
       [image.id],
@@ -151,10 +153,11 @@ describe('private media upload, sanitization and deletion', () => {
         ])
       )[0].state,
     ).toBe('deleted');
-    expect(await readdir(ctx.mediaRoot)).toHaveLength(1);
+    expect(await readdir(ctx.mediaRoot)).toHaveLength(0);
     await upload(png, 'image/png', 'image', key).expect(409);
   });
   it('persists deletion failure, hides the file and completes a later retry', async () => {
+    const voice = (await upload(wav(), 'audio/wav', 'voice').expect(201)).body;
     const [row] = await ctx.source.query(
       'SELECT storage_key FROM media WHERE id=$1',
       [voice.id],
@@ -184,5 +187,11 @@ describe('private media upload, sanitization and deletion', () => {
       )[0].state,
     ).toBe('deleted');
     expect(await readdir(ctx.mediaRoot)).toEqual([]);
+  });
+  it('keeps the production upload limit at ten requests per minute, including retries', async () => {
+    for (let n = 0; n < 10; n++)
+      await upload(png, 'image/png', 'image', key).expect(201);
+    await upload(png, 'image/png', 'image', key).expect(429);
+    expect(await readdir(ctx.mediaRoot)).toHaveLength(1);
   });
 });
