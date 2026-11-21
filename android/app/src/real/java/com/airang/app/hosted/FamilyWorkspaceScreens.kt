@@ -69,6 +69,7 @@ import java.time.LocalDate
     var retry by remember(id) { mutableIntStateOf(0) }
     var error by remember(id) { mutableStateOf(false) }
     val bitmap by produceState<android.graphics.Bitmap?>(null, f, id, retry) {
+        value = null
         error = false
         try {
             val bytes = if (public) f.api.publicPhoto(id) else f.api.audio(id)

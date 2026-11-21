@@ -13,7 +13,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.airang.app.domain.Screen
 import com.airang.app.ui.*
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.CancellationException
 import java.time.LocalDate
 
 @Composable internal fun HostedHomeTabs(s: AccountUi, data: AccountData, vm: HostedAccountModel, tabs: @Composable (Screen) -> Unit) {
@@ -54,19 +54,24 @@ import java.time.LocalDate
                             HomePlayCard(onPlay)
                             HomeShortcuts(onPlay, onStories, onOutings, if (enabled && family != null) ({ vm.openPlay(true) }) else null)
                             if (desk != null) {
-                                // Account loading can still own the request gate when home first enters composition.
-                                LaunchedEffect(desk) {
-                                    vm.state.first { !it.busy }
-                                    desk.home()
+                                var attempt by remember(desk) { mutableIntStateOf(0) }
+                                var dashboardError by remember(desk) { mutableStateOf(false) }
+                                LaunchedEffect(desk, attempt) {
+                                    dashboardError = false
+                                    try { desk.dashboard = desk.get("${desk.familyPath}/dashboard") }
+                                    catch (e: CancellationException) { throw e }
+                                    catch (e: Exception) {
+                                        dashboardError = true
+                                    }
                                 }
                                 val weekly = desk.dashboard?.getJSONObject("weekly")
                                 HomeWeekCard(if (enabled && weekly != null) ({ vm.openDesk { it.weekly(LocalDate.now(korea)) } }) else null) {
                                     when {
+                                        dashboardError -> ErrorNotice("이번 주 기록을 불러오지 못했어요.") { attempt++ }
                                         weekly != null -> {
                                             val counts = weekly.getJSONObject("byKind")
                                             HomeWeekCounts(counts.getInt("play"), counts.getInt("story"), weekly.getInt("activityCount"))
                                         }
-                                        s.error != null -> ErrorNotice(s.error, desk::home)
                                         else -> HomeWeekLoading()
                                     }
                                 }

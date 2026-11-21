@@ -12,6 +12,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.airang.app.ui.AirangTheme
 import com.airang.app.domain.PlayTimer
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import org.junit.After
 import org.junit.Rule
@@ -25,9 +27,10 @@ class HostedHomeTabsTest {
     private val restoration = StateRestorationTester(compose)
     private val acceptedTokens = java.util.concurrent.CopyOnWriteArrayList<String>()
 
-    private fun launch(noFamily: Boolean = false) {
-        val session = MemorySessions().apply { save(Tokens("a", "r", Long.MAX_VALUE)) }
+    private fun launch(noFamily: Boolean = false, signedIn: Boolean = true, beforeRequest: (String) -> Unit = {}) {
+        val session = MemorySessions().apply { if (signedIn) save(Tokens("a", "r", Long.MAX_VALUE)) }
         val api = HostedApi(Transport { _, path, body, _ ->
+            beforeRequest(path)
             when (path) {
                 "invites/preview" -> {
                     val owner = body!!.getString("token").startsWith("a")
@@ -117,6 +120,35 @@ class HostedHomeTabsTest {
         compose.onNodeWithTag("tab_함께하기").performClick()
         click("책장 열기")
         waitFor("아직 게시된 동화가 없어요")
+    }
+
+    @Test fun homeRemainsInteractiveWhenPublicOptionsFailAndDashboardIsSlow() {
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        try {
+            launch { path ->
+                if (path == "auth/options") throw IOException("Public options offline")
+                if (path.endsWith("/dashboard")) {
+                    started.countDown()
+                    check(release.await(15, TimeUnit.SECONDS))
+                }
+            }
+            waitFor("하늘과 함께하는 오늘")
+            org.junit.Assert.assertTrue(started.await(5, TimeUnit.SECONDS))
+            compose.onNodeWithTag("tab_함께하기").assertIsEnabled().performClick()
+            compose.onNodeWithTag("tab_함께하기").assertIsSelected()
+        } finally { release.countDown() }
+    }
+
+    @Test fun emailFormRemainsUsableWhileLoginOptionsAreLoading() {
+        val release = CountDownLatch(1)
+        try {
+            launch(signedIn = false) { if (it == "auth/options") check(release.await(15, TimeUnit.SECONDS)) }
+            click("이메일로 로그인")
+            compose.onNodeWithTag("이메일").assertIsEnabled()
+            release.countDown()
+            compose.onNodeWithTag("이메일").assertIsEnabled()
+        } finally { release.countDown() }
     }
 
     @Test fun reopenedPlayReflectionShowsTheDateItFinishedInSeoul() {

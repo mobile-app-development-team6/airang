@@ -9,26 +9,63 @@ import org.json.JSONObject
 import androidx.activity.compose.LocalActivity
 
 @Composable internal fun FavoriteButton(my: MyServices, id: String, kind: String, busy: Boolean) {
-    LaunchedEffect(id) { my.check(id, kind) }
+    var attempt by remember(my, id, kind) { mutableIntStateOf(0) }
+    var checking by remember(my, id, kind) { mutableStateOf(true) }
+    var failed by remember(my, id, kind) { mutableStateOf(false) }
+    LaunchedEffect(my, id, kind, attempt) {
+        checking = true
+        failed = false
+        try { my.check(id, kind) }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) {
+            failed = true
+        } finally { checking = false }
+    }
     val selected = my.saved[id]
-    PrimaryButton(when (selected) { true -> "찜 해제"; false -> "찜 추가"; null -> "찜 상태 확인" }, {
-        if (selected == null) my.check(id, kind) else my.toggle(id, !selected)
-    }, enabled = !busy, secondary = true)
+    val label = when {
+        checking -> "찜 상태 확인 중"
+        failed || selected == null -> "찜 상태 다시 확인"
+        selected -> "찜 해제"
+        else -> "찜 추가"
+    }
+    PrimaryButton(label, {
+        if (failed || selected == null) attempt++ else my.toggle(id, !selected)
+    }, enabled = !busy && !checking, secondary = true)
 }
 private val favoriteTypes = mapOf("play" to ActivityType.PLAY, "story" to ActivityType.STORY, "place" to ActivityType.OUTING)
 
 @Composable internal fun Favorites(my: MyServices, busy: Boolean, explore: (() -> Unit)? = null, open: ((String, String) -> Unit)? = null) {
     val personal = my.familyId == null
     var removed by remember(my) { mutableStateOf<JSONObject?>(null) }
+    var kind by remember(my) { mutableStateOf(my.listKind) }
+    var more by remember(my) { mutableStateOf(false) }
+    var attempt by remember(my) { mutableIntStateOf(0) }
+    var loading by remember(my) { mutableStateOf(true) }
+    var failed by remember(my) { mutableStateOf(false) }
+    fun load(filter: String?, append: Boolean) {
+        kind = filter
+        more = append
+        attempt++
+    }
+    LaunchedEffect(my, attempt) {
+        loading = true
+        failed = false
+        try { my.list(more, kind) }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) {
+            failed = true
+        } finally { loading = false }
+    }
     if (personal) FavoritesIntro(favoriteTypes[my.listKind]?.label ?: "전체") { label ->
-        if (!busy) my.list(kind = favoriteTypes.entries.find { it.value.label == label }?.key)
+        if (!busy) load(favoriteTypes.entries.find { it.value.label == label }?.key, false)
     } else Intro("가족이 찜한 장소", "우리 가족이 함께 저장한 장소예요.")
     removed?.let { row ->
         if (my.saved[row.getString("id")] == false) WhiteCard {
             MyRow("찜을 해제했어요", "되돌리기", !busy) { my.restore(row) }
         }
     }
-    if (busy && my.items == null) SkeletonRows()
+    if (loading && my.items == null) SkeletonRows()
+    if (failed) ErrorNotice("찜 목록을 불러오지 못했어요.") { load(kind, more) }
     if (my.items?.isEmpty() == true) {
         Notice("아직 찜한 활동이 없어요", "함께하고 싶은 활동을 발견하면 찜해보세요.")
         explore?.let { PrimaryButton("함께하기 둘러보기", it, enabled = !busy) }
@@ -40,8 +77,8 @@ private val favoriteTypes = mapOf("play" to ActivityType.PLAY, "story" to Activi
         FavoriteCard(type, row.getString("title"), row.optString("description"),
             open?.let { navigate -> { navigate(kind, id) } }, !busy) { removed = row; my.toggle(id, false) }
     }
-    if (my.cursor != null) PrimaryButton("찜 더 보기", { my.list(true) }, enabled = !busy)
-    PrimaryButton("찜 새로고침", { my.list() }, enabled = !busy, secondary = true)
+    if (my.cursor != null) PrimaryButton("찜 더 보기", { load(my.listKind, true) }, enabled = !busy && !loading)
+    PrimaryButton("찜 새로고침", { load(my.listKind, false) }, enabled = !busy && !loading, secondary = true)
 }
 
 @Composable internal fun Withdraw(vm: HostedAccountModel, busy: Boolean) {

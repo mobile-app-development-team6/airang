@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import com.airang.app.ui.AirangColors
 import com.airang.app.ui.AirangTheme
+import kotlinx.coroutines.runBlocking
 import java.io.IOException
 import org.json.JSONArray
 import org.json.JSONObject
@@ -32,12 +33,12 @@ class HostedAccountQaTest {
         "passwordResetEnabled" to true, "policies" to JSONArray())
     private var calls = 0
 
-    private fun model(withFamily: Boolean = false, handler: (String, String, JSONObject?) -> String): HostedAccountModel {
+    private fun model(withFamily: Boolean = false, offlineProfile: Boolean = false, handler: (String, String, JSONObject?) -> String): HostedAccountModel {
         val api = HostedApi(Transport { method, path, body, _ ->
             when (path) {
                 "auth/options" -> options.toString()
                 "auth/google/challenges" -> json("nonce" to "nonce", "id" to "challenge").toString()
-                "users/me/profile" -> json("id" to user, "displayName" to "보호자", "email" to "qa@example.test").toString()
+                "users/me/profile" -> if (offlineProfile) throw IOException("offline") else json("id" to user, "displayName" to "보호자", "email" to "qa@example.test").toString()
                 "users/me/settings" -> json("notificationsEnabled" to true, "weeklyReportEnabled" to true, "locale" to "ko").toString()
                 "users/me/auth-methods" -> json("passwordEnabled" to true, "googleLinked" to false).toString()
                 "families" -> if (withFamily) JSONArray().put(json("id" to "a", "name" to "가족", "role" to "owner")).toString() else "[]"
@@ -50,7 +51,10 @@ class HostedAccountQaTest {
             calls++
             throw ApiError(400, "GOOGLE_CANCELLED")
         } }
-        compose.waitUntil(10_000) { !vm.state.value.needsLoad && !vm.state.value.busy && vm.state.value.options != null }
+        compose.waitUntil(10_000) {
+            val state = vm.state.value
+            (!state.needsLoad || (offlineProfile && state.error != null)) && !state.busy && state.options != null
+        }
         return vm
     }
 
@@ -115,6 +119,36 @@ class HostedAccountQaTest {
         assertNull(vm.desk)
         val reopened = model { _, path, _ -> error(path) }
         assertFalse(reopened.state.value.signedIn)
+    }
+
+    @Test fun offlineLogoutAfterRelaunchClearsOnlyTheStoredSessionsVoiceDraft() {
+        sessions.save(Tokens("old", "refresh", Long.MAX_VALUE))
+        model { _, path, _ -> error(path) }
+        val otherUser = requestKey()
+        fun drafts(owner: String) = StoryCaptureStore(app, owner, "family")
+        val sample = StoryWav.encode(ByteArray(StoryWav.rate * 2))
+        try {
+            runBlocking {
+                drafts(user).save("voice", sample, false)
+                drafts(otherUser).save("voice", sample, false)
+            }
+            val offline = model(offlineProfile = true) { _, path, _ ->
+                assertEquals("auth/logout", path)
+                throw IOException("offline")
+            }
+            assertTrue(offline.state.value.signedIn)
+            assertNull(offline.state.value.data)
+            compose.runOnUiThread { offline.logout() }
+            compose.waitUntil { !offline.state.value.signedIn && !offline.state.value.busy }
+            assertNull(sessions.load())
+            runBlocking {
+                assertNull(drafts(user).read("voice"))
+                assertArrayEquals(sample, drafts(otherUser).read("voice")?.bytes)
+            }
+        } finally {
+            StoryCaptureStore.clearUser(app, user)
+            StoryCaptureStore.clearUser(app, otherUser)
+        }
     }
 
     @Test fun consentEditorSavesLatestDecisionForEachCurrentVersion() {

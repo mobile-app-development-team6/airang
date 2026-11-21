@@ -33,9 +33,9 @@ import com.airang.app.ui.*
                 if (family == null) "가족 연결 ›" else "관리 ›", !busy, { vm.form("profile") }, household,
                 { if (family?.children?.size == 1) vm.form("child/${family.children.single().id}") else household() }, household,
                 { if (family != null) vm.openStories(true) else household() },
-                { vm.form("favorites"); vm.my.list(kind = null) }, { vm.form("settings") })
+                { vm.form("favorites"); vm.my.openList() }, { vm.form("settings") })
             if (family != null) WhiteCard(padding = 0.dp) {
-                MyRow("가족이 찜한 장소", "›", !busy) { vm.form("familyFavorites"); vm.desk?.sharedPlaces?.list() }
+                MyRow("가족이 찜한 장소", "›", !busy) { vm.form("familyFavorites"); vm.desk?.sharedPlaces?.openList() }
             }
             LogoutButton(vm)
             AccountFeedback(vm)

@@ -103,7 +103,9 @@ import org.json.JSONArray
                 TextButton(onClick = ::openSignup, enabled = enabled && registration) {
                     AText("회원가입", 14, color = AirangColors.Primary)
                 }
-                if (s.options == null) {
+                if (s.options == null && vm.loadingOptions) {
+                    AText("로그인 방법을 확인하고 있어요.", 14)
+                } else if (s.options == null) {
                     Notice("로그인 방법을 확인하지 못했어요", "기존 이메일 계정으로 로그인하거나 연결 후 다시 확인해주세요.")
                     PrimaryButton("로그인 방법 다시 확인", vm::reload, enabled = enabled, secondary = true)
                 } else {

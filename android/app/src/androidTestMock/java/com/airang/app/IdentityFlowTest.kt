@@ -158,7 +158,9 @@ class IdentityFlowTest {
         f.click("다시 시도");f.screen("OB-02");f.input("child_name","변경 중");f.hideKeyboard();f.recreate();f.screen("OB-02")
         assertEquals("변경 중",f.model.state.value.draft.childName);assertEquals("지우",f.model.state.value.data.family!!.child!!.name)
         f.back();f.text("변경한 내용을 나갈까요?");f.click("취소");assertEquals("변경 중",f.model.state.value.draft.childName)
-        f.primary();f.screen("MY-01");compose.onNodeWithTag("tab_홈").performClick();f.text("변경 중와 함께하는 오늘")
+        f.primary();f.screen("MY-01")
+        assertEquals("변경 중", runBlocking { f.repository.load() }.family!!.child!!.name)
+        compose.onNodeWithTag("tab_홈").performClick();f.text("변경 중과 함께하는 오늘")
     }
     @Test fun googleCancelDoesNotAuthenticateAndMockContinueUsesFamilySetup() {
         val f=fixture();f.screen("AU-01");f.click("Google로 계속하기");f.text("Google 로그인 · 로컬 체험");f.click("취소")

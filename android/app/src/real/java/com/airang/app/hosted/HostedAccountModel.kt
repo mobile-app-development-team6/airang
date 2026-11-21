@@ -7,7 +7,10 @@ import androidx.lifecycle.viewModelScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,18 +40,36 @@ internal class HostedAccountModel(
     var consentHistory by androidx.compose.runtime.mutableStateOf<List<org.json.JSONObject>?>(null)
         private set
     val my = MyServices(api, ::run)
+    var loadingOptions by androidx.compose.runtime.mutableStateOf(false)
+        private set
+    private var backgroundOptions: Job? = null
+    private var displayedSession: String? = null
+    private var accountAction: Job? = null
+
     init {
         viewModelScope.launch(Dispatchers.IO) { DraftPhotoGrants.reconcile(app) }
+        viewModelScope.launch {
+            api.expiredSession.collect { id ->
+                if (id != null && id == displayedSession && state.value.signedIn) {
+                    val previous = accountAction
+                    accountAction = null
+                    previous?.cancel()
+                    leaveAccount()
+                    mutable.value = state.value.copy(busy = false, error = errorText(ApiError(401, "SESSION_EXPIRED")))
+                }
+            }
+        }
         reload()
     }
 
     private fun run(action: suspend () -> Unit) {
         if (mutable.value.busy) return
         mutable.value = mutable.value.copy(busy = true, error = null, googleError = null)
-        viewModelScope.launch {
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try { action() }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) {
+                if (accountAction !== coroutineContext.job) return@launch
                 if(e is ApiError && e.code=="POLICY_CONSENT_REQUIRED" && !state.value.signedIn) mutable.value=state.value.copy(form="signup")
                 if (e is ApiError && e.code == "SESSION_EXPIRED") {
                     leaveAccount()
@@ -56,8 +77,15 @@ internal class HostedAccountModel(
                 val message = errorText(e)
                 mutable.value = mutable.value.copy(error = message,
                     googleError = if (mutable.value.googleBusy) GoogleFeedback(message, e is ApiError && e.code == "GOOGLE_NO_CREDENTIAL") else null)
-            } finally { mutable.value = mutable.value.copy(busy = false, googleBusy = false) }
+            } finally {
+                if (accountAction === coroutineContext.job) {
+                    accountAction = null
+                    mutable.value = mutable.value.copy(busy = false, googleBusy = false)
+                }
+            }
         }
+        accountAction = job
+        job.start()
     }
     var desk: FamilyWorkspace? = null
         private set
@@ -96,21 +124,48 @@ internal class HostedAccountModel(
         action(f)
     }
     private suspend fun read() {
+        val sessionId = api.sessionId() ?: throw ApiError(401, "SESSION_EXPIRED")
+        displayedSession = sessionId
         mutable.value = mutable.value.copy(signedIn = true, needsLoad = true)
         val result = repository.load(selected)
+        repository.rememberSessionUser(sessionId, result.me.id)
         desk = result.selected?.let { FamilyWorkspace(getApplication(), it, result.me.id, api, my, ::run) {
             if (deskOrigin == "play") openPlay(true) else form(deskOrigin)
         } }
         selected = result.selected?.family?.id
         mutable.value = mutable.value.copy(data = result, needsLoad = false)
     }
-    fun reload() = run {
-        val options=org.json.JSONObject(api.publicRequest("GET","auth/options"))
-        mutable.value=mutable.value.copy(options=options)
-        val receipt = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { vault.deletion() }
-        if (receipt != null) mutable.value = AccountUi(needsLoad = false, deletion = receipt.getString("state"), options = options)
-        else if (api.signedIn()) read() else mutable.value = AccountUi(needsLoad = false,options=options)
+    private suspend fun loadOptions() {
+        val options = org.json.JSONObject(api.publicRequest("GET", "auth/options"))
+        mutable.value = state.value.copy(options = options)
     }
+
+    fun reload() = run {
+        val receipt = withContext(Dispatchers.IO) { vault.deletion() }
+        when {
+            receipt != null -> mutable.value = AccountUi(needsLoad = false, deletion = receipt.getString("state"), options = state.value.options)
+            api.signedIn() -> {
+                refreshOptions()
+                read()
+            }
+            else -> {
+                mutable.value = AccountUi(needsLoad = false, busy = true, options = state.value.options)
+                refreshOptions()
+            }
+        }
+    }
+
+    private fun refreshOptions() {
+        if (backgroundOptions?.isActive == true) return
+        loadingOptions = true
+        backgroundOptions = viewModelScope.launch {
+            try { loadOptions() }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { /* Existing email login and saved sessions remain available. */ }
+            finally { loadingOptions = false }
+        }
+    }
+
     fun authenticate(email: String, password: String, name: String?,consents:org.json.JSONArray?=null) = run {
         my.clear()
         try {
@@ -125,8 +180,9 @@ internal class HostedAccountModel(
         mutable.value = AccountUi(signedIn = true, busy = true,options=state.value.options)
         read()
     }
-    private suspend fun leaveAccount() {
-        val user = state.value.data?.me?.id
+    private suspend fun leaveAccount(sessionId: String? = displayedSession) {
+        val user = repository.forgetSessionUser(sessionId) ?: state.value.data?.me?.id?.takeIf { displayedSession == sessionId }
+        displayedSession = null
         my.clear()
         desk = null
         storyFlow = null
@@ -141,7 +197,7 @@ internal class HostedAccountModel(
 
     fun logout() = run {
         val detached = api.detachSession()
-        leaveAccount()
+        leaveAccount(detached?.sessionId ?: displayedSession)
         if (detached != null) viewModelScope.launch {
             try { api.revokeDetached(detached) }
             catch (e: CancellationException) { throw e }
@@ -157,7 +213,9 @@ internal class HostedAccountModel(
     private suspend fun finishWithdrawal(credentials:org.json.JSONObject) {
         val user = checkNotNull(state.value.data).me.id
         val receipt = org.json.JSONObject(api.request("DELETE", "users/me", credentials))
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { vault.saveDeletion(receipt) }
+        withContext(Dispatchers.IO) { vault.saveDeletion(receipt) }
+        repository.forgetSessionUser(displayedSession)
+        displayedSession = null
         mutable.value = AccountUi(needsLoad = false, deletion = receipt.getString("state"), busy = true, options = state.value.options)
         desk = null
         storyFlow = null
@@ -232,10 +290,17 @@ internal class HostedAccountModel(
             throw e
         }
     }
-    fun policies()=run{consentHistory=org.json.JSONObject(api.request("GET","users/me/consents")).getJSONArray("items").rows();mutable.value=state.value.copy(form="consents")}
+    fun policies() = run {
+        if (state.value.options == null) {
+            backgroundOptions?.join()
+            if (state.value.options == null) loadOptions()
+        }
+        consentHistory = org.json.JSONObject(api.request("GET", "users/me/consents")).getJSONArray("items").rows()
+        mutable.value = state.value.copy(form = "consents")
+    }
     fun saveConsents(consents:org.json.JSONArray)=run{consentHistory=org.json.JSONObject(api.request("POST","users/me/consents",org.json.JSONObject().put("consents",consents))).getJSONArray("items").rows();mutable.value=state.value.copy(message="동의 내역을 저장했습니다.")}
     fun deletionStatus() = run {
-        val status = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val status = withContext(Dispatchers.IO) {
             val receipt = checkNotNull(vault.deletion())
             val result = RenderTransport().deletionStatus(receipt.getString("id"), receipt.getString("receipt"))
             receipt.put("state", result.getString("state"))

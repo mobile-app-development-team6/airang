@@ -208,10 +208,10 @@ class HostedFamilyServicesTest {
             first?.getString("id")?.let { place ->
                 f.outings.detail(place)
                 f.my.toggle(place, true)
-                f.my.list()
+                runBlocking { f.my.list() }
                 assertEquals(place, f.my.items!!.single().getString("id"))
                 f.my.toggle(place, false)
-                f.my.list()
+                runBlocking { f.my.list() }
                 assertTrue(f.my.items!!.isEmpty())
             }
             f.outings.search(true)
@@ -364,7 +364,7 @@ class HostedFamilyServicesTest {
                 tapEnabled("되돌리기")
                 waitFor(place.getString("title"))
             }
-            family.my.list()
+            runBlocking { family.my.list() }
             assertEquals(placeId, family.my.items!!.single().getString("id"))
         } finally {
             try { runBlocking { owner.cleanup() } } finally { vault.clear() }

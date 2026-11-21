@@ -75,7 +75,7 @@ import java.time.format.DateTimeFormatter
 
     Box(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 600.dp).fillMaxSize().background(AirangColors.Canvas).testTag("screen_${screen.specId}")) {
-            ActivityAppBar(screen, !busy, back, { dialog = "favorites"; vm.my.list(kind = null) })
+            ActivityAppBar(screen, !busy, back, { dialog = "favorites"; vm.my.openList() })
             RevealViewport(Modifier.weight(1f).fillMaxWidth().background(AirangColors.Background)) {
                 holder.SaveableStateProvider(screen.name) {
                     Column(Modifier.fillMaxSize().screenEntrance(screen).verticalScroll(rememberScrollState())
@@ -152,7 +152,7 @@ import java.time.format.DateTimeFormatter
             }
         }
         "favorites" -> PlayOptionsDialog("찜한 활동", { dialog = null }) {
-            state.error?.let { ErrorNotice(it) { vm.my.list() } }
+            state.error?.let { Notice("확인해주세요", it) }
             Favorites(vm.my, busy)
         }
         "stop" -> ConfirmDialog("놀이를 잠시 그만할까요?", "중단한 놀이는 기록으로 저장되지 않아요.",
