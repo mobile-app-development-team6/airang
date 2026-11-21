@@ -168,6 +168,32 @@ export class MediaService {
       throw unavailable();
     }
   }
+  /**
+   * The file for a reader that may already hold it. A file never changes
+   * under its id, so the id is its validator: when the reader's copy carries
+   * it, access is checked again and the read from storage is skipped. The
+   * raw enrollment sample gets no validator and is never left in a cache.
+   */
+  async download(id: string, userId: string, held?: string) {
+    const row = await this.row(id, userId);
+    const validator = row.purpose === 'voice' ? null : `"${row.id}"`;
+    const current =
+      validator !== null &&
+      (held ?? '')
+        .split(',')
+        .some((tag) => tag.trim().replace(/^W\//, '') === validator);
+    if (current)
+      return { validator, contentType: row.content_type, buffer: null };
+    try {
+      return {
+        validator,
+        contentType: row.content_type,
+        buffer: await this.files.read(row.storage_key),
+      };
+    } catch {
+      throw unavailable();
+    }
+  }
   async remove(id: string, userId: string) {
     const row = await this.db.transaction(async (manager) => {
       const [media] = (await manager.query(

@@ -4,6 +4,7 @@ import { readdir, stat, mkdir, rename, rmdir } from 'node:fs/promises';
 import request from 'supertest';
 import sharp from 'sharp';
 import { createApiContext } from './support/api-context.mjs';
+import { MediaStorage } from '../dist/media/media.storage.js';
 function wav(seconds = 60) {
   const buffer = Buffer.alloc(44 + 32000 * seconds);
   buffer.write('RIFF');
@@ -86,8 +87,35 @@ describe('private media upload, sanitization and deletion', () => {
     expect(image.contentType).toBe('image/webp');
     expect(JSON.stringify(image)).not.toMatch(/storage|hash|private-original/);
     const response = await download(image.id).expect(200);
-    expect(response.headers['cache-control']).toBe('private, no-store');
+    expect(response.headers['cache-control']).toBe('private, no-cache');
+    expect(response.headers.etag).toBe(`"${image.id}"`);
+    expect(response.headers['content-type']).toMatch(/image\/webp/);
+    expect(response.headers['content-disposition']).toBe('inline');
     expect(response.headers['x-content-type-options']).toBe('nosniff');
+    // A reader whose copy is current is told so: nothing is read from storage or sent.
+    const storage = ctx.app.get(MediaStorage);
+    const read = storage.read.bind(storage);
+    let reads = 0;
+    storage.read = (key) => {
+      reads++;
+      return read(key);
+    };
+    for (const held of [response.headers.etag, `W/${response.headers.etag}`, `"x", ${response.headers.etag}`]) {
+      const current = await auth('get', `/media/${image.id}/content`)
+        .set('If-None-Match', held)
+        .expect(304);
+      expect(current.text).toBe('');
+      expect(current.headers.etag).toBe(response.headers.etag);
+      expect(current.headers['cache-control']).toBe('private, no-cache');
+    }
+    expect(reads).toBe(0);
+    await download(image.id).set('If-None-Match', '"another"').expect(200);
+    expect(reads).toBe(1);
+    storage.read = read;
+    // Holding a copy does not answer for someone who may not read the file.
+    await auth('get', `/media/${image.id}/content`, outsider)
+      .set('If-None-Match', response.headers.etag)
+      .expect(404);
     const metadata = await sharp(response.body).metadata();
     expect(metadata.format).toBe('webp');
     expect(metadata.exif).toBeUndefined();
@@ -133,6 +161,10 @@ describe('private media upload, sanitization and deletion', () => {
     const response = await download(voice.id).expect(200);
     expect(response.body).toEqual(sample);
     expect(response.headers['content-type']).toMatch(/audio\/wav/);
+    // The raw enrollment sample is never left in a client cache.
+    expect(response.headers['cache-control']).toBe('private, no-store');
+    expect(response.headers.etag).toBeUndefined();
+    await download(voice.id).set('If-None-Match', `"${voice.id}"`).expect(200);
   });
   it('deletes physical media before reporting success and prevents resurrection', async () => {
     const image = (await upload(png, 'image/png', 'image', key).expect(201)).body;
