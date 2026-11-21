@@ -2,6 +2,7 @@ import { beforeAll, afterAll, it, expect } from '@jest/globals';
 import request from 'supertest';
 import { randomUUID } from 'node:crypto';
 import { createApiContext } from './support/api-context.mjs';
+import { assertResponse } from './support/openapi-contract.mjs';
 let c, owner, member, other, f;
 const call = (m, p, u = owner) =>
   request(c.http)
@@ -83,6 +84,71 @@ it('revalidates cancellation and expiry after preview and prevents outsider crea
       .send({ token: inv.token })
       .expect(revoke ? 404 : 409);
   }
+});
+it('reads invite state across sessions without exposing tokens, with owner isolation and pagination', async () => {
+  const base = `/families/${f.id}/invites`;
+  const inv = (
+    await call('post', base).send({ idempotencyKey: randomUUID() }).expect(201)
+  ).body;
+  const read = async () => {
+    const r = await call('get', `${base}/${inv.id}`).expect(200);
+    assertResponse(c.swagger, 'get', `/api/v1${base}/${inv.id}`, r);
+    expect(r.headers['cache-control']).toBe('private, no-store');
+    expect(JSON.stringify(r.body)).not.toMatch(/token|hash|usedBy|createdBy/);
+    return r.body;
+  };
+  expect((await read()).state).toBe('active');
+  await call('get', `${base}/${inv.id}`, other).expect(404);
+  await call('post', '/invites/accept', other)
+    .send({ token: inv.token })
+    .expect(200);
+  expect((await read()).state).toBe('used');
+  await call('get', `${base}/${inv.id}`, other).expect(403);
+  await call('get', base, other).expect(403);
+  await call('delete', `${base}/${inv.id}`).expect(204);
+  expect((await read()).state).toBe('used');
+  const cancelled = (
+    await call('post', base).send({ idempotencyKey: randomUUID() }).expect(201)
+  ).body;
+  await call('delete', `${base}/${cancelled.id}`).expect(204);
+  expect(
+    (await call('get', `${base}/${cancelled.id}`).expect(200)).body.state,
+  ).toBe('revoked');
+  const expired = (
+    await call('post', base).send({ idempotencyKey: randomUUID() }).expect(201)
+  ).body;
+  await c.source.query(
+    "UPDATE family_invites SET expires_at=now()-interval '1 second' WHERE id=$1",
+    [expired.id],
+  );
+  expect(
+    (await call('get', `${base}/${expired.id}`).expect(200)).body.state,
+  ).toBe('expired');
+  const ids = new Set();
+  let cursor = '';
+  do {
+    const r = await call(
+      'get',
+      `${base}?limit=1${cursor ? '&cursor=' + cursor : ''}`,
+    ).expect(200);
+    assertResponse(c.swagger, 'get', `/api/v1${base}`, r);
+    expect(r.headers['cache-control']).toBe('private, no-store');
+    expect(ids.has(r.body.items[0].id)).toBe(false);
+    ids.add(r.body.items[0].id);
+    cursor = r.body.nextCursor;
+  } while (cursor);
+  expect(ids.has(inv.id) && ids.has(cancelled.id) && ids.has(expired.id)).toBe(
+    true,
+  );
+  await call('get', `${base}?cursor=bad`).expect(400);
+  await call('get', `${base}/${randomUUID()}`).expect(404);
+  const renewed = (
+    await call('post', base).send({ idempotencyKey: randomUUID() }).expect(201)
+  ).body;
+  expect(renewed.token).not.toBe(inv.token);
+  expect(
+    (await call('get', `${base}/${renewed.id}`).expect(200)).body.state,
+  ).toBe('active');
 });
 it('persists and clears private profile fields across sessions without exposing them in family or auth payloads', async () => {
   expect((await call('get', '/users/me/profile')).body.addressAs).toBe('');

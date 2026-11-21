@@ -10,6 +10,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
@@ -22,6 +23,7 @@ import {
   CreateFamilyDto,
   CreateInviteDto,
   MemberRoleDto,
+  InviteQueryDto,
 } from './family.dto.js';
 
 @ApiTags('families')
@@ -51,6 +53,24 @@ export class FamilyController {
     @Body() body: CreateInviteDto,
   ) {
     return this.service.invite(id, p.user.id, body.idempotencyKey, body.role);
+  }
+  @Get(':familyId/invites')
+  @Header('Cache-Control', 'private, no-store')
+  invites(
+    @CurrentPrincipal() p: Principal,
+    @Param('familyId', ParseUUIDPipe) id: string,
+    @Query() q: InviteQueryDto,
+  ) {
+    return this.service.invites(id, p.user.id, q);
+  }
+  @Get(':familyId/invites/:inviteId')
+  @Header('Cache-Control', 'private, no-store')
+  inviteStatus(
+    @CurrentPrincipal() p: Principal,
+    @Param('familyId', ParseUUIDPipe) id: string,
+    @Param('inviteId', ParseUUIDPipe) inviteId: string,
+  ) {
+    return this.service.inviteStatus(id, inviteId, p.user.id);
   }
   @Delete(':familyId/invites/:inviteId') @HttpCode(204) revoke(
     @CurrentPrincipal() p: Principal,

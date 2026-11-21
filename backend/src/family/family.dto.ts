@@ -1,5 +1,16 @@
-import { Transform } from 'class-transformer';
-import { IsIn, IsString, IsUUID, Length, Matches } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import {
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Length,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 export class CreateFamilyDto {
   @ApiProperty({ maxLength: 80 })
@@ -26,4 +37,17 @@ export class AcceptInviteDto {
 export class MemberRoleDto {
   @ApiProperty({ enum: ['owner', 'member'] }) @IsIn(['owner', 'member']) role:
     'owner' | 'member';
+}
+export class InviteQueryDto {
+  @ApiPropertyOptional({ default: 20, maximum: 100 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit: number = 20;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(256)
+  cursor?: string;
 }
