@@ -41,6 +41,8 @@ import java.time.format.DateTimeFormatter
     var denied by rememberSaveable(screen) { mutableStateOf(false) }
     val holder = rememberSaveableStateHolder()
     BackHandler { if (s.dialog != null) vm.dismiss() else vm.back() }
+    // Recording a voice sample and listening page after page both outlast the screen timeout.
+    KeepScreenOn(s.recording || s.playing || s.playLoading, lingerMillis = 8_000)
     val reading = s.session
     val failed = screen == StoryScreen.PREPARE && reading != null && !reading.preparing && reading.prepared.values.any { it.error != null }
     if (denied || failed) {
