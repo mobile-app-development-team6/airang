@@ -20,7 +20,9 @@ internal data class SoundJob(val id: String, val state: String, val simulated: B
     val needsRefresh: Boolean, val errorCode: String?, val expiresAtMillis: Long?,
     /** Sentences whose family audio could not be made. They have no link and will not get one by waiting. */
     val failed: Set<String> = emptySet()) {
-    val expired get() = state == "invalidated" && errorCode == "CACHE_EXPIRED"
+    /** The audio can no longer be used but asking again prepares it: its time ran out, it was lost, or a newer job replaced it. */
+    val expired get() = state == "invalidated" && errorCode in setOf("CACHE_EXPIRED", "SUPERSEDED")
+    val superseded get() = state == "invalidated" && errorCode == "SUPERSEDED"
 }
 
 private fun bookRow(o: JSONObject) = BookRow(o.getString("id"), o.getString("title"), o.getString("description"))

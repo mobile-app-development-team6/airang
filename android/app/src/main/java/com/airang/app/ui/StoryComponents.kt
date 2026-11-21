@@ -86,9 +86,10 @@ import com.airang.app.domain.StoryScreen
         "book", choose.takeIf { enabled }, asset)
 }
 
-@Composable internal fun StoryPreparation(ready: Int, total: Int, cast: String, voiceType: String) {
+@Composable internal fun StoryPreparation(ready: Int, total: Int, cast: String, voiceType: String, fromFirst: Boolean = true) {
     StoryPreparationArt(ready, total)
-    Notice("첫 페이지부터 들을 수 있어요", "다른 화면에 다녀와도 같은 작업을 이어가요. 준비되지 않은 문장은 자동으로 건너뛰지 않아요.")
+    // When the first sentence has no audio, listening starts later: do not promise the first page.
+    Notice(if (fromFirst) "첫 페이지부터 들을 수 있어요" else "준비된 문장부터 들을 수 있어요", "다른 화면에 다녀와도 같은 작업을 이어가요. 준비되지 않은 문장은 자동으로 건너뛰지 않아요.")
     ContentRow("이번 동화의 가족 캐스팅", cast, voiceType, "record", illustrationFile = "story_record_40")
 }
 

@@ -36,6 +36,8 @@ class HostedVoiceRetryTest {
             calls += "$method $path"
             return when {
                 method == "GET" -> "[]"
+                method == "DELETE" && path == "voices/cleaning" -> """{"id":"cleaning","state":"deletion_pending"}"""
+                method == "DELETE" && path == "voices/gone" -> """{"id":"gone","state":"deleted"}"""
                 path == "families/family/voices" -> {
                     assertEquals("media-id", body!!.getString("sampleMediaId"))
                     json("id" to "voice-id", "ownerId" to user, "state" to "pending", "simulated" to true).toString()
@@ -283,6 +285,16 @@ class HostedVoiceRetryTest {
         compose.runOnUiThread { flow.voices = listOf(Voice("busy", user, "failed", false, "UNAVAILABLE")) }
         compose.onNodeWithText("등록 재시도").assertExists()
         compose.onNodeWithText(StoryWav.notSpeechHint).assertDoesNotExist()
+    }
+
+    @Test fun voiceDeletionStillCleaningUpIsReportedAsRequestedNotAsAFailure() {
+        val flow = reopen()
+        flow.page = StoryPage.VOICES
+        flow.voiceAction(Voice("cleaning", user, "ready", false, null), "delete")
+        assertEquals("삭제를 요청했어요. 정리가 끝나면 목록에서 사라져요.", flow.statusNotice)
+        assertEquals(listOf("DELETE voices/cleaning", "GET families/family/voices"), calls)
+        flow.voiceAction(Voice("gone", user, "ready", false, null), "delete")
+        assertNull(flow.statusNotice)
     }
 
     @Test fun signingOutRemovesAVoiceSampleThatWasWaitingToBeSent() {

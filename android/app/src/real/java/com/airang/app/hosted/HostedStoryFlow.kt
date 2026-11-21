@@ -174,21 +174,27 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
     }
     fun refreshVoices() = request { voices = server.voices(); statusNotice = null }
     fun voiceAction(v: Voice, action: String) = request {
+        var cleaningUp = false
         when (action) {
             "retry" -> {
                 // The same recording fails the same way. Ask for a new one instead of spending a retry.
                 if (StoryWav.needsNewSample(v.errorCode)) throw ApiError(400, checkNotNull(v.errorCode))
                 server.retryVoice(v.id)
             }
-            "delete" -> try { server.deleteVoice(v.id) } catch (e: ApiError) {
-                // The voice is already withdrawn when only the provider's cleanup is unfinished. Show that state.
-                if (e.code == "VOICE_DELETE_FAILED") runCatching { voices = server.voices() }
-                throw e
+            "delete" -> {
+                val answer = try { server.deleteVoice(v.id) } catch (e: ApiError) {
+                    // An older server reports unfinished provider cleanup as a failure although the voice is withdrawn.
+                    if (e.code == "VOICE_DELETE_FAILED") runCatching { voices = server.voices() }
+                    throw e
+                }
+                // The server answers with the state it reached. Cleanup still running is not a failure.
+                val state = runCatching { JSONObject(answer).optString("state") }.getOrDefault("")
+                cleaningUp = state == "deletion_pending" || state == "deletion_failed"
             }
             else -> server.voiceStatus(v.id)
         }
         voices = server.voices()
-        statusNotice = null
+        statusNotice = if (cleaningUp) "삭제를 요청했어요. 정리가 끝나면 목록에서 사라져요." else null
     }
     private val sessionSlot get() = "reading/${book!!.row.id}/$child"
     fun restart() {
@@ -410,6 +416,23 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
     fun latestClip(owner: String, sentence: String? = null) =
         clips.lastOrNull { it.owner == owner && (sentence == null || it.sentence == sentence) }
 
+    private val repairs = mutableMapOf<String, Long>()
+
+    /**
+     * The audio file of [sentence] is gone although the job lists it. Sends the same request as
+     * "다시 준비" so the server prepares it again at once. At most once a minute for a sentence,
+     * so a file that keeps disappearing cannot turn into a loop. A failure leaves the manual button.
+     */
+    suspend fun repairAudio(sentence: String) {
+        if (!voiceSetting.enabled) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - (repairs[sentence] ?: Long.MIN_VALUE / 2) < 60_000) return
+        repairs[sentence] = now
+        try { submitJob(false) }
+        catch (e: CancellationException) { throw e }
+        catch (_: Exception) { }
+    }
+
     /** Why the server could not make the audio, in words a parent can act on. Null when it gave no usable reason. */
     fun jobFailureHint(errorCode: String?) = when (errorCode) {
         "QUOTA_EXCEEDED" -> "지금은 AI 음성 사용 한도를 다 써서 만들 수 없어요. 직접 읽기와 문장 녹음은 쓸 수 있어요."
@@ -515,8 +538,14 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
             target = destination
         }
         val media = obtainMedia(destination)
-        if (destination == "voice") server.register(media, key("linkKey"))
-        else server.share(destination.substringBefore('/'), destination.substringAfter('/'), media, key("linkKey"))
+        try {
+            if (destination == "voice") server.register(media, key("linkKey"))
+            else server.share(destination.substringBefore('/'), destination.substringAfter('/'), media, key("linkKey"))
+        } catch (e: ApiError) {
+            // What this request once registered was deleted since. A new key lets the next press register again.
+            if (e.code == "ALREADY_DELETED") forget("linkKey")
+            throw e
+        }
         clearUpload()
         success()
         if (destination == "voice") voices = server.voices() else clips = server.clips(book!!.row.id)

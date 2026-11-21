@@ -54,7 +54,10 @@ internal class FamilyWorkspace(val context: Context, val family: FamilyDetails, 
             pending.getString(slot, null) ?: requestKey().also { check(pending.edit().putString(slot, it).commit()) }
         }
         val body = JSONObject(fields.toString()).put("idempotencyKey", key)
-        val result = JSONObject(api.request("POST", path, body))
+        val result = try { JSONObject(api.request("POST", path, body)) } catch (e: ApiError) {
+            if (e.code == "ALREADY_DELETED") pending.edit { remove(slot) }
+            throw e
+        }
         pending.edit { remove(slot) }
         return result
     }
@@ -154,7 +157,10 @@ internal class FamilyWorkspace(val context: Context, val family: FamilyDetails, 
             return JSONObject(api.request("POST", path, JSONObject(frozen).put("idempotencyKey", draftKey)))
         } catch (e: ApiError) {
             if (e.status in 400..499 && e.status != 408 && e.code != "IDEMPOTENCY_CONFLICT") {
-                val restored = current.copy(pendingCreate = null)
+                // ALREADY_DELETED: the record this request once made was deleted since. With a new key
+                // the next save makes a new record instead of being refused for good.
+                val restored = current.copy(pendingCreate = null,
+                    key = if (e.code == "ALREADY_DELETED") requestKey() else current.key)
                 drafts.write(restored)
                 entry = restored
             }

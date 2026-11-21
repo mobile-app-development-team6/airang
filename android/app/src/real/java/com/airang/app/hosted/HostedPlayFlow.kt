@@ -128,7 +128,9 @@ internal class HostedPlayFlow(
         draft = d
         try { saved = repo.complete(d) }
         catch (e: ApiError) {
-            if (e.status in listOf(400, 403, 404, 409, 422)) persist(d.copy(submitted = false))
+            // The record this request once made was deleted since. A new key lets the next save make a new record.
+            if (e.code == "ALREADY_DELETED") persist(d.copy(submitted = false, key = java.util.UUID.randomUUID().toString()))
+            else if (e.status in listOf(400, 403, 404, 409, 422)) persist(d.copy(submitted = false))
             throw e
         }
         store.clear()

@@ -80,7 +80,9 @@ import com.airang.app.ui.*
         val member = f.family.members.find { it.id == f.casting.members[role.id] }
         "${role.name} · ${member?.name ?: "미배정"}"
     }
-    StoryPreparation(job?.links.orEmpty().size, book.lines.size, assignments, "우리 가족 배역")
+    val firstLine = book.lines.firstOrNull()?.id
+    StoryPreparation(job?.links.orEmpty().size, book.lines.size, assignments, "우리 가족 배역",
+        fromFirst = job == null || !(job.state == "failed" || firstLine in job.failed))
     when {
         job != null -> {
             AText("음성 작업 · " + stateText(job.state))
@@ -93,7 +95,9 @@ import com.airang.app.ui.*
                 PrimaryButton("가족 음성 다시 만들기", { f.prepare(true) }, enabled = !busy && f.voiceSetting.enabled, arrow = false)
             } else if (job.state in setOf("partial", "queued", "running"))
                 PrimaryButton("생성 재시도", { f.prepare(true) }, enabled = !busy && f.voiceSetting.enabled, secondary = true)
-            if (job.state == "invalidated") PrimaryButton("가족 캐스팅 다시 확인", f::openCast, secondary = true, enabled = !busy)
+            // Audio whose time ran out, was lost, or was replaced by a newer job only has to be asked for again.
+            if (job.expired) PrimaryButton("가족 음성 다시 준비", { f.prepare() }, enabled = !busy && f.voiceSetting.enabled, arrow = false)
+            else if (job.state == "invalidated") PrimaryButton("가족 캐스팅 다시 확인", f::openCast, secondary = true, enabled = !busy)
             PrimaryButton("생성 상태 확인", f::refreshJob, secondary = true, enabled = !busy)
         }
         f.previousJob != null -> AText("이전 음성 작업을 확인하고 있어요.")
