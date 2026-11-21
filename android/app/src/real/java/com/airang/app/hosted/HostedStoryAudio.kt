@@ -24,6 +24,17 @@ internal object StoryWav {
     const val rate = 16_000
     const val minVoiceSeconds = 60
     const val voiceLengthHint = "목소리 등록은 ${minVoiceSeconds}초 이상 녹음해 주세요."
+    const val notSpeechHint = "녹음에서 말소리를 찾지 못했어요. 기존 등록을 삭제한 뒤 조용한 곳에서 또렷하게 다시 녹음해 주세요."
+
+    /** Failures caused by the recording itself. Sending the same sample again fails the same way. */
+    private val sampleFailures = setOf("SAMPLE_TOO_SHORT", "SAMPLE_NOT_SPEECH")
+    fun needsNewSample(errorCode: String?) = errorCode in sampleFailures
+    fun voiceFailureHint(errorCode: String?) = when (errorCode) {
+        "SAMPLE_TOO_SHORT" -> "기존 등록을 삭제한 뒤 다시 녹음해 주세요. $voiceLengthHint"
+        "SAMPLE_NOT_SPEECH" -> notSpeechHint
+        "QUOTA_EXCEEDED" -> "지금은 목소리를 만들 수 없어요. AI 사용 한도를 확인해 주세요."
+        else -> "등록에 실패했어요. 상태를 확인하거나 다시 시도해 주세요."
+    }
 
     // Capture uses 16 kHz and a fixed 44-byte header; imported files are validated separately.
     fun isVoiceLongEnough(wavBytes: Long) = wavBytes >= 44L + rate * 2 * minVoiceSeconds
@@ -197,12 +208,27 @@ internal class StoryPlayer(private val context: Context) {
         if (manager.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) { error(); return }
         speechFinished = finished
         speechFailed = error
+        watchOutput()
         if (engine.setSpeechRate(speed) == TextToSpeech.SUCCESS &&
             engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, id) == TextToSpeech.SUCCESS) playing = true
         else { stop(); error() }
     }
     fun isCurrent(token: Int) = token == generation
     fun token(): Int { stop(); return generation }
+
+    // Pulling out earphones must not carry a bedtime story on through the phone speaker.
+    private val unplugged = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: android.content.Intent?) { stop() }
+    }
+    private var watchingOutput = false
+    private fun watchOutput() {
+        if (watchingOutput) return
+        val filter = android.content.IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
+        if (android.os.Build.VERSION.SDK_INT >= 33) context.registerReceiver(unplugged, filter, Context.RECEIVER_NOT_EXPORTED)
+        else @Suppress("UnspecifiedRegisterReceiverFlag") context.registerReceiver(unplugged, filter)
+        watchingOutput = true
+    }
+
     fun stop() {
         playing = false
         generation++
@@ -212,6 +238,10 @@ internal class StoryPlayer(private val context: Context) {
         player?.release()
         player = null
         manager.abandonAudioFocusRequest(focus)
+        if (watchingOutput) {
+            watchingOutput = false
+            try { context.unregisterReceiver(unplugged) } catch (_: IllegalArgumentException) { /* already removed */ }
+        }
     }
     fun play(bytes: ByteArray, token: Int, error: () -> Unit, speed: Float = 1f, finished: () -> Unit = {}) = play(token, error, speed, finished) { p ->
         val file = File.createTempFile("story-", ".wav", context.cacheDir)
@@ -228,6 +258,7 @@ internal class StoryPlayer(private val context: Context) {
         stop()
         if (manager.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) { error(); return }
         try {
+            watchOutput()
             val p = MediaPlayer()
             player = p
             p.setAudioAttributes(attributes)

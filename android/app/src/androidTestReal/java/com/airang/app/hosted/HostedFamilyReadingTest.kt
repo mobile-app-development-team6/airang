@@ -10,6 +10,7 @@ import com.airang.app.ui.AirangTheme
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.*
@@ -60,8 +61,11 @@ class HostedFamilyReadingTest {
         override fun upload(path: String, key: String, purpose: String, wav: ByteArray, bearer: String): String = error("upload")
     }, MemorySessions().apply { save(Tokens("a", "r", Long.MAX_VALUE)) })
     private fun flow() = HostedStoryFlow(context, family, user, StoryServer(api, "family"), { runBlocking { it() } }, {}).also {
+        // Saving the place runs inline, with its retry wait cut short, so each assertion sees a settled state.
+        it.background = { work -> runBlocking { withTimeoutOrNull(300) { work() } } }
         it.book = book
     }
+    private fun bounds(tag: String) = ui.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
     @After fun cleanup() { context.deleteSharedPreferences("server-story_${user}_family") }
     private fun show(f: HostedStoryFlow) {
         val my = MyServices(api, f.request)
@@ -167,5 +171,64 @@ class HostedFamilyReadingTest {
         assertEquals(1, f.reading!!.position)
         assertEquals(1, calls.count { it.endsWith("/progress") })
         assertFalse(calls.any { it.endsWith("/completions") })
+    }
+
+    @Test fun listenAndPageTurnControlsStayInPlaceAndAFailedSentenceSaysWhy() {
+        val f = flow()
+        f.previousJob = "job"
+        f.sound = SoundJob("job", "partial", false, mapOf("one" to "https://example.invalid/one"), false, null, null, setOf("two"))
+        f.start()
+        show(f)
+        ui.onNodeWithTag("reader_listen").assertTextEquals("가족 목소리 듣기").assertIsEnabled()
+        ui.onNodeWithTag("reader_previous").assertIsNotEnabled()
+        val listen = bounds("reader_listen")
+        val previous = bounds("reader_previous")
+        val next = bounds("reader_next")
+
+        // A notice appears above the sentence controls. They must not move.
+        failGeneration = true
+        ui.onNodeWithTag("reader_listen").performClick()
+        ui.onNodeWithText("네트워크 연결을 확인", substring = true).assertExists()
+        assertEquals(listen, bounds("reader_listen"))
+        assertEquals(next, bounds("reader_next"))
+        failGeneration = false
+
+        ui.onNodeWithTag("reader_next").performClick()
+        ui.onNodeWithText("모두 잘 자요.").assertExists()
+        assertEquals(1, f.reading!!.position)
+        // The second sentence failed on the server: say so and offer what can be done, instead of showing nothing.
+        ui.onNodeWithText("이 문장은 가족 목소리로 만들지 못했어요").assertExists()
+        ui.onNodeWithText("가족 음성 다시 만들기").assertExists()
+        ui.onNodeWithText("가족 목소리 듣기").assertDoesNotExist()
+        assertEquals(listen, bounds("reader_listen"))
+        assertEquals(previous, bounds("reader_previous"))
+        assertEquals(next, bounds("reader_next"))
+        ui.onNodeWithTag("reader_next").assertIsNotEnabled()
+
+        ui.onNodeWithTag("reader_previous").assertIsEnabled().performClick()
+        ui.onNodeWithText("달님이 반짝여요.").assertExists()
+        ui.onNodeWithText("이 문장은 가족 목소리로 만들지 못했어요").assertDoesNotExist()
+        assertEquals(next, bounds("reader_next"))
+    }
+
+    @Test fun pageTurnsWhileTheSaveFailsAndNothingBlocksTheReader() {
+        val offline = HostedApi(Transport { method, path, body, _ ->
+            calls += "$method $path"
+            if (method == "PUT") throw java.io.IOException("offline")
+            json("id" to "s", "position" to 0, "elapsedSeconds" to 2, "version" to 2).toString()
+        }, MemorySessions().apply { save(Tokens("a", "r", Long.MAX_VALUE)) })
+        val f = HostedStoryFlow(context, family, user, StoryServer(offline, "family"), { runBlocking { it() } }, {}).also {
+            it.background = { work -> runBlocking { withTimeoutOrNull(300) { work() } } }
+            it.book = book
+        }
+        f.start()
+        show(f)
+        ui.onNodeWithTag("reader_next").performClick()
+        ui.onNodeWithText("모두 잘 자요.").assertExists()
+        ui.onNodeWithText("서버에 연결하지 못했어요", substring = true).assertDoesNotExist()
+        ui.onNodeWithTag("reader_previous").assertIsEnabled().performClick()
+        ui.onNodeWithText("달님이 반짝여요.").assertExists()
+        assertTrue(calls.any { it.endsWith("/progress") })
+        assertEquals(StoryPage.READING, f.page)
     }
 }

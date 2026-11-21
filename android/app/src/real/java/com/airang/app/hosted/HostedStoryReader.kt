@@ -1,23 +1,53 @@
 package com.airang.app.hosted
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import com.airang.app.domain.PlayDraft
 import com.airang.app.ui.*
 import java.io.IOException
 import kotlinx.coroutines.delay
 
-private sealed interface Narration {
+internal sealed interface Narration {
     data object Family : Narration
     data object Device : Narration
     data class Recording(val owner: String) : Narration
 }
 
-@Composable internal fun Reader(f: HostedStoryFlow, busy: Boolean, player: StoryPlayer, failed: () -> Unit) {
-    val book = f.book ?: return
-    val reading = f.reading ?: return
+/** What the scrolling page and the fixed controls of the reading screen both need for one sentence. */
+internal class ReaderUi(
+    val flow: HostedStoryFlow, val book: Book, val index: Int, val line: Line, val job: SoundJob?,
+    val expired: Boolean, val notice: String?,
+    /** The voice the fixed listen button plays; the other voices stay in the page. */
+    val main: Narration?, val others: List<Narration>,
+    val play: (Narration) -> Unit, val clearNotice: () -> Unit,
+) {
+    val last get() = index == book.lines.lastIndex
+    /** This sentence has no family audio and waiting will not bring one. */
+    val failedLine get() = !expired && job != null && job.state != "invalidated" && line.id !in job.links &&
+        (job.state == "failed" || line.id in job.failed)
+
+    fun label(source: Narration) = when (source) {
+        Narration.Family -> "가족 목소리 듣기"
+        Narration.Device -> "기기 기본 음성으로 듣기"
+        is Narration.Recording -> (flow.family.members.find { it.id == source.owner }?.name ?: "가족") + "의 낭독 듣기"
+    }
+}
+
+@Composable internal fun rememberReader(f: HostedStoryFlow, busy: Boolean, player: StoryPlayer): ReaderUi? {
+    val book = f.book ?: return null
+    val reading = f.reading ?: return null
     val index = book.lines.indexOfFirst { it.position == reading.position }
-    val line = book.lines.getOrNull(index) ?: return
+    val line = book.lines.getOrNull(index) ?: return null
     val job = f.sound
     val atDeadline by produceState(false, job?.id, job?.expiresAtMillis) {
         value = false
@@ -26,7 +56,6 @@ private sealed interface Narration {
         value = true
     }
     val expired = job?.expired == true || (atDeadline && job?.links?.isNotEmpty() == true)
-    var settingsPrompt by remember { mutableStateOf(false) }
     var continuation by remember(reading.id) { mutableStateOf<Pair<String, Narration>?>(null) }
     var notice by remember(line.id) { mutableStateOf<String?>(null) }
     DisposableEffect(player) {
@@ -54,19 +83,17 @@ private sealed interface Narration {
                     is Narration.Recording -> f.clips.any { it.sentence == next.id && it.owner == source.owner }
                 }
                 if (available) {
-                    val generation = player.token()
-                    f.position(next.position) {
-                        if (player.active && f.page == StoryPage.READING && player.isCurrent(generation))
-                            continuation = next.id to source
-                    }
+                    // The page turns at once. Saving the place follows in the background.
+                    f.position(next.position)
+                    if (player.active) continuation = next.id to source
                 } else notice = "다음 문장의 음성이 아직 없어요. 직접 읽거나 다른 목소리를 선택해주세요."
             }
         }
         when (source) {
             Narration.Family -> {
-                val job = f.sound ?: return
+                val current = f.sound ?: return
                 f.request {
-                    val fresh = try { f.server.status(job.id) }
+                    val fresh = try { f.server.status(current.id) }
                     catch (_: IOException) { networkFailure(); return@request }
                     f.sound = fresh
                     val link = fresh.links[line.id]
@@ -98,43 +125,85 @@ private sealed interface Narration {
             if (player.active) play(next.second)
         }
     }
-    val role = book.roles.find { it.id == line.role }?.name
-    AText("${index + 1} / ${book.lines.size} 문장" + (role?.let { " · $it" } ?: ""), 12, true, AirangColors.Primary)
-    StoryPageArt(line.text, book.row.title, highlight = f.highlight)
-    notice?.let { Notice("음성 안내", it) }
-    if (expired) {
+    val sources = buildList {
+        if (!expired && line.id in job?.links.orEmpty()) add(Narration.Family)
+        f.clips.filter { it.sentence == line.id }.distinctBy { it.owner }.forEach { add(Narration.Recording(it.owner)) }
+        if (player.deviceVoiceReady) add(Narration.Device)
+    }
+    return ReaderUi(f, book, index, line, job, expired, notice, sources.firstOrNull(), sources.drop(1), ::play) { notice = null }
+}
+
+/** The sentence and everything that changes with it. It scrolls; the controls below it do not. */
+@Composable internal fun ReaderPage(r: ReaderUi, busy: Boolean, player: StoryPlayer, failed: () -> Unit) {
+    val f = r.flow
+    val line = r.line
+    val job = r.job
+    var settingsPrompt by remember { mutableStateOf(false) }
+    val role = r.book.roles.find { it.id == line.role }?.name
+    AText("${r.index + 1} / ${r.book.lines.size} 문장" + (role?.let { " · $it" } ?: ""), 12, true, AirangColors.Primary)
+    StoryPageArt(line.text, r.book.row.title, highlight = f.highlight)
+    r.notice?.let { Notice("음성 안내", it) }
+    if (r.expired) {
         Notice("가족 음성 재생 기간이 끝났어요", "이 문장에서 음성을 다시 준비하거나 기본 음성 또는 직접 읽기로 계속할 수 있어요.")
-        if (f.voiceSetting.enabled) PrimaryButton("이 문장에서 가족 음성 다시 준비", { player.stop(); notice = null; f.prepare() }, enabled = !busy)
+        if (f.voiceSetting.enabled) PrimaryButton("이 문장에서 가족 음성 다시 준비", { player.stop(); r.clearNotice(); f.prepare() },
+            enabled = !busy, arrow = false)
         else AText("앱 설정에서 새 AI 음성 생성을 켜면 가족 음성을 다시 준비할 수 있어요.", 12)
     } else if (job?.state == "invalidated") {
         Notice("이 가족 음성을 사용할 수 없어요", "책 상세의 가족 캐스팅에서 목소리를 다시 확인해 주세요.")
+    } else if (r.failedLine) {
+        // Without this the sentence simply had no listen button and no reason.
+        Notice("이 문장은 가족 목소리로 만들지 못했어요",
+            "직접 읽어 주거나 음성을 다시 만들어 볼 수 있어요. 이미 준비된 문장은 그대로 들을 수 있어요.")
+        if (f.voiceSetting.enabled) PrimaryButton("가족 음성 다시 만들기", { player.stop(); r.clearNotice(); f.prepare(true) },
+            secondary = true, enabled = !busy)
+        f.nextPlayable(line.position)?.let { next ->
+            PrimaryButton("준비된 다음 문장으로", { player.stop(); f.position(next.position) }, secondary = true, arrow = true)
+        }
     } else if (job?.needsRefresh == true && line.id !in job.links) {
         AText("이 문장의 가족 음성을 준비하고 있어요. 기다리는 동안 직접 읽을 수 있어요.", 12)
     }
-    if (!expired && line.id in job?.links.orEmpty())
-        PrimaryButton("가족 목소리 듣기", { play(Narration.Family) }, enabled = !busy)
-    f.clips.filter { it.sentence == line.id }.forEach { clip ->
-        val who = f.family.members.find { it.id == clip.owner }?.name ?: "가족"
-        PrimaryButton("${who}의 낭독 듣기", { play(Narration.Recording(clip.owner)) }, secondary = true, enabled = !busy)
-        if (clip.owner == f.user) ConfirmStory("낭독 삭제", "공유한 이 문장의 녹음을 지울까요?", busy) { f.removeClip(clip) }
+    r.others.forEach { source ->
+        PrimaryButton(r.label(source), { r.play(source) }, secondary = true, enabled = !busy)
     }
-    if (player.deviceVoiceReady)
-        PrimaryButton("기기 기본 음성으로 듣기", { play(Narration.Device) }, secondary = true, enabled = !busy)
+    f.clips.filter { it.sentence == line.id && it.owner == f.user }.forEach { clip ->
+        ConfirmStory("낭독 삭제", "공유한 이 문장의 녹음을 지울까요?", busy) { f.removeClip(clip) }
+    }
     if (player.deviceVoiceUnavailable)
         AText("이 기기에 한국어 기본 음성이 없어요. 화면의 문장을 직접 읽거나 기기의 음성 합성 설정에서 한국어 음성을 설치해 주세요.", 12)
-    if (index > 0) PrimaryButton("이전 문장", { player.stop(); f.position(book.lines[index - 1].position) }, secondary = true, enabled = !busy)
-    if (index < book.lines.lastIndex)
-        PrimaryButton("다음 문장", { player.stop(); f.position(book.lines[index + 1].position) }, enabled = !busy)
-    else {
+    if (r.last) {
         Choices(PlayDraft.reactions, f.reaction, { if (!busy) f.editReflection(newReaction = it) }, "아이의 반응")
         AirangField("완독 메모", f.memo, { f.editReflection(newMemo = it) }, "${f.memo.length} / 200자", enabled = !busy)
-        PrimaryButton("완독 기록 저장", f::complete, enabled = !busy && f.reaction in PlayDraft.reactions)
+        PrimaryButton("완독 기록 저장", f::complete, enabled = !busy && f.reaction in PlayDraft.reactions, arrow = false)
     }
-    PrimaryButton("보호자 읽기 설정", { player.stop(); settingsPrompt = true }, secondary = true, enabled = !busy)
+    PrimaryButton("보호자 읽기 설정", { player.stop(); settingsPrompt = true }, secondary = true, enabled = !busy, arrow = true)
     if (settingsPrompt) ConfirmDialog("보호자 읽기 설정", "보호자가 읽기 속도와 화면 이동 방식을 설정해주세요.", "보호자예요",
         { settingsPrompt = false; f.page = StoryPage.SETTINGS }, { settingsPrompt = false })
     key(line.id) { CaptureForm(f, f.recordingTarget(line.id), busy, player, failed) }
     val restartPrompt = if (f.reaction.isNotEmpty() || f.memo.isNotEmpty())
         "입력한 완독 메모와 반응을 지우고 첫 문장부터 새로 읽을까요?" else "이번 진행을 닫고 첫 문장부터 시작할까요?"
     ConfirmStory("처음부터 새로 읽기", restartPrompt, busy, f::restart)
+}
+
+/**
+ * Listen, previous and next stay in one place for every sentence. Whatever notice or option appears
+ * in the page above, the thumb finds the same button at the same height.
+ */
+@Composable internal fun ReaderBar(r: ReaderUi, busy: Boolean, player: StoryPlayer) {
+    val f = r.flow
+    val main = r.main
+    Column(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 24.dp, vertical = 12.dp).testTag("reader_bar"),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        when {
+            player.playing -> PrimaryButton("재생 멈추기", player::stop, secondary = true, arrow = false, tag = "reader_listen")
+            main != null -> PrimaryButton(r.label(main), { r.play(main) }, enabled = !busy,
+                secondary = main != Narration.Family, arrow = false, tag = "reader_listen")
+            else -> PrimaryButton("이 문장은 직접 읽어 주세요", {}, enabled = false, secondary = true, arrow = false, tag = "reader_listen")
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PrimaryButton("이전 문장", { player.stop(); f.position(r.book.lines[r.index - 1].position) }, Modifier.weight(1f),
+                enabled = r.index > 0, secondary = true, arrow = false, tag = "reader_previous")
+            PrimaryButton(if (r.last) "마지막 문장" else "다음 문장", { player.stop(); f.position(r.book.lines[r.index + 1].position) },
+                Modifier.weight(1f), enabled = !r.last, arrow = false, tag = "reader_next")
+        }
+    }
 }

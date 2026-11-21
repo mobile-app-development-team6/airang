@@ -3,6 +3,7 @@ package com.airang.app.hosted
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.IOException
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -24,7 +25,7 @@ class HostedStoryContractTest {
                 assertEquals("recording", purpose)
                 keys.add(key)
                 payloads.add(wav.copyOf())
-                if (bearer == "old") throw ApiError(401, "EXPIRED")
+                if (bearer == "old") throw ApiError(401, "INVALID_TOKEN")
                 assertEquals("new", bearer)
                 return json("id" to "private-media").toString()
             }
@@ -57,16 +58,67 @@ class HostedStoryContractTest {
         }, store())
         fun reopen() = HostedStoryFlow(context, family, me, StoryServer(api, "family"),
             request = { runBlocking { it() } }, close = {}).apply {
+            // Run the save inline and cut its retry wait short, so the test sees one attempt.
+            background = { work -> runBlocking { withTimeoutOrNull(300) { work() } } }
             book = Book(BookRow("book", "동화", ""), emptyList(), emptyList())
             start()
         }
         val first = reopen()
-        assertTrue(runCatching { first.position(1) }.exceptionOrNull() is IOException)
+        // The page turns even though the save lost its response; nothing is thrown at the reader.
+        first.position(1)
+        assertEquals(1, first.reading!!.position)
+        assertEquals(1, commands.size)
         val second = reopen()
         second.position(1)
         assertEquals(sessionKeys.first(), sessionKeys.last())
+        assertEquals(2, commands.size)
         assertEquals(commands.first(), commands.last())
         assertEquals(1, second.reading!!.position)
+    }
+
+    @Test fun pageTurnsOfflineAndTheLastPlaceIsSavedOnceTheConnectionReturns() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val me = requestKey()
+        val family = FamilyDetails(Family("family", "가족", true), emptyList(), listOf(Child("child", "아이", "2022-01-01")), emptyList(), null)
+        var online = true
+        var saved = 0
+        var version = 1
+        val positions = mutableListOf<Int>()
+        val api = HostedApi(Transport { method, _, body, _ ->
+            if (method == "PUT") {
+                if (!online) throw IOException("offline")
+                saved = body!!.getInt("position")
+                positions += saved
+                version++
+            }
+            json("id" to "session", "position" to saved, "elapsedSeconds" to 0, "version" to version).toString()
+        }, store())
+        val lines = (0..3).map { Line("line$it", "role", it, "문장 $it") }
+        fun reopen() = HostedStoryFlow(context, family, me, StoryServer(api, "family"),
+            request = { runBlocking { it() } }, close = {}).apply {
+            background = { work -> runBlocking { withTimeoutOrNull(300) { work() } } }
+            book = Book(BookRow("book", "동화", ""), emptyList(), lines)
+            start()
+        }
+        val reader = reopen()
+        online = false
+        reader.position(1)
+        reader.position(2)
+        reader.position(1)
+        reader.position(3)
+        assertEquals(3, reader.reading!!.position)
+        assertEquals(StoryPage.READING, reader.page)
+        assertTrue(positions.isEmpty())
+        // The app is closed while offline. The server still holds the first sentence.
+        val reopenedOffline = reopen()
+        assertEquals(3, reopenedOffline.reading!!.position)
+        online = true
+        val back = reopen()
+        assertEquals(3, back.reading!!.position)
+        assertEquals(3, saved)
+        back.position(2)
+        assertEquals(2, saved)
+        context.deleteSharedPreferences("server-story_${me}_family")
     }
 
     @Test fun simulatedIncompleteAndNonHttpsResultsHaveNoPlaybackLink() = runBlocking {

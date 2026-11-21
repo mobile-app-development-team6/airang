@@ -17,7 +17,9 @@ internal data class Reading(val id: String, val position: Int, val seconds: Int,
     val completed get() = activityId != null
 }
 internal data class SoundJob(val id: String, val state: String, val simulated: Boolean, val links: Map<String, String>,
-    val needsRefresh: Boolean, val errorCode: String?, val expiresAtMillis: Long?) {
+    val needsRefresh: Boolean, val errorCode: String?, val expiresAtMillis: Long?,
+    /** Sentences whose family audio could not be made. They have no link and will not get one by waiting. */
+    val failed: Set<String> = emptySet()) {
     val expired get() = state == "invalidated" && errorCode == "CACHE_EXPIRED"
 }
 
@@ -42,7 +44,9 @@ private fun job(raw: String) = JSONObject(raw).let { o ->
     val pending = state == "queued" || state == "running" ||
         (state == "partial" && sentences.any { it.optString("state") == "pending" })
     val expiresAt = o.textOrNull("expiresAt")?.let { java.time.Instant.parse(it).toEpochMilli() }
-    SoundJob(o.getString("id"), state, o.getBoolean("simulated"), links, pending, o.textOrNull("errorCode"), expiresAt)
+    val failed = if (state == "invalidated") emptySet() else
+        sentences.filter { it.optString("state") == "failed" }.map { it.getString("sentenceId") }.toSet()
+    SoundJob(o.getString("id"), state, o.getBoolean("simulated"), links, pending, o.textOrNull("errorCode"), expiresAt, failed)
 }
 
 internal class StoryServer(private val api: HostedApi, private val family: String) {

@@ -76,6 +76,22 @@ internal class DeviceVoiceSetting(context: Context, user: String) {
         set(value) { preferences.edit { putBoolean(key, value) } }
 }
 
+/**
+ * Signing out keeps the written drafts of that account, but no raw voice recording stays on the phone.
+ * A sample that was waiting to be sent is deleted with the marks that would offer to send it again.
+ */
+internal fun clearPendingVoiceUploads(context: Context, user: String) {
+    File(context.applicationInfo.dataDir, "shared_prefs").listFiles().orEmpty()
+        .filter { it.name.startsWith("server-story_${user}_") && it.extension == "xml" }
+        .forEach { file ->
+            val prefs = context.getSharedPreferences(file.nameWithoutExtension, Context.MODE_PRIVATE)
+            // A sample the server already holds keeps its marks, so it can still be withdrawn after signing in again.
+            if (prefs.contains("uploadTarget") && !prefs.contains("media"))
+                prefs.edit { remove("uploadTarget"); remove("uploadKey"); remove("linkKey") }
+        }
+    context.noBackupFilesDir.listFiles().orEmpty().filter { it.name.startsWith("story-upload-$user-") }.forEach { it.delete() }
+}
+
 internal suspend fun clearUserFiles(context: Context, user: String) = withContext(Dispatchers.IO) {
     val account = context.getSharedPreferences("hosted-account-ui", Context.MODE_PRIVATE)
     account.edit { account.all.keys.filter { user in it.split('/') }.forEach { remove(it) } }

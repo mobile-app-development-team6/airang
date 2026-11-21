@@ -261,4 +261,43 @@ class HostedVoiceRetryTest {
         assertEquals(listOf("upload recording", "POST families/family/stories/book/recordings",
             "GET families/family/stories/book/recordings"), calls)
     }
+
+    @Test fun recordingWithoutSpeechAsksForANewRecordingAndOffersNoRetry() {
+        val flow = reopen()
+        flow.page = StoryPage.VOICES
+        flow.voices = listOf(Voice("silent", user, "failed", false, "SAMPLE_NOT_SPEECH"))
+        val my = MyServices(api, request = { error("Unexpected favorites request") })
+        compose.setContent {
+            AirangTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) { HostedStoryScreens(flow, false, my) }
+            }
+        }
+        compose.onNodeWithText(StoryWav.notSpeechHint).assertExists()
+        compose.onNodeWithText("등록 재시도").assertDoesNotExist()
+        compose.onNodeWithText("목소리 등록 삭제").assertExists()
+        // The same sample would fail again, so the flow refuses the retry before it reaches the server.
+        val refused = assertThrows(ApiError::class.java) { flow.voiceAction(flow.voices!!.single(), "retry") }
+        assertEquals("SAMPLE_NOT_SPEECH", refused.code)
+        assertTrue(calls.isEmpty())
+        // A failure that is not about the recording keeps its retry.
+        compose.runOnUiThread { flow.voices = listOf(Voice("busy", user, "failed", false, "UNAVAILABLE")) }
+        compose.onNodeWithText("등록 재시도").assertExists()
+        compose.onNodeWithText(StoryWav.notSpeechHint).assertDoesNotExist()
+    }
+
+    @Test fun signingOutRemovesAVoiceSampleThatWasWaitingToBeSent() {
+        restoreDraft(minute)
+        assertTrue(draft.exists())
+        clearPendingVoiceUploads(context, user)
+        assertFalse(draft.exists())
+        // Nothing offers to send the deleted sample again.
+        assertNull(reopen().target)
+        // A sample the server already holds keeps its marks, so it can still be withdrawn after signing in again.
+        restoreDraft(minute, mediaUploaded = true)
+        clearPendingVoiceUploads(context, user)
+        assertFalse(draft.exists())
+        val restored = reopen()
+        assertEquals("voice", restored.target)
+        assertTrue(restored.knownUpload)
+    }
 }
