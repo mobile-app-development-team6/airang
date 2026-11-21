@@ -1,10 +1,18 @@
 package com.airang.app.hosted
 
 import android.graphics.Bitmap
+import android.view.View
+import android.widget.DatePicker
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
+import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.UiController
+import androidx.test.espresso.ViewAction
+import androidx.test.espresso.action.ViewActions.click as clickView
+import androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom
+import androidx.test.espresso.matcher.ViewMatchers.withId
 import androidx.test.platform.app.InstrumentationRegistry
 import com.airang.app.MainActivity
 import java.io.ByteArrayOutputStream
@@ -289,7 +297,15 @@ class HostedFamilyServicesTest {
                 tapEnabled("새로운 기억 남기기")
                 waitScreen("RC-03")
                 replace("제목", "어제의 달")
-                replace("날짜", date.toString())
+                compose.onNode(hasAnyAncestor(hasTestTag("memory_date")) and hasClickAction()).performScrollTo().performClick()
+                onView(isAssignableFrom(DatePicker::class.java)).perform(object : ViewAction {
+                    override fun getConstraints() = isAssignableFrom(DatePicker::class.java)
+                    override fun getDescription() = "Select memory date " + date
+                    override fun perform(uiController: UiController, view: View) {
+                        (view as DatePicker).updateDate(date.year, date.monthValue - 1, date.dayOfMonth)
+                    }
+                })
+                onView(withId(android.R.id.button1)).perform(clickView())
                 replace("기억할 이야기", "아이와 같이 본 달")
                 tapEnabled("즐거워요")
                 tapBack()

@@ -161,13 +161,14 @@ internal val outingDetailRoutes = mapOf("place" to OutingScreen.PLACE, "visit" t
             memo.isNotEmpty() || photo.isNotEmpty() || minutes.isNotEmpty()) discard = true else f.back()
     }
     OutingDetailFrame(OutingScreen.MEMORY, busy, error, back, footer = {
-        val valid = !busy && o.child.isNotEmpty() && title.isNotBlank() && minutes.toIntOrNull() in 1..1440 && reaction in PlayDraft.reactions
+        val valid = !busy && o.child.isNotEmpty() && title.isNotBlank() && LocalDate.parse(day) <= today &&
+            minutes.toIntOrNull() in 1..1440 && reaction in PlayDraft.reactions
         OutingFooter("가족 기록에 저장", valid) {
             o.saveVisit(title.trim(), minutes.toInt() * 60, reaction, memo, area.trim(), LocalDate.parse(day), photo, photoKey)
         }
     }) {
         VisitContent(originalTitle.ifBlank { "나들이 방문 기록" }, day, { day = it }, PlayDraft.reactions, reaction, { reaction = it },
-            memo, { memo = it }, !busy, fields = {
+            memo, { memo = it }, !busy, latestDate = today, fields = {
                 if (place == null) AirangField("방문 장소", title, { title = it.take(120) }, "", enabled = !busy)
                 AirangField("방문 동네", area, { area = it.take(80) }, "선택", enabled = !busy)
                 if (f.family.children.size > 1) f.family.children.forEach { c ->

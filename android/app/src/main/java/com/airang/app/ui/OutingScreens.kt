@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.airang.app.*
 import com.airang.app.domain.*
+import java.time.LocalDate
 
 @Composable fun OutingHost(vm:OutingViewModel, profile: LocalAccount? = null, navigateTab:(Screen)->Unit) {
     val s by vm.state.collectAsStateWithLifecycle()
@@ -114,7 +115,7 @@ import com.airang.app.domain.*
         OutingScreen.MEMORY -> r.draft?.let { d ->
             VisitContent(p?.title ?: "나들이 방문 기록", d.visitedOn, { day -> vm.draft { it.copy(visitedOn = day) } },
                 OutingDraft.reactions, d.reaction, { value -> vm.draft { it.copy(reaction = value) } },
-                d.memo, { value -> vm.draft { it.copy(memo = value) } }, !s.busy, photo = {
+                d.memo, { value -> vm.draft { it.copy(memo = value) } }, !s.busy, latestDate = LocalDate.now(), photo = {
                     Choices(OutingDraft.strollerExperiences, d.stroller, { value -> vm.draft { it.copy(stroller = value) } }, "유모차 이용 경험")
                     PrimaryButton("사진 추가 · 선택", privatePhoto, secondary = true, enabled = !s.busy)
                     if (d.photoUri.isNotEmpty()) {

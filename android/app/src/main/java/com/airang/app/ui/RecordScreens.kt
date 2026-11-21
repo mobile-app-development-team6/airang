@@ -24,10 +24,11 @@ private fun dateOf(epoch: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(
     BedtimeStoryLink(onStories == null) { onStories?.invoke(true) ?: vm.comingSoon("가족 목소리 동화") }
 }
 
-@Composable internal fun CompletedRecord(record: ActivityRecord, storage: String, enabled: Boolean, open: () -> Unit) {
+@Composable internal fun CompletedRecord(record: ActivityRecord, storage: String, enabled: Boolean, zone: ZoneId = ZoneId.systemDefault(), open: () -> Unit) {
     Notice("우리의 작은 이야기", TemplateStoryProvider().summarize(record))
     AText(storage, 12, color = AirangColors.Secondary)
-    PrimaryButton("오늘의 기록 보기", open, enabled = enabled, secondary = true)
+    val isToday = dateOf(record.createdAt, zone) == LocalDate.now(zone)
+    PrimaryButton(if (isToday) "오늘의 기록 보기" else "저장한 기록 보기", open, enabled = enabled, secondary = true)
 }
 
 @Composable internal fun CompletionArt() {

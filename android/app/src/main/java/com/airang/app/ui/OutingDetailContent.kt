@@ -1,6 +1,5 @@
 package com.airang.app.ui
 
-import android.app.DatePickerDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -12,8 +11,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 @Composable internal fun PlaceDetailContent(title: String, description: String, labels: List<String>,
     facts: List<Pair<String, String>>, address: String?, source: String?, checkedOn: String?, sourceUrl: String?,
@@ -42,23 +39,10 @@ import java.time.format.DateTimeFormatter
 
 @Composable internal fun VisitContent(title: String, day: String, onDate: (String) -> Unit, reactions: List<String>,
     reaction: String, onReaction: (String) -> Unit, memo: String, onMemo: (String) -> Unit, enabled: Boolean,
-    fields: @Composable () -> Unit = {}, photo: @Composable () -> Unit) {
-    val context = LocalContext.current
+    latestDate: LocalDate, fields: @Composable () -> Unit = {}, photo: @Composable () -> Unit) {
     Intro("다녀온 기억을 담아요", title)
-    val date = runCatching { LocalDate.parse(day) }.getOrDefault(LocalDate.now())
-    val chooseDate = {
-        DatePickerDialog(context, { _, year, month, selectedDay ->
-            onDate(LocalDate.of(year, month + 1, selectedDay).toString())
-        }, date.year, date.monthValue - 1, date.dayOfMonth).apply {
-            datePicker.maxDate = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-            show()
-        }
-        Unit
-    }
-    AText("다녀온 날", 14, true)
-    WhiteCard(modifier = Modifier.testTag("outing_date"), onClick = if (enabled) chooseDate else null) {
-        AText(date.format(DateTimeFormatter.ofPattern("yyyy년 MM월 dd일")), color = AirangColors.Secondary)
-    }
+    val date = runCatching { LocalDate.parse(day) }.getOrDefault(latestDate)
+    ActivityDateField("다녀온 날", date, latestDate, enabled, { onDate(it.toString()) }, Modifier.testTag("outing_date"))
     AText("실제로 방문한 날짜를 선택해주세요.", 11, color = AirangColors.Muted)
     Choices(reactions, reaction, if (enabled) onReaction else null, "우리 가족에게 어땠나요?")
     AirangField("기억할 한 줄 · 선택", memo, { onMemo(it.take(200)) }, "${memo.length} / 200자", enabled = enabled, tag = "outing_memo")

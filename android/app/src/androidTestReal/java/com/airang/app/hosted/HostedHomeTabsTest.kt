@@ -9,6 +9,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import com.airang.app.ui.AirangTheme
+import com.airang.app.domain.PlayTimer
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import org.junit.After
@@ -103,6 +104,22 @@ class HostedHomeTabsTest {
         compose.onNodeWithTag("tab_함께하기").performClick()
         click("책장 열기")
         waitFor("아직 게시된 동화가 없어요")
+    }
+
+    @Test fun reopenedPlayReflectionShowsTheDateItFinishedInSeoul() {
+        val store = HostedPlayDraftStore(app, user, "a")
+        val timer = PlayTimer(accumulatedMs = 60_000, bootCount = store.boot)
+        try {
+            store.save(HostedPlayDraft("child", "play", "어제의 놀이", timer,
+                finishedAt = "2025-12-31T15:00:00Z"), durable = true)
+            launch()
+            waitFor("하늘과 함께하는 오늘")
+            compose.onNodeWithTag("tab_함께하기").performClick()
+            click("지금 맞는 놀이 찾기")
+            waitFor("2026.01.01 · 1분")
+        } finally {
+            store.clear()
+        }
     }
 
     @Test fun newAccountCanReachFamilySetupWithoutSampleData() {
