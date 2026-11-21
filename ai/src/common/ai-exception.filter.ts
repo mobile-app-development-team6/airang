@@ -12,6 +12,26 @@ const DEFAULT_CODES: Record<number, string> = {
   429: 'RATE_LIMITED',
 };
 
+/**
+ * What kind of error it was and where it was thrown. Its message is left out:
+ * an unexpected error may carry a provider's answer, a key, or a sentence.
+ */
+export function describeError(error: unknown): string {
+  if (!(error instanceof Error)) return `a ${typeof error} was thrown`;
+  const name = /^[A-Za-z0-9_]{1,60}$/.test(error.name) ? error.name : 'Error';
+  // A stack opens with the message, and a message can hold lines that look
+  // like the frames after it. Only what follows the message is read.
+  const stack = typeof error.stack === 'string' ? error.stack : '';
+  const message = typeof error.message === 'string' ? error.message : '';
+  const messageAt = message ? stack.indexOf(message) : 0;
+  const frames = (messageAt < 0 ? '' : stack.slice(messageAt + message.length))
+    .split('\n')
+    .filter((line) => /^\s+at /.test(line))
+    .slice(0, 3)
+    .map((line) => line.trim().replace(/^at /, ''));
+  return frames.length ? `${name} at ${frames.join(' < ')}` : name;
+}
+
 /** Shapes every error as `{statusCode, code, message}`, like the backend API. */
 @Catch()
 export class AiExceptionFilter implements ExceptionFilter {
@@ -42,9 +62,10 @@ export class AiExceptionFilter implements ExceptionFilter {
             ? response
             : 'Request failed';
 
-    // Unexpected errors may carry provider responses or keys, so only the fact is logged.
     if (!isHttp) {
-      this.logger.error('Unhandled AI service error; details suppressed');
+      this.logger.error(
+        `Unhandled AI service error: ${describeError(exception)}`,
+      );
     }
 
     host
