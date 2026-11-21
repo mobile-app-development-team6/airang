@@ -6,7 +6,7 @@ POST: `{kind,childId,durationSeconds,reaction,idempotencyKey,contentId?,title?,m
 
 서버는 작성자·아이 표시 이름, 콘텐츠 제목, 사건 당시 연령을 snapshot으로 저장합니다. 클라이언트 authorId/childName/title 위조를 거부하고 이후 프로필 이름 변경이나 기록 수정이 snapshot을 바꾸지 않습니다. seconds를 분으로 반올림해 저장하지 않습니다. createdAt은 서버 저장 시간이고 happenedAt은 사건 시간입니다. 기존 Android의 createdAt을 사건 날짜로 쓰려면 Real adapter가 happenedAt으로 매핑해야 합니다.
 
-생성은 사용자/가족/키 unique와 원본 payload hash로 멱등성을 검증합니다. 동일 동시 요청은 하나만 저장합니다. PATCH는 `{version,durationSeconds?,reaction?,memo?,photoMediaIds?}`를 사용하고 현재 버전과 다르면 409 VERSION_CONFLICT입니다. DELETE는 `?version=<현재버전>`을 요구합니다. 삭제는 tombstone과 증가한 version을 저장하며 반복 삭제는 204, 과거 생성 키 재시도는 409로 복원을 차단합니다. 원래 미디어 파일은 기록 삭제만으로 임의 삭제하지 않습니다.
+생성은 사용자/가족/키 unique와 원본 payload hash로 멱등성을 검증합니다. 동일 동시 요청은 하나만 저장합니다. PATCH는 `{version,durationSeconds?,reaction?,memo?,photoMediaIds?}`를 사용하고 현재 버전과 다르면 409 VERSION_CONFLICT입니다. DELETE는 `?version=<현재버전>`을 요구합니다. 삭제는 tombstone과 증가한 version을 저장하며 반복 삭제는 204, 과거 생성 키 재시도는 409로 복원을 차단합니다. 같은 키·같은 내용인데 그 기록이 이미 삭제된 경우의 코드는 `ALREADY_DELETED`이고, 같은 키에 다른 내용을 보낸 경우만 `IDEMPOTENCY_CONFLICT`입니다. 응답을 받지 못해 같은 요청을 보관하던 클라이언트는 `ALREADY_DELETED`를 받으면 그 요청을 버리고, 다시 저장할 때 새 키를 써야 합니다. 원래 미디어 파일은 기록 삭제만으로 임의 삭제하지 않습니다.
 
 목록: limit 기본20/최대100, opaque cursor, kind, childId, from(포함)/to(미포함) ISO 시간 필터입니다. happenedAt·ID 내림차순으로 `{items,nextCursor}`를 반환합니다. timestamp를 밀리초 정밀도로 저장해 JS cursor와 DB 정렬의 미세초 차이에 따른 누락을 막습니다. 잘못된 cursor·날짜 범위는 400입니다. 사진은 별도 한 번의 batch query로 연결하고 ready 파일만 노출합니다.
 

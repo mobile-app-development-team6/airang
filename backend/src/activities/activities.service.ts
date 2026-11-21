@@ -164,10 +164,19 @@ export class ActivitiesService {
       [familyId, userId, input.idempotencyKey],
     );
     if (existing) {
-      if (existing.creation_hash !== hash || existing.deleted_at)
+      if (existing.creation_hash !== hash)
         throw new ConflictException({
           code: 'IDEMPOTENCY_CONFLICT',
-          message: 'Activity creation request changed or deleted',
+          message: 'Activity creation request changed',
+        });
+      // The request did succeed once and its record was deleted afterwards.
+      // Replaying it must not bring the record back, and it is not a changed
+      // request either: the client drops this key and uses a new one.
+      if (existing.deleted_at)
+        throw new ConflictException({
+          code: 'ALREADY_DELETED',
+          message:
+            'The record created by this request was deleted; use a new idempotencyKey to create another',
         });
       return this.read(manager, familyId, existing.id);
     }

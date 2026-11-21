@@ -150,7 +150,10 @@ describe('voice consent, persistence, compensation and family revocation', () =>
     expect(row.state).toBe('deletion_pending');
     expect(row.revoked_at).not.toBeNull();
     adapter.failDeletion = true;
-    await auth('delete', `/voices/${voice.id}`).expect(503);
+    // The voice is already revoked, so the request succeeds; the state tells the rest.
+    expect(
+      (await auth('delete', `/voices/${voice.id}`).expect(200)).body.state,
+    ).toBe('deletion_failed');
     expect(
       (await auth('get', `/voices/${voice.id}`).expect(200)).body.state,
     ).toBe('deletion_failed');

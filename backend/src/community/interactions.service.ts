@@ -3,7 +3,6 @@ import {
   Inject,
   Injectable,
   UnauthorizedException,
-  ServiceUnavailableException,
 } from '@nestjs/common';
 import { CommunityService, reviewMissing } from './community.service.js';
 import {
@@ -126,14 +125,13 @@ export class ReviewInteractionsService {
       'SELECT storage_key FROM public_review_images WHERE review_id=$1 AND storage_key IS NOT NULL',
       [id],
     );
-    const result = await this.media.cleanupPublicCopies(
-      images.map((image) => image.storage_key),
-    );
-    if (result.remaining)
-      throw new ServiceUnavailableException({
-        code: 'PUBLIC_MEDIA_DELETE_PENDING',
-        message: 'Public access was withdrawn; physical cleanup needs retry',
-      });
+    // The review is deleted and its images are no longer served whether or
+    // not the files could be removed just now, so the request has succeeded.
+    // Files that remain stay queued for the cleanup worker and a repeated
+    // delete; a storage error here must not turn that into a failure either.
+    await this.media
+      .cleanupPublicCopies(images.map((image) => image.storage_key))
+      .catch(() => undefined);
   }
   async mine(u: string, q: MyReviewsDto) {
     const values: unknown[] = [u];

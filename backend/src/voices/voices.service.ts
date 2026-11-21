@@ -103,14 +103,18 @@ export class VoicesService {
           [familyId, userId, input.idempotencyKey],
         );
         if (existing) {
-          if (
-            existing.creation_hash !== hash ||
-            existing.revoked_at ||
-            existing.state === 'deleted'
-          )
+          if (existing.creation_hash !== hash)
             throw new ConflictException({
               code: 'IDEMPOTENCY_CONFLICT',
               message: 'Voice registration request changed',
+            });
+          // Registered by this request once, then deleted or revoked. A
+          // replay must not register it again under the old key.
+          if (existing.revoked_at || existing.state === 'deleted')
+            throw new ConflictException({
+              code: 'ALREADY_DELETED',
+              message:
+                'The voice registered by this request was deleted; upload a new sample and use a new idempotencyKey',
             });
           return { id: existing.id };
         }
@@ -252,13 +256,11 @@ export class VoicesService {
       [id],
     );
     await this.processDeletion(id);
-    const result = await this.dto(id);
-    if (result.state !== 'deleted')
-      throw new ServiceUnavailableException({
-        code: 'VOICE_DELETE_FAILED',
-        message: 'Deletion is pending or failed; retry after checking state',
-      });
-    return result;
+    // The voice is revoked by now whatever the provider answered, so this is
+    // not a failed request. The state says how far the deletion got:
+    // deleted, or deletion_pending / deletion_failed, which the cleanup and a
+    // repeated delete both carry on from.
+    return this.dto(id);
   }
   async processDeletion(id: string): Promise<void> {
     const token = randomUUID();
