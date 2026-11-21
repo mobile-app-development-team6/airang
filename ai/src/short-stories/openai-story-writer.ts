@@ -157,6 +157,9 @@ export class OpenAiStoryWriter implements StoryWriter {
           // request and the answer for later retrieval.
           store: false,
         }),
+        // The key travels in a header, so it must never follow a redirect to
+        // another address.
+        redirect: 'error',
         signal,
       });
       if (!response.ok) {

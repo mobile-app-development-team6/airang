@@ -17,6 +17,7 @@ import type { VoiceStatus } from '../voices/voice.repository.js';
 import { AudioCache } from './audio-cache.js';
 import { LocalAudioStorage } from './audio-storage.js';
 import {
+  LOOKUP_RETRIES,
   SentenceAudioError,
   SentenceAudioService,
 } from './sentence-audio.service.js';
@@ -82,15 +83,22 @@ function addVoice(
 }
 
 function setup<P extends VoiceProvider = MockVoiceProvider>(
-  options: { provider?: P; db?: Database; concurrency?: number } = {},
+  options: {
+    provider?: P;
+    db?: Database;
+    concurrency?: number;
+    retryBaseMs?: number;
+    recordsDurable?: boolean;
+  } = {},
 ) {
   const db = options.db ?? openDatabase(IN_MEMORY);
   const provider = (options.provider ?? new MockVoiceProvider()) as P;
   const storage = new LocalAudioStorage(directory);
   const cache = new AudioCache(db, storage);
-  const values: Record<string, number> = {
+  const values: Record<string, number | boolean> = {
     TTS_CONCURRENCY: options.concurrency ?? 3,
-    TTS_RETRY_BASE_MS: 0,
+    TTS_RETRY_BASE_MS: options.retryBaseMs ?? 0,
+    VOICE_RECORDS_DURABLE: options.recordsDurable ?? true,
   };
   const config = {
     getOrThrow: (name: string) => values[name],
@@ -465,12 +473,40 @@ describe('SentenceAudioService and a voice it has no record of', () => {
     expect(provider.callCount('synthesize')).toBe(0);
   });
 
+  it('asks again when one answer of the provider went wrong', async () => {
+    const { service, provider } = await lose();
+    provider.failNext('findVoices', new ProviderError('RATE_LIMITED'));
+    // Four sentences wait on the one lookup, and none of them fails for it.
+    const audio = await Promise.all(
+      ['하나.', '둘.', '셋.', '넷.'].map((text) =>
+        service.synthesize({ voiceId: LOST, text }),
+      ),
+    );
+    expect(audio).toHaveLength(4);
+    expect(provider.callCount('findVoices')).toBe(2);
+    expect(provider.callCount('synthesize')).toBe(4);
+  });
+
+  it('does not ask again about an answer that cannot change', async () => {
+    const { service, provider } = await lose();
+    provider.failNext('findVoices', new ProviderError('AUTH_FAILED'));
+    expect(
+      await codeOf(() => service.synthesize({ voiceId: LOST, text: TEXT })),
+    ).toBe('AUTH_FAILED');
+    expect(provider.callCount('findVoices')).toBe(1);
+  });
+
   it('fails with the reason when the provider cannot be asked', async () => {
     const { service, provider, db } = await lose();
-    provider.failNext('findVoices', new ProviderError('RATE_LIMITED'));
+    provider.failNext(
+      'findVoices',
+      new ProviderError('RATE_LIMITED'),
+      LOOKUP_RETRIES + 1,
+    );
     expect(
       await codeOf(() => service.synthesize({ voiceId: LOST, text: TEXT })),
     ).toBe('RATE_LIMITED');
+    expect(provider.callCount('findVoices')).toBe(LOOKUP_RETRIES + 1);
     expect(provider.callCount('synthesize')).toBe(0);
     expect(new VoiceRepository(db).get(LOST)).toBeNull();
 
@@ -484,5 +520,67 @@ describe('SentenceAudioService and a voice it has no record of', () => {
     const { service, provider } = setup();
     await service.synthesize({ voiceId: VOICE, text: TEXT });
     expect(provider.callCount('findVoices')).toBe(0);
+  });
+
+  it('cannot tell, on a host that forgets its records, with a provider that keeps none', async () => {
+    const { service, provider } = setup({
+      db: openDatabase(IN_MEMORY),
+      recordsDurable: false,
+    });
+    // Not "the voice is not ready": the provider of other days may hold it.
+    expect(
+      await codeOf(() => service.synthesize({ voiceId: LOST, text: TEXT })),
+    ).toBe('UNAVAILABLE');
+    expect(provider.callCount('synthesize')).toBe(0);
+  });
+});
+
+describe('SentenceAudioService while a sentence waits to be tried again', () => {
+  /** Fails the first reading of one text, and notes the order of every call. */
+  class FailsOnce extends MockVoiceProvider {
+    readonly order: string[] = [];
+    private failed = false;
+
+    constructor(
+      private readonly text: string,
+      private readonly failure: ProviderError,
+    ) {
+      super();
+    }
+
+    override async synthesize(
+      input: SynthesizeInput,
+    ): Promise<SynthesizedAudio> {
+      this.order.push(input.text);
+      if (input.text === this.text && !this.failed) {
+        this.failed = true;
+        throw this.failure;
+      }
+      return super.synthesize(input);
+    }
+  }
+
+  it('lets the next sentence through instead of holding its place', async () => {
+    const provider = new FailsOnce('하나.', new ProviderError('UNAVAILABLE'));
+    const { service } = setup({ provider, concurrency: 1, retryBaseMs: 40 });
+    await Promise.all(
+      ['하나.', '둘.'].map((text) =>
+        service.synthesize({ voiceId: VOICE, text }),
+      ),
+    );
+    // With one place only, the second sentence used to wait out the first one's pause.
+    expect(provider.order).toEqual(['하나.', '둘.', '하나.']);
+  });
+
+  it('waits as long as the provider asked', async () => {
+    const provider = new FailsOnce(
+      '하나.',
+      new ProviderError('RATE_LIMITED', true, 80),
+    );
+    const { service } = setup({ provider });
+    const startedAt = performance.now();
+    await service.synthesize({ voiceId: VOICE, text: '하나.' });
+    expect(performance.now() - startedAt).toBeGreaterThanOrEqual(70);
+    expect(provider.order).toEqual(['하나.', '하나.']);
   });
 });
