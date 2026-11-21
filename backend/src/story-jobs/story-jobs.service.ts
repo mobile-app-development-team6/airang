@@ -51,11 +51,18 @@ const conflict = (code: string) =>
     message:
       'Story generation prerequisites or state changed; reload before retrying',
   });
+/** A failed job that is being tried again is in progress, so a concurrent new request joins it instead of replacing it. */
+const restarted =
+  "UPDATE story_jobs SET state='queued',error_code=NULL,updated_at=now() WHERE id=$1 AND state='failed'";
 @Injectable()
 export class StoryJobsService {
   private readonly mode: string;
   private readonly model: string;
   private readonly ttl: number;
+  /** How long status polls may keep failing with a retryable error before the job is marked failed. */
+  private readonly pollGraceMs: number;
+  /** First retryable poll failure per attempt. Lost on restart, which only restarts the grace period. */
+  private readonly pollFailures = new Map<string, number>();
   constructor(
     @InjectDataSource() private readonly db: DataSource,
     @Inject(FamilyService) private readonly families: FamilyService,
@@ -72,6 +79,10 @@ export class StoryJobsService {
       this.ttl > 3600
     )
       throw new Error('Invalid AI model version or audio cache TTL');
+    const grace = Number(config.get('AI_POLL_GRACE_SECONDS') ?? 120);
+    if (!Number.isInteger(grace) || grace < 0 || grace > 600)
+      throw new Error('AI_POLL_GRACE_SECONDS must be an integer from 0 to 600');
+    this.pollGraceMs = grace * 1000;
   }
   private async source(m: EntityManager, familyId: string, storyId: string) {
     const [story] = await m.query(
@@ -173,6 +184,14 @@ export class StoryJobsService {
         [familyId, source.cacheKey],
       );
       if (job && !(await this.current(m, job))) job = undefined!;
+      // A job in which nothing was made has no audio to share. Handing it back
+      // would leave the family unable to generate this cast again once its
+      // retries are used up, so a new request replaces it. The same request key
+      // still returns the old job above, and /retry keeps its upstream key.
+      if (job?.state === 'failed') {
+        await this.invalidate(m, job.id, 'SUPERSEDED');
+        job = undefined!;
+      }
       let attemptId: string | undefined;
       if (!job) {
         [job] = await m.query(
@@ -312,7 +331,7 @@ export class StoryJobsService {
       )
     )
       throw new AiError('INVALID_RESPONSE');
-    await this.db.transaction(async (m) => {
+    const applied = await this.db.transaction(async (m) => {
       const [job]: Job[] = await m.query(
         'SELECT * FROM story_jobs WHERE id=$1 FOR UPDATE',
         [jobId],
@@ -322,13 +341,13 @@ export class StoryJobsService {
         !(await this.current(m, job)) ||
         job.attempt_number !== expected.number
       )
-        return;
+        return false;
       const [attempt]: Attempt[] = await m.query(
         'SELECT * FROM story_job_attempts WHERE id=$1 FOR UPDATE',
         [expected.id],
       );
-      if (attempt.token !== token) return;
-      if (await this.settled(m, attempt)) return;
+      if (attempt.token !== token) return false;
+      if (await this.settled(m, attempt)) return false;
       for (const s of result.sentences) {
         const expiry =
           s.status === 'completed'
@@ -373,7 +392,120 @@ export class StoryJobsService {
         'UPDATE story_jobs SET state=$2,error_code=NULL,expires_at=$3,updated_at=now() WHERE id=$1',
         [jobId, state, counts.expiry],
       );
+      return true;
     });
+    this.pollFailures.delete(expected.id);
+    if (
+      applied &&
+      expected.number > 1 &&
+      result.sentences.every((s) => s.status !== 'pending')
+    )
+      try {
+        await this.refreshLinks(jobId, expected.number);
+      } catch {
+        // Best effort: the job then expires with its oldest link, as before.
+      }
+  }
+  /**
+   * A retry finishes minutes after the first attempt, and a job expires with
+   * its oldest link. Asking the earlier upstream jobs again gives the sentences
+   * they completed a link as fresh as the retried ones.
+   */
+  private async refreshLinks(jobId: string, current: number) {
+    const earlier: Attempt[] = await this.db.query(
+      'SELECT * FROM story_job_attempts WHERE job_id=$1 AND number<$2 AND external_id IS NOT NULL ORDER BY number',
+      [jobId, current],
+    );
+    for (const attempt of earlier) {
+      let result: JobResult;
+      try {
+        result = await this.ai.getJob(attempt.external_id!);
+      } catch {
+        continue;
+      }
+      await this.db.transaction(async (m) => {
+        const [job]: Job[] = await m.query(
+          'SELECT * FROM story_jobs WHERE id=$1 FOR UPDATE',
+          [jobId],
+        );
+        if (
+          !job ||
+          !(await this.current(m, job)) ||
+          job.attempt_number !== current
+        )
+          return;
+        const now = Date.now();
+        for (const s of result.sentences) {
+          if (s.status !== 'completed') continue;
+          const upstream = s.expiresAt ? Date.parse(s.expiresAt) : Infinity;
+          if (
+            this.mode === 'http' &&
+            (!s.audioUrl || !Number.isFinite(upstream) || upstream <= now)
+          )
+            continue;
+          await m.query(
+            `UPDATE story_job_sentences SET audio_url=$3,expires_at=$4 WHERE job_id=$1 AND sentence_id=$2::text AND state='completed' AND expires_at<$4
+            AND NOT EXISTS(SELECT 1 FROM story_job_attempts a WHERE a.job_id=$1 AND a.number>$5 AND $2::text=ANY(a.sentence_ids))`,
+            [
+              jobId,
+              s.sentenceId,
+              this.mode === 'http' ? (s.audioUrl ?? null) : null,
+              new Date(Math.min(now + this.ttl * 1000, upstream)),
+              attempt.number,
+            ],
+          );
+        }
+        await m.query(
+          'UPDATE story_jobs SET expires_at=(SELECT min(expires_at) FROM story_job_sentences WHERE job_id=$1) WHERE id=$1',
+          [jobId],
+        );
+      });
+    }
+  }
+  /**
+   * The AI service no longer knows the upstream job: it restarted without its
+   * records, so the audio behind any link of this job is gone as well. The
+   * current attempt takes every sentence again under a bounded retry count.
+   */
+  private async resubmit(jobId: string, seen: Attempt) {
+    const restarted = await this.db.transaction(async (m) => {
+      const [job]: Job[] = await m.query(
+        'SELECT * FROM story_jobs WHERE id=$1 FOR UPDATE',
+        [jobId],
+      );
+      if (
+        !job ||
+        !(await this.current(m, job)) ||
+        job.attempt_number !== seen.number
+      )
+        return false;
+      const [attempt]: Attempt[] = await m.query(
+        'SELECT * FROM story_job_attempts WHERE id=$1 FOR UPDATE',
+        [seen.id],
+      );
+      if (
+        !attempt ||
+        attempt.external_id !== seen.external_id ||
+        attempt.token !== seen.token ||
+        attempt.retries >= 3
+      )
+        return false;
+      await m.query(
+        "UPDATE story_job_sentences SET state='pending',audio_url=NULL,expires_at=NULL,error_code=NULL WHERE job_id=$1",
+        [jobId],
+      );
+      await m.query(
+        "UPDATE story_job_attempts SET state='submitting',external_id=NULL,token=NULL,lease_until=NULL,error_code=NULL,retries=retries+1,sentence_ids=(SELECT array_agg(sentence_id ORDER BY position) FROM story_job_sentences WHERE job_id=$2) WHERE id=$1",
+        [attempt.id, jobId],
+      );
+      await m.query(
+        "UPDATE story_jobs SET state='queued',error_code=NULL,expires_at=NULL,updated_at=now() WHERE id=$1",
+        [jobId],
+      );
+      return true;
+    });
+    if (restarted) await this.submit(seen.id);
+    return restarted;
   }
   private async settled(m: EntityManager, attempt: Attempt) {
     if (
@@ -418,7 +550,8 @@ export class StoryJobsService {
               await this.ai.getJob(attempt.external_id),
             );
           } catch (error) {
-            await this.fail(id, attempt.id, attempt.token, error);
+            if (!(await this.recovered(id, attempt, error)))
+              await this.fail(id, attempt.id, attempt.token, error);
           }
       }
     }
@@ -441,6 +574,23 @@ export class StoryJobsService {
         sentences.every((s: { audioUrl: string | null }) => !!s.audioUrl),
       sentences,
     };
+  }
+  /** Whether a failed status poll leaves the job as it was instead of failing it. */
+  private async recovered(id: string, attempt: Attempt, error: unknown) {
+    if (!(error instanceof AiError)) return false;
+    if (error.code === 'NOT_FOUND') return this.resubmit(id, attempt);
+    if (!error.retryable) return false;
+    // One slow or refused poll says nothing about the upstream job. The last
+    // known state is returned until polls have kept failing for a while.
+    const now = Date.now();
+    if (this.pollFailures.size > 1000) this.pollFailures.clear();
+    const first = this.pollFailures.get(attempt.id) ?? now;
+    if (now - first >= this.pollGraceMs) {
+      this.pollFailures.delete(attempt.id);
+      return false;
+    }
+    this.pollFailures.set(attempt.id, first);
+    return true;
   }
   async retry(id: string, userId: string, key: string) {
     const job = await this.authorized(id, userId);
@@ -470,6 +620,7 @@ export class StoryJobsService {
           "UPDATE story_job_attempts SET state='submitting',retries=retries+1,token=NULL,lease_until=NULL WHERE id=$1",
           [attempt.id],
         );
+        await m.query(restarted, [id]);
         submit = true;
       } else if (['partial', 'failed'].includes(attempt.state)) {
         const pending = await m.query(
@@ -500,6 +651,7 @@ export class StoryJobsService {
             'UPDATE story_jobs SET attempt_number=attempt_number+1 WHERE id=$1',
             [id],
           );
+          await m.query(restarted, [id]);
           submit = true;
         }
       } else if (
