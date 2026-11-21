@@ -12,6 +12,7 @@ import com.airang.app.ui.AirangTheme
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Rule
@@ -30,7 +31,10 @@ class HostedStoryRecoveryTest {
         save(Tokens("access", "refresh", Long.MAX_VALUE))
     })
     private fun flow(api: HostedApi) = HostedStoryFlow(context, family, user, StoryServer(api, "family"),
-        request = { runBlocking { it() } }, close = {})
+        request = { runBlocking { it() } }, close = {}).apply {
+        // Saving the place runs inline here, with its retry wait cut short, so each test sees a settled state.
+        background = { work -> runBlocking { withTimeoutOrNull(300) { work() } } }
+    }
 
     @After fun cleanup() { context.deleteSharedPreferences(prefsName) }
 
@@ -156,7 +160,7 @@ class HostedStoryRecoveryTest {
             page = StoryPage.READING
         }
         compose.setContent { AirangTheme { HostedStoryFrame(f, false, MyServices(server, f.request), null, null) {} } }
-        compose.onNodeWithText("가족 목소리 듣기").performScrollTo().performClick()
+        compose.onNodeWithText("가족 목소리 듣기").performClick()
         compose.onNodeWithText("네트워크 연결을 확인", substring = true).assertExists()
         compose.onNodeWithText("가족 목소리 듣기").assertIsEnabled()
         compose.onNodeWithText("가족의 낭독 듣기").performScrollTo().performClick()
@@ -241,5 +245,51 @@ class HostedStoryRecoveryTest {
         assertFalse(flow.needsStatus)
         assertEquals(listOf("GET voices/a", "GET voices/b"), calls)
         assertEquals(listOf("ready", "failed", "ready"), flow.voices!!.map { it.state })
+    }
+
+    @Test fun usedUpRetriesAndFullyFailedJobsAreReplacedByANewRequest() {
+        val calls = mutableListOf<String>()
+        val keys = mutableListOf<String>()
+        var stuck = false
+        val server = api(Transport { method, path, body, _ ->
+            calls += "$method $path"
+            when ("$method $path") {
+                "POST story-jobs/partial/retry" -> throw ApiError(409, "RETRY_LIMIT")
+                "POST families/family/stories/book/jobs" -> {
+                    keys += body!!.getString("idempotencyKey")
+                    if (stuck) """{"id":"dead","state":"failed","errorCode":"NOT_FOUND","simulated":false,"audioReady":false,"sentences":[]}"""
+                    else """{"id":"fresh","state":"queued","simulated":false,"audioReady":false,"sentences":[]}"""
+                }
+                else -> error("Unexpected request $method $path")
+            }
+        })
+        val f = flow(server).apply {
+            book = Book(BookRow("book", "동화", ""), emptyList(), listOf(Line("one", "role", 0, "첫 문장")))
+            previousJob = "partial"
+            sound = SoundJob("partial", "partial", false, emptyMap(), false, null, null, setOf("one"))
+            page = StoryPage.PREPARE
+        }
+        // The partly failed job has no retries left: the reader is not stopped there, a new job is requested.
+        f.prepare(retry = true)
+        assertEquals(listOf("POST story-jobs/partial/retry", "POST families/family/stories/book/jobs"), calls)
+        assertEquals("fresh", f.sound?.id)
+        assertEquals("fresh", prefs.getString("job/book", null))
+        assertNull(f.statusNotice)
+
+        // A job whose every sentence failed is replaced at once, with a key the server has not seen.
+        calls.clear()
+        f.sound = SoundJob("fresh", "failed", false, emptyMap(), false, "NOT_FOUND", null)
+        f.prepare(retry = true)
+        assertEquals(listOf("POST families/family/stories/book/jobs"), calls)
+        assertEquals(2, keys.distinct().size)
+        assertNull(f.statusNotice)
+
+        // A server that still hands back the same failed job leaves an explanation instead of a silent repeat.
+        stuck = true
+        f.sound = SoundJob("dead", "failed", false, emptyMap(), false, "NOT_FOUND", null)
+        f.prepare(retry = true)
+        assertEquals("dead", f.sound?.id)
+        assertNotNull(f.statusNotice)
+        assertEquals(3, keys.distinct().size)
     }
 }

@@ -8,8 +8,13 @@ import com.airang.app.domain.StoryScreen
 import org.json.JSONObject
 import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 internal enum class StoryPage(val screen: StoryScreen) {
@@ -17,8 +22,16 @@ internal enum class StoryPage(val screen: StoryScreen) {
     PREPARE(StoryScreen.PREPARE), READING(StoryScreen.PLAYER), SETTINGS(StoryScreen.SETTINGS),
     RECORD(StoryScreen.LINE_RECORD), COMPLETE(StoryScreen.COMPLETE), VOICES(StoryScreen.VOICE)
 }
+private val detachedWork = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+/** [request] runs one visible action and holds the screen until it ends. */
 internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val user: String,
     val server: StoryServer, val request: (suspend () -> Unit) -> Unit, val close: () -> Unit) {
+    /**
+     * Runs work the reader must never wait for, such as saving the reading position.
+     * Its failures stay silent and are retried. The owner may bind it to its own lifetime.
+     */
+    var background: (suspend () -> Unit) -> Unit = { work -> detachedWork.launch { work() } }
     private val prefs = context.getSharedPreferences("server-story/$user/${family.family.id}".replace('/', '_'), Context.MODE_PRIVATE)
     val voiceSetting = DeviceVoiceSetting(context, user)
     val captures = StoryCaptureStore(context, user, family.family.id)
@@ -163,7 +176,8 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
     fun voiceAction(v: Voice, action: String) = request {
         when (action) {
             "retry" -> {
-                if (v.errorCode == "SAMPLE_TOO_SHORT") throw ApiError(400, "SAMPLE_TOO_SHORT")
+                // The same recording fails the same way. Ask for a new one instead of spending a retry.
+                if (StoryWav.needsNewSample(v.errorCode)) throw ApiError(400, checkNotNull(v.errorCode))
                 server.retryVoice(v.id)
             }
             "delete" -> server.deleteVoice(v.id)
@@ -175,31 +189,47 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
     private val sessionSlot get() = "reading/${book!!.row.id}/$child"
     fun restart() {
         foreground(false)
-        reading?.let { forget("reflection/${it.id}") }
+        reading?.let { prefs.edit { remove("reflection/${it.id}"); remove("position/${it.id}"); remove("progress/${it.id}") } }
         forget(sessionSlot)
         start()
     }
     fun start() = startReading(prepared = false)
     fun startPrepared() = startReading(prepared = true)
 
+    // [reading] is what the screen shows: the sentence the reader is on right now.
+    // [saved] is the last row the server returned; it owns the version and the elapsed baseline.
+    private var saved: Reading? = null
+    private val progressGate = Mutex()
+    private var saving = false
+    private var saveAgain = false
+
     private fun startReading(prepared: Boolean) = request {
         val target = if (prepared) firstPlayable ?: return@request else null
         clearEntryPlayback()
         val r = server.start(book!!.row.id, checkNotNull(child), key(sessionSlot))
-        reading = r
+        saved = r
         extraMs = 0
         started = null
         if (r.completed) {
+            reading = r
             finishReading(r.id)
             return@request
         }
+        // A move made while offline was kept on this device. Continue from it, not from the older saved place.
+        val kept = prefs.getInt("position/${r.id}", -1).takeIf { p ->
+            p >= 0 && (book!!.lines.isEmpty() || book!!.lines.any { it.position == p })
+        }
+        reading = r.copy(position = target?.position ?: kept ?: r.position)
         val reflection = prefs.getString("reflection/${r.id}", null)?.let(::JSONObject)
         reaction = reflection?.optString("reaction").orEmpty()
         memo = reflection?.optString("memo").orEmpty()
-        if (target != null) {
-            if (target.position != r.position) advance(target.position)
-            if (reading?.position == target.position) listenOnEntry = target.id
+        if (reading!!.position != r.position) prefs.edit { putInt("position/${r.id}", reading!!.position) }
+        if (reading!!.position != r.position || prefs.contains("progress/${r.id}")) {
+            try { save() }
+            catch (_: java.io.IOException) { /* The place is kept on this device and saved when the connection returns. */ }
+            if (page == StoryPage.COMPLETE) return@request
         }
+        if (target != null && reading?.position == target.position) listenOnEntry = target.id
         page = StoryPage.READING
     }
     fun foreground(active: Boolean) {
@@ -209,58 +239,130 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
             started = null
         }
     }
-    private suspend fun advance(position: Int): Reading {
-        var r = checkNotNull(reading)
-        val slot = "progress/${r.id}"
-        // Re-read on conflict or after a lost response; the server owns both version and elapsed baseline.
-        suspend fun sendPending(row: JSONObject): Reading {
-            val original = r.copy(version = row.getInt("version"))
-            val result = server.progress(original, row.getInt("position"), row.getInt("seconds"), row.getString("key"))
-            reading = result
-            forget(slot)
-            extraMs = 0
-            if (started != null) started = SystemClock.elapsedRealtime()
-            return result
+
+    /**
+     * Turns the page at once. The server copy follows in the background, so a weak connection
+     * never stops the reader; the place survives closing the app and is saved on the next chance.
+     */
+    fun position(p: Int) {
+        val r = reading ?: return
+        if (r.completed || r.position == p) return
+        reading = r.copy(position = p)
+        prefs.edit { putInt("position/${r.id}", p) }
+        saveSoon()
+    }
+
+    private var flushNext = false
+
+    private fun saveSoon(flush: Boolean = false) {
+        if (flush) flushNext = true
+        if (saving) { saveAgain = true; return }
+        saving = true
+        background {
+            var wait = 2_000L
+            try {
+                while (true) {
+                    saveAgain = false
+                    try {
+                        val flushing = flushNext
+                        save(flushing)
+                        if (flushing) flushNext = false
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: java.io.IOException) {
+                        // Offline. Keep trying only while the book is open; reopening it sends the kept place.
+                        if (page != StoryPage.READING) break
+                        delay(wait)
+                        wait = (wait * 2).coerceAtMost(30_000L)
+                        continue
+                    } catch (_: Exception) {
+                        break // An ended session is reported by the next visible request.
+                    }
+                    if (!saveAgain) break
+                }
+            } finally { saving = false }
         }
-        return try {
-            val pending = prefs.getString(slot, null)?.let(::JSONObject)
-            if (pending != null) {
-                r = sendPending(pending)
-                if (r.position == position) return r
-            }
-            val additional = extraMs + (started?.let { SystemClock.elapsedRealtime() - it } ?: 0)
-            val seconds = (r.seconds + additional / 1000).coerceAtMost(86400).toInt()
-            val command = json("key" to requestKey(), "version" to r.version, "position" to position, "seconds" to seconds)
-            prefs.edit { putString(slot, command.toString()) }
-            sendPending(command).also { extraMs = additional % 1000 }
-        } catch (e: ApiError) {
-            if (e.code == "VERSION_CONFLICT" || e.code == "SESSION_COMPLETED") {
+    }
+
+    /** Brings the server to the sentence on screen. [flush] also sends the time read when the place is unchanged. */
+    private suspend fun save(flush: Boolean = false): Reading = progressGate.withLock { saveLocked(flush) }
+
+    private suspend fun saveLocked(flush: Boolean): Reading {
+        var conflicts = 0
+        var sendTime = flush
+        while (true) {
+            // A session restored without a start request has only the row on screen to go by.
+            val base = saved ?: checkNotNull(reading).also { saved = it }
+            val shown = reading?.takeIf { it.id == base.id } ?: return base
+            val slot = "progress/${base.id}"
+            // The frozen command is repeated with its key after a lost response; the server owns version and elapsed time.
+            suspend fun send(row: JSONObject): Reading {
+                val result = server.progress(base.copy(version = row.getInt("version")), row.getInt("position"),
+                    row.getInt("seconds"), row.getString("key"))
+                saved = result
                 forget(slot)
-                val current = server.session(r.id)
-                reading = current
                 extraMs = 0
                 if (started != null) started = SystemClock.elapsedRealtime()
-                if (current.completed) finishReading(current.id)
+                reading?.takeIf { it.id == result.id }?.let { now ->
+                    reading = now.copy(seconds = result.seconds, version = result.version, activityId = result.activityId)
+                    if (now.position == result.position) forget("position/${result.id}")
+                }
+                return result
             }
-            throw e
+            try {
+                val pending = prefs.getString(slot, null)?.let(::JSONObject)
+                if (pending != null) {
+                    send(pending)
+                    continue
+                }
+                if (base.position == shown.position && !sendTime) {
+                    forget("position/${base.id}")
+                    return base
+                }
+                sendTime = false
+                val additional = extraMs + (started?.let { SystemClock.elapsedRealtime() - it } ?: 0)
+                val seconds = (base.seconds + additional / 1000).coerceAtMost(86400).toInt()
+                val command = json("key" to requestKey(), "version" to base.version, "position" to shown.position, "seconds" to seconds)
+                prefs.edit { putString(slot, command.toString()) }
+                send(command)
+                extraMs = additional % 1000
+            } catch (e: ApiError) {
+                if (e.code != "VERSION_CONFLICT" && e.code != "SESSION_COMPLETED") throw e
+                forget(slot)
+                val current = server.session(base.id)
+                saved = current
+                extraMs = 0
+                if (started != null) started = SystemClock.elapsedRealtime()
+                if (current.completed) {
+                    reading = current
+                    finishReading(current.id)
+                    return current
+                }
+                // Another device moved the session. Keep the sentence on this screen and send it once more.
+                if (++conflicts > 2) throw e
+            }
         }
     }
-    fun position(p: Int, arrived: () -> Unit = {}) = request {
-        if (advance(p).position == p) arrived()
-    }
+
     fun complete() = request {
-        val current = server.session(reading!!.id)
-        if (!current.completed) {
-            val progress = advance(current.position)
-            if (progress.seconds == 0) throw ApiError(400, "READ_TOO_SHORT")
-            reading = server.complete(current.id, reaction, memo)
-        } else reading = current
-        finishReading(current.id)
+        val id = reading!!.id
+        val current = server.session(id)
+        if (current.completed) {
+            reading = current
+            finishReading(id)
+            return@request
+        }
+        saved = current
+        val progress = save(flush = true)
+        if (progress.completed) return@request
+        if (progress.seconds == 0) throw ApiError(400, "READ_TOO_SHORT")
+        reading = server.complete(id, reaction, memo)
+        finishReading(id)
     }
 
     private fun finishReading(id: String) {
         foreground(false)
-        prefs.edit { remove(sessionSlot); remove("reflection/$id") }
+        prefs.edit { remove(sessionSlot); remove("reflection/$id"); remove("position/$id"); remove("progress/$id") }
         reaction = ""
         memo = ""
         page = StoryPage.COMPLETE
@@ -269,12 +371,30 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
     private suspend fun submitJob(retry: Boolean) {
         if (!voiceSetting.enabled) return
         val id = book!!.row.id
-        val slot = if (retry) "retry/${sound!!.id}" else "generate/$id"
-        sound = if (retry) server.retryJob(sound!!.id, key(slot)) else server.generate(id, key(slot))
-        statusNotice = null
-        previousJob = sound!!.id
-        prefs.edit { putString("job/$id", sound!!.id); remove(slot) }
+        val failed = sound?.takeIf { retry }
+        // A job whose every sentence failed has nothing worth keeping, so it is replaced, not retried.
+        val retryable = failed?.takeIf { it.state != "failed" }
+        val result = try {
+            if (retryable != null) server.retryJob(retryable.id, key("retry/${retryable.id}"))
+            else {
+                if (failed != null) forget("generate/$id")
+                server.generate(id, key("generate/$id"))
+            }
+        } catch (e: ApiError) {
+            if (retryable == null || e.code != "RETRY_LIMIT") throw e
+            // The retries are used up. A request with a new key asks the server for a fresh job.
+            prefs.edit { remove("retry/${retryable.id}"); remove("generate/$id") }
+            server.generate(id, key("generate/$id"))
+        }
+        val unchanged = failed != null && result.id == failed.id && result.state == "failed"
+        sound = result
+        statusNotice = if (unchanged) "가족 음성을 지금은 다시 만들 수 없어요. 잠시 뒤 다시 시도하거나 직접 읽기와 문장 녹음으로 이어서 읽어 주세요." else null
+        previousJob = result.id
+        prefs.edit { putString("job/$id", result.id); remove("generate/$id"); retryable?.let { remove("retry/${it.id}") } }
     }
+
+    /** The next sentence after [position] that already has family audio. */
+    fun nextPlayable(position: Int) = book?.lines?.firstOrNull { it.position > position && it.id in sound?.links.orEmpty() }
     private suspend fun readJob() {
         val id = previousJob ?: return
         val bookId = book?.row?.id ?: return
@@ -325,10 +445,17 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
 
     suspend fun watchStatus() {
         var interval = 3000L
+        var quiet = 0
         while (needsStatus) {
             try {
                 if (page == StoryPage.VOICES || page == StoryPage.CHOICE) readPendingVoices() else readJob()
-                interval = 3000L
+                // Most work finishes within half a minute. After that, ask less often instead of every 3 seconds.
+                quiet++
+                interval = when {
+                    quiet <= 10 -> 3000L
+                    quiet <= 20 -> 6000L
+                    else -> 15000L
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -393,9 +520,11 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
     fun removeClip(clip: Clip) = request { server.removeClip(clip); clips = server.clips(book!!.row.id) }
     fun back() {
         when (page) {
-            StoryPage.READING -> request {
-                try { advance(checkNotNull(reading).position) }
-                finally { foreground(false); page = StoryPage.BOOK }
+            StoryPage.READING -> {
+                // Leaving never waits for the network. The place is already kept; the time read follows in the background.
+                foreground(false)
+                page = StoryPage.BOOK
+                if (reading?.completed == false) saveSoon(flush = true)
             }
             StoryPage.CHOICE -> page = StoryPage.CAST
             StoryPage.CAST, StoryPage.PREPARE -> page = StoryPage.BOOK

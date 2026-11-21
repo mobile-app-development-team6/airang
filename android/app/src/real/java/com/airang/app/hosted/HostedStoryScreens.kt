@@ -30,10 +30,19 @@ import kotlinx.coroutines.launch
 
 internal const val devicePlaybackHint = "기기 소리 설정을 확인하고 다시 시도해 주세요."
 
+@Composable internal fun rememberStoryPlayer(): StoryPlayer {
+    val context = LocalContext.current
+    return remember { StoryPlayer(context.applicationContext) }
+}
+
 @Composable internal fun HostedStoryFrame(f: HostedStoryFlow, busy: Boolean, my: MyServices,
     error: String?, message: String?, openRecord: ((String) -> Unit)? = null, shelfTabs: @Composable () -> Unit) {
-    StoryFrame(f.page.screen, "실제 서버", !busy, f::back, footer = {
-        HostedStoryAction(f, busy)
+    val player = rememberStoryPlayer()
+    val leave = leaveAction(busy, f::back)
+    // The reading page keeps its listen and page-turn controls in the footer, outside the scrolling sentence.
+    val reader = if (f.page == StoryPage.READING) rememberReader(f, busy, player) else null
+    StoryFrame(f.page.screen, "", canLeave(busy), leave, footer = {
+        if (reader != null) ReaderBar(reader, busy, player) else HostedStoryAction(f, busy)
         if (f.page == StoryPage.SHELF) shelfTabs()
     }) {
         RevealViewport(Modifier.weight(1f).fillMaxWidth().background(AirangColors.Background)) {
@@ -42,16 +51,15 @@ internal const val devicePlaybackHint = "기기 소리 설정을 확인하고 �
                     .padding(top = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     error?.let { Notice("확인해주세요", it) }
                     message?.let { Notice("안내", it) }
-                    HostedStoryScreens(f, busy, my, openRecord)
+                    HostedStoryScreens(f, busy, my, openRecord, player, reader)
                 }
             }
         }
     }
 }
 
-@Composable internal fun HostedStoryScreens(f: HostedStoryFlow, busy: Boolean, my: MyServices, openRecord: ((String) -> Unit)? = null) {
-    val context = LocalContext.current
-    val player = remember { StoryPlayer(context.applicationContext) }
+@Composable internal fun HostedStoryScreens(f: HostedStoryFlow, busy: Boolean, my: MyServices, openRecord: ((String) -> Unit)? = null,
+    player: StoryPlayer = rememberStoryPlayer(), reader: ReaderUi? = null) {
     var playbackError by remember { mutableStateOf(false) }
     val failed = { playbackError = true }
     LaunchedEffect(player.playing) { if (player.playing) playbackError = false }
@@ -64,9 +72,13 @@ internal const val devicePlaybackHint = "기기 소리 설정을 확인하고 �
     LaunchedEffect(f, lifecycle, f.page, f.previousJob, f.needsStatus, busy) {
         if (!busy && f.needsStatus) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { f.watchStatus() }
     }
+    // A 60-second voice sample or a story played sentence after sentence outlasts the screen timeout.
+    // The short tail covers the gap while the next sentence is fetched.
+    KeepScreenOn(f.recorder.destination != null || player.playing, lingerMillis = 8_000)
     f.statusNotice?.let { Notice("음성 상태", it) }
-    BackHandler { if (!busy) f.back() }
-    if (player.playing) PrimaryButton("재생 멈추기", player::stop, secondary = true)
+    BackHandler(onBack = leaveAction(busy, f::back))
+    // The reading page has its own stop button in the fixed controls.
+    if (player.playing && f.page != StoryPage.READING) PrimaryButton("재생 멈추기", player::stop, secondary = true, arrow = false)
     if (playbackError) Notice("재생을 시작하지 못했어요", devicePlaybackHint)
     when (f.page) {
         StoryPage.SHELF -> {
@@ -75,7 +87,7 @@ internal const val devicePlaybackHint = "기기 소리 설정을 확인하고 �
             f.books.orEmpty().forEachIndexed { index, b ->
                 StoryShelfItem(b.title, b.description, index == 0, enabled = !busy) { f.open(b.id) }
             }
-            if (f.next != null) PrimaryButton("다음 동화 보기", { f.shelf(true) }, enabled = !busy)
+            if (f.next != null) PrimaryButton("다음 동화 보기", { f.shelf(true) }, enabled = !busy, arrow = false)
             PrimaryButton("책장 새로고침", { f.shelf() }, enabled = !busy, secondary = true)
         }
         StoryPage.BOOK -> BookSetup(f, busy, my)
@@ -92,7 +104,14 @@ internal const val devicePlaybackHint = "기기 소리 설정을 확인하고 �
                 CaptureForm(f, f.recordingTarget(line.id), busy, player, failed)
             }
         }
-        StoryPage.READING -> Reader(f, busy, player, failed)
+        StoryPage.READING -> {
+            val ui = reader ?: rememberReader(f, busy, player)
+            if (ui != null) {
+                ReaderPage(ui, busy, player, failed)
+                // Shown inline only when this page is drawn without the story frame and its footer.
+                if (reader == null) ReaderBar(ui, busy, player)
+            }
+        }
         StoryPage.COMPLETE -> {
             StoryCompleteArt(f.book?.row?.title.orEmpty())
             AText("가족 활동 기록에 저장했어요.")
@@ -109,13 +128,11 @@ internal const val devicePlaybackHint = "기기 소리 설정을 확인하고 �
                     WhiteCard {
                         AText(f.family.members.find { it.id == v.owner }?.name ?: "가족", 16, true)
                         AText(stateText(v.state) + if (v.simulated) " · 서버 모의 처리" else "")
-                        if (v.state == "failed") AText(when (v.errorCode) {
-                            "SAMPLE_TOO_SHORT" -> "기존 등록을 삭제한 뒤 다시 녹음해 주세요. ${StoryWav.voiceLengthHint}"
-                            "QUOTA_EXCEEDED" -> "지금은 목소리를 만들 수 없어요. AI 사용 한도를 확인해 주세요."
-                            else -> "등록에 실패했어요. 상태를 확인하거나 다시 시도해 주세요."
-                        }, 12)
+                        if (v.state == "failed") AText(StoryWav.voiceFailureHint(v.errorCode), 12)
                         PrimaryButton("상태 확인", { f.voiceAction(v, "status") }, secondary = true, enabled = !busy)
-                        if (v.owner == f.user && v.state == "failed" && v.errorCode != "SAMPLE_TOO_SHORT") PrimaryButton("등록 재시도", { f.voiceAction(v, "retry") }, enabled = !busy)
+                        // A recording that is too short or has no speech fails again, so no retry is offered for it.
+                        if (v.owner == f.user && v.state == "failed" && !StoryWav.needsNewSample(v.errorCode))
+                            PrimaryButton("등록 재시도", { f.voiceAction(v, "retry") }, enabled = !busy, arrow = false)
                         if (v.owner == f.user || f.family.family.owner) ConfirmStory("목소리 등록 삭제", "이 목소리 등록을 철회할까요?", busy) { f.voiceAction(v, "delete") }
                     }
                 }
@@ -142,7 +159,7 @@ internal const val devicePlaybackHint = "기기 소리 설정을 확인하고 �
     else {
         AText("함께 읽을 아이", 16, true)
         f.family.children.forEach { c ->
-            PrimaryButton(c.name, { f.child = c.id }, secondary = f.child != c.id, enabled = !busy)
+            PrimaryButton(c.name, { f.child = c.id }, secondary = f.child != c.id, enabled = !busy, arrow = false)
         }
         PrimaryButton("동화 읽기", f::start, enabled = !busy && book.lines.isNotEmpty() && f.child != null)
     }
@@ -216,6 +233,8 @@ internal const val devicePlaybackHint = "기기 소리 설정을 확인하고 �
     }
     WhiteCard {
         AText(if (isVoice) "내 목소리 등록" else "이 문장 직접 녹음", 16, true)
+        // Shown before recording, not only next to the checkboxes: the parent decides with this in view.
+        if (isVoice) VoiceDataNotice()
         if (!pending && f.target == null) {
             PrimaryButton(if (recording) "녹음 마치기" else "녹음 시작", {
                 if (recording) recorder.stop()
@@ -274,10 +293,22 @@ internal const val devicePlaybackHint = "기기 소리 설정을 확인하고 �
                     sharing, !busy, "voice_family", { sharing = !sharing })
                 PrimaryButton(if (isVoice) "목소리 등록" else "문장 녹음 공유", {
                     f.publish(destination, audio?.bytes) { saved = null }
-                }, enabled = !busy && sharing && (!isVoice || consent) && voiceLongEnough)
+                }, enabled = !busy && sharing && (!isVoice || consent) && voiceLongEnough, arrow = false)
             }
         }
     }
+}
+
+/** Where a registered voice goes and how long it stays. Keep in step with ai/docs and the backend privacy page. */
+internal val voiceDataLines = listOf(
+    "녹음은 AIRANG 서버에 보관되고, 목소리를 만들기 위해 음성 합성 서비스 ElevenLabs(미국)로 보내져요.",
+    "만들어진 목소리는 등록을 삭제하거나 탈퇴할 때까지 ElevenLabs에 남아 있어요.",
+    "가족 목소리로 동화를 만들 때는 동화 문장의 글도 같은 곳으로 보내요.",
+    "‘목소리 등록 삭제’를 누르면 만들어진 목소리와 녹음 원본을 함께 지워요.",
+)
+
+@Composable private fun VoiceDataNotice() {
+    Notice("내 목소리는 이렇게 쓰여요", voiceDataLines.joinToString("\n") { "· $it" })
 }
 
 internal fun stateText(state: String) = when (state) {
