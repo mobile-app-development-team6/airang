@@ -12,9 +12,11 @@
 | --- | --- |
 | `https` — 오디오 주소가 백엔드가 허용한 HTTPS 호스트 | 목소리 등록부터 동화 완성, 재생, 목소리 삭제, 계정 삭제까지 **모두 통과** |
 | `restart` — 동화를 만드는 도중 AI 서비스 재시작 | 끝난 문장은 유지, 끊긴 문장만 실패 → 백엔드 재시도로 **완성** |
-| `local` — 오디오 주소가 로컬 HTTP(두 `.env.example`의 기본값) | 목소리 등록까지는 통과, **동화 생성은 백엔드가 거부** (`INVALID_RESPONSE`) |
+| `local` — 오디오 주소가 로컬 HTTP(주소를 정하지 않았을 때의 값) | 목소리 등록까지는 통과, 동화 생성은 실패. **AI-23부터는 AI 서비스가 문장을 만들기 전에 거절**(`UNAVAILABLE`)합니다. 그 전에는 다 만든 뒤 백엔드가 거부했습니다(`INVALID_RESPONSE`) |
+| `partial` — 첫 문장만 실패 (AI-23) | 작업이 `partial` 3/4. 실패한 문장만 링크가 없고, 다시 시도해도 만들어진 세 문장은 그대로 |
+| `expiry` — 링크가 30초 뒤 만료 (AI-23) | 작업이 `invalidated` / `CACHE_EXPIRED`, 옛 링크 403. 다시 요청하면 새 작업으로 완성되고 AI 서비스는 캐시에서 답함 |
 
-`npm run integration:backend`가 세 상황을 차례로 실행하고 46개 항목을 확인합니다. 다섯 번 실행해 모두 46개가 통과했습니다.
+`npm run integration:backend`가 다섯 상황을 차례로 실행하고 79개 항목을 확인합니다. 처음 세 상황(46개 항목)은 2026-11-13에 다섯 번 실행해 모두 통과했습니다. `partial`과 `expiry`는 2026-11-21에 넣었고, 그날 다섯 상황 79개가 모두 통과했습니다([QA 반영 문서](qa-2026-11-21.md)).
 
 2026-11-19에 백엔드 `e4b3056`(계정 · 약관 변경과 새 마이그레이션이 들어간 뒤)로 한 번 더 실행했고 46개가 모두 통과했습니다.
 
@@ -58,22 +60,31 @@
 
 ## 찾은 문제와 조치
 
-### 1. 로컬 HTTP 오디오 주소는 백엔드가 거부합니다 (미해결, 결정 필요)
+### 1. 로컬 HTTP 오디오 주소는 백엔드가 거부합니다 (AI-23에서 조치함)
 
 백엔드 어댑터는 문장의 오디오 주소가 **HTTPS · `AI_AUDIO_HOSTS`에 있는 호스트 · 443 포트**일 때만 받습니다. `AI_ALLOW_LOCAL_HTTP=true`는 AI 서비스를 호출하는 주소에만 적용되고 오디오 주소에는 적용되지 않습니다.
 
-두 서버를 `.env.example`대로 로컬에서 띄우면:
+AI-23 전에는 두 서버를 `.env.example`대로 로컬에서 띄우면:
 
-- 목소리 등록 · 삭제는 됩니다.
-- 동화 생성은 백엔드 작업이 `failed` / `INVALID_RESPONSE`가 됩니다. **AI 서비스는 문장 4개를 다 만든 뒤에 거부당합니다**(로그 `4 sentences, 4 generated`). 실제 공급자를 붙이면 요금이 나간 뒤 실패하는 셈입니다. 만든 오디오는 캐시에 남으므로 주소를 고친 뒤 다시 요청하면 새로 만들지는 않습니다.
+- 목소리 등록 · 삭제는 됐습니다.
+- 동화 생성은 백엔드 작업이 `failed` / `INVALID_RESPONSE`가 됐습니다. **AI 서비스는 문장 4개를 다 만든 뒤에 거부당했습니다**(로그 `4 sentences, 4 generated`). 실제 공급자를 붙이면 요금이 나간 뒤 실패하는 셈이었습니다.
 
-이번에 한 것: AI 서비스가 시작할 때 주소가 HTTPS가 아니면 경고를 남기게 했습니다.
+처음(AI-06)에는 AI 서비스가 시작할 때 경고만 남기게 했습니다. 2026-11-21 QA(Q34)가 같은 실패를 다시 짚어, AI-23에서 아래처럼 바꿨습니다.
 
-```
-WARN [Bootstrap] AUDIO_PUBLIC_BASE_URL is not https: the backend will refuse story audio links (INVALID_RESPONSE). See docs/backend-integration.md
-```
+- **AI 서비스가 문장을 만들기 전에 거절합니다.** 주소가 HTTPS가 아니거나 기본 포트가 아니면 `POST /v1/story-jobs`가 503 `AUDIO_ADDRESS_NOT_USABLE`이고, 응답과 로그에 고칠 설정이 적혀 있습니다. 백엔드 작업은 `failed` / `UNAVAILABLE`이 되고 만들어진 문장은 0개입니다.
+- **만들어 보기 전에 알 수 있습니다.** `GET /v1/status`의 `audioLinks`가 링크에 들어갈 호스트, 동화 작업을 받는지, 문제를 알려 줍니다. 시작할 때의 경고도 그대로 남습니다.
 
-해결은 팀 결정이 필요합니다. 어느 쪽이든 **오디오 주소는 휴대폰에서 직접 닿아야 합니다**(백엔드가 대신 받아 주지 않습니다). 표의 첫 번째 방법(HTTPS 주소로 배포)에 필요한 파일과 절차는 AI-14에서 준비했고, 2026-11-19에 Render에 올렸습니다([배포 문서](deployment.md)). 2026-11-20에 백엔드 담당이 배포된 백엔드의 설정을 바꿔 연결했고, 배포 환경에서는 동화 생성까지 됩니다([결과](deployment.md#백엔드를-거쳐-등록부터-재생까지-ai-18)).
+  ```
+  WARN [Bootstrap] AUDIO_PUBLIC_BASE_URL is http://localhost:4000, which is not https. The backend takes story audio links over https only. Set AUDIO_PUBLIC_BASE_URL to an https address whose host is in the backend's AI_AUDIO_HOSTS. Story jobs are refused until then, before any sentence is made. See docs/backend-integration.md
+  ```
+
+- **두 `.env.example`이 맞습니다.** `ai/.env.example`의 주소를 `https://audio.example.invalid/v1`로 바꿔 `backend/.env.example`의 `AI_AUDIO_HOSTS=audio.example.invalid`와 한 쌍이 되게 했습니다. 그대로 쓰면 작업이 4/4로 완성됩니다(없는 이름이라 링크는 열리지 않습니다).
+- **호스트가 어긋난 경우는 AI 서비스가 알 수 없어** 두 설정을 함께 읽는 `npm run check:audio-address`를 두었습니다.
+- AI 서비스만 띄워 HTTP 링크로 들어 볼 때는 `ALLOW_LOCAL_AUDIO_LINKS=true`를 넣습니다.
+
+자세한 내용과 설정 표는 [QA 반영 문서](qa-2026-11-21.md#q34-백엔드가-받지-않을-오디오-주소)에 있습니다.
+
+기기에서 실제로 들으려면 여전히 아래 가운데 하나가 필요합니다. 어느 쪽이든 **오디오 주소는 휴대폰에서 직접 닿아야 합니다**(백엔드가 대신 받아 주지 않습니다). 표의 첫 번째 방법(HTTPS 주소로 배포)에 필요한 파일과 절차는 AI-14에서 준비했고, 2026-11-19에 Render에 올렸습니다([배포 문서](deployment.md)). 2026-11-20에 백엔드 담당이 배포된 백엔드의 설정을 바꿔 연결했고, 배포 환경에서는 동화 생성까지 됩니다([결과](deployment.md#백엔드를-거쳐-등록부터-재생까지-ai-18)).
 
 | 방법 | 바꿀 곳 | 비고 |
 | --- | --- | --- |
@@ -140,7 +151,8 @@ npm run integration:backend
 ```
 
 - AI 서비스를 빌드한 뒤 두 서버를 직접 띄우고 내립니다. 백엔드는 `backend/dist/main.js`를 실행하므로 백엔드 코드를 바꿨으면 `backend/`에서 `npm run build`를 다시 해야 합니다.
-- 한 상황만: `node scripts/backend-integration.mjs https` (`restart`, `local`). 응답 본문까지 보려면 `--verbose`.
+- 한 상황만: `node scripts/backend-integration.mjs https` (`restart`, `local`, `partial`, `expiry`). 응답 본문까지 보려면 `--verbose`. `partial`과 `expiry`에 `--examples`를 붙이면 앱이 받는 작업 응답을 그대로 출력합니다.
+- `expiry`는 링크가 만료되기를 30초 기다립니다. 다섯 상황을 모두 돌리면 2분쯤 걸립니다.
 - 실제 공급자로: `ai/.env`에 `ELEVENLABS_API_KEY`를 넣고 `npm run build` 뒤에 아래처럼 실행합니다. **글자를 쓰고(80자), 도는 동안 목소리 자리 하나를 씁니다.** 이름을 적고 `--spend`를 붙였을 때만 실행되며 기본 실행에는 들어가지 않습니다. 샘플은 60~120초 PCM WAV입니다. 사람의 녹음을 쓸 때는 그 사람의 동의가 있어야 합니다.
 
   ```bash
@@ -162,5 +174,5 @@ npm run integration:backend
 - **HTTPS 구간.** 이 문서의 실행에서는 위 1번에 적은 대로 주소의 모양만 통과시켰습니다. 실제 HTTPS 링크를 받아 재생한 것은 배포된 두 서버에서 확인했습니다.
 - **배포 환경.** 이 문서의 결과는 두 서버 모두 이 PC의 개발 모드로 실행한 것입니다. 배포한 두 서버로 한 확인은 [배포 문서](deployment.md#백엔드를-거쳐-등록부터-재생까지-ai-18)에 따로 있습니다.
 - **여러 사람의 목소리.** 한 사람의 목소리를 세 배역 모두에 배정했습니다.
-- **공급자 오류로 인한 부분 실패.** 실패는 재시작으로만 만들었습니다. 공급자가 일부 문장에서 오류를 내는 경우는 AI 서비스의 단위 테스트에만 있습니다.
+- **실제 공급자의 오류로 인한 부분 실패.** Mock 공급자가 한 문장을 실패시키는 경우는 `partial` 상황으로 두 서버에서 확인했습니다(AI-23). 실제 공급자가 일부 문장에서 오류를 내는 경우는 보지 못했습니다.
 - **세 문장 이야기.** 백엔드에 호출하는 쪽이 없어 대상이 아닙니다.

@@ -69,6 +69,11 @@
 | 모르는 `jobId` | 404 | `JOB_NOT_FOUND` |
 | 같은 키에 다른 내용 | 409 | `IDEMPOTENCY_KEY_REUSED` |
 | `VOICE_PROVIDER=disabled` | 503 | `PROVIDER_DISABLED` |
+| 백엔드가 받지 않을 오디오 주소(`AUDIO_PUBLIC_BASE_URL`이 HTTPS가 아니거나 기본 포트가 아님) | 503 | `AUDIO_ADDRESS_NOT_USABLE` |
+
+- `AUDIO_ADDRESS_NOT_USABLE`은 문장을 하나도 만들기 전에 나옵니다(AI-23). 백엔드는 완성된 문장의 링크가 HTTPS · 443 · 허용한 호스트일 때만 받으므로, 만들어도 작업 전체가 거절되기 때문입니다. 기록을 남기지 않으므로 주소를 고친 뒤 같은 키로 다시 요청할 수 있습니다. 이미 만들어진 작업의 조회와 같은 키의 재요청은 그대로 답합니다.
+- 응답의 `message`에 고칠 설정이 적혀 있습니다. 직접 올린 503의 `message`는 그대로 나가고, 그 밖의 5xx는 `Internal server error`로 가립니다.
+- `ALLOW_LOCAL_AUDIO_LINKS=true`면 이 확인을 하지 않습니다. 백엔드 없이 이 서비스만 쓸 때의 값입니다([QA 반영 문서](qa-2026-11-21.md#q34-백엔드가-받지-않을-오디오-주소)).
 
 ## 저장
 
