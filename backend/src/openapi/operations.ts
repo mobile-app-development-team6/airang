@@ -95,6 +95,11 @@ export const operationContracts: Record<string, OperationContract> = {
     '현재 가족 구성원이 공유하는 장소 목록입니다. 개인 찜과 별도로 저장되며 미게시 장소는 제외됩니다. UUID cursor를 사용합니다.',
     'PlacePage',
   ],
+  OutingsController_favoriteStatus: [
+    '가족 장소 찜 단건 조회',
+    '가족 구성원이 공개된 장소의 가족 공유 찜 여부를 조회합니다. 목록을 순회하지 않아도 됩니다. 개인 찜과는 별도 상태입니다. 비공개·삭제 장소 또는 다른 가족은 404입니다.',
+    'FavoriteStatus',
+  ],
   OutingsController_savePlace: [
     '가족 장소 찜 추가',
     '같은 가족 구성원이 함께 볼 수 있는 장소 찜을 추가합니다. 공개된 place만 허용하며 중복 요청도 204입니다. 개인 찜은 변경하지 않습니다.',
@@ -177,6 +182,11 @@ export const operationContracts: Record<string, OperationContract> = {
     '즐겨찾기 목록',
     '공개 상태인 즐겨찾기 콘텐츠를 UUID 오름차순으로 조회합니다. kind는 play/story/place입니다.',
     'CatalogPage',
+  ],
+  ProfileController_favoriteStatus: [
+    '개인 찜 단건 조회',
+    '공개된 콘텐츠의 로그인 사용자 개인 찜 여부를 조회합니다. false도 정상 200입니다. 미공개·삭제 콘텐츠는 404이며 가족 공유 장소 찜은 별도 경로로 조회하세요.',
+    'FavoriteStatus',
   ],
   ProfileController_add: [
     '즐겨찾기 추가',

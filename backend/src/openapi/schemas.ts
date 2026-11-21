@@ -374,6 +374,13 @@ export const responseSchemas: Record<string, SchemaObject> = {
     },
     '내 반응과 공개 총수. 개인 반응은 인증된 조회에서만 반환됩니다.',
   ),
+  FavoriteStatus: object(
+    {
+      contentId: uuid('조회한 공개 콘텐츠 UUID'),
+      favorite: boolean('조회 범위에서 찜한 상태인지 여부'),
+    },
+    '개인 또는 경로의 가족 범위에 대한 찜 단건 상태',
+  ),
   AcceptedInvite: object(
     { familyId: uuid('가입한 가족 UUID') },
     '초대 수락 결과',

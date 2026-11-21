@@ -97,6 +97,15 @@ export class ProfileService {
       );
     });
   }
+  async favoriteStatus(userId: string, contentId: string) {
+    const [row] = await this.db.query(
+      `SELECT c.id AS "contentId",EXISTS(SELECT 1 FROM user_favorites f WHERE f.user_id=$1 AND f.content_id=c.id) AS favorite
+       FROM catalog_items c WHERE c.id=$2 AND c.published=true`,
+      [userId, contentId],
+    );
+    if (!row) throw missing();
+    return row;
+  }
   async removeFavorite(userId: string, contentId: string) {
     await this.db.query(
       'DELETE FROM user_favorites WHERE user_id=$1 AND content_id=$2',

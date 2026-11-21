@@ -5,6 +5,7 @@ import {
   Put,
   Delete,
   HttpCode,
+  Header,
   Inject,
   Param,
   ParseUUIDPipe,
@@ -50,6 +51,15 @@ export class OutingsController {
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.favorites.change(f, p.user.id, id, true);
+  }
+  @Get('families/:familyId/favorite-places/:id')
+  @Header('Cache-Control', 'private, no-store')
+  favoriteStatus(
+    @CurrentPrincipal() p: Principal,
+    @Param('familyId', ParseUUIDPipe) f: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.favorites.status(f, p.user.id, id);
   }
   @Delete('families/:familyId/favorite-places/:id') @HttpCode(204) unsavePlace(
     @CurrentPrincipal() p: Principal,

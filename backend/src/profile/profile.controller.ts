@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   HttpCode,
+  Header,
   Inject,
   Param,
   ParseUUIDPipe,
@@ -65,6 +66,14 @@ export class ProfileController {
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.service.addFavorite(p.user.id, id);
+  }
+  @Get('favorites/:id')
+  @Header('Cache-Control', 'private, no-store')
+  favoriteStatus(
+    @CurrentPrincipal() p: Principal,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.service.favoriteStatus(p.user.id, id);
   }
   @Delete('favorites/:id') @HttpCode(204) remove(
     @CurrentPrincipal() p: Principal,
