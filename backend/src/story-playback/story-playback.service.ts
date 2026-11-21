@@ -206,6 +206,13 @@ export class StoryPlaybackService {
         [b.mediaId, f, u],
       );
       if (!media.length) throw missing();
+      // One take per person and sentence. A new take replaces the earlier
+      // one instead of standing beside it, where the family would keep
+      // hearing the old recording.
+      const replaced: { media_id: string }[] = await m.query(
+        'WITH changed AS (UPDATE story_recordings SET deleted_at=now() WHERE family_id=$1 AND story_id=$2 AND sentence_id=$3 AND user_id=$4 AND deleted_at IS NULL RETURNING media_id) SELECT * FROM changed',
+        [f, s, b.sentenceId, u],
+      );
       const [row] = await m.query(
         'INSERT INTO story_recordings(family_id,story_id,sentence_id,text_hash,user_id,media_id,creation_key) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id',
         [
@@ -218,6 +225,14 @@ export class StoryPlaybackService {
           b.idempotencyKey,
         ],
       );
+      // The files of the replaced takes are no longer reachable from the app.
+      // They are hidden now and removed by the media sweep, unless another
+      // recording still uses them.
+      if (replaced.length)
+        await m.query(
+          "UPDATE media SET state='deleting' WHERE id=ANY($1::uuid[]) AND id<>$2 AND uploaded_by=$3 AND purpose='recording' AND state='ready' AND NOT EXISTS(SELECT 1 FROM story_recordings r WHERE r.media_id=media.id AND r.deleted_at IS NULL)",
+          [replaced.map((old) => old.media_id), b.mediaId, u],
+        );
       return row;
     });
   }
@@ -225,7 +240,7 @@ export class StoryPlaybackService {
     await this.families.requireMember(f, u);
     const story = await this.story(this.db.manager, s);
     const rows = await this.db.query(
-      'SELECT r.id,r.sentence_id AS "sentenceId",r.media_id AS "mediaId",r.user_id AS "recordedBy",r.text_hash,r.consented_at AS "consentedAt" FROM story_recordings r JOIN media m ON m.id=r.media_id AND m.state=\'ready\' WHERE r.family_id=$1 AND r.story_id=$2 AND r.deleted_at IS NULL ORDER BY r.consented_at,r.id',
+      'SELECT r.id,r.sentence_id AS "sentenceId",r.media_id AS "mediaId",r.user_id AS "recordedBy",r.text_hash,r.consented_at AS "consentedAt" FROM story_recordings r JOIN media m ON m.id=r.media_id AND m.state=\'ready\' WHERE r.family_id=$1 AND r.story_id=$2 AND r.deleted_at IS NULL ORDER BY r.consented_at DESC,r.id',
       [f, s],
     );
     return rows
