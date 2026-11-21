@@ -26,4 +26,16 @@ if (address) {
   );
 }
 
+// Render's free plan gives the service an empty disk on every start, so a
+// voice that is not on record here may still exist at the provider. This makes
+// the mock and the disabled provider answer "cannot tell" instead of "no such
+// voice" (src/voices/voice-recovery.ts). Setting it by hand still wins, for a
+// service that was given a disk.
+if (process.env.RENDER && process.env.VOICE_RECORDS_DURABLE === undefined) {
+  process.env.VOICE_RECORDS_DURABLE = 'false';
+  console.log(
+    'voice records: not kept across restarts (VOICE_RECORDS_DURABLE=false)',
+  );
+}
+
 await import('../dist/main.js');

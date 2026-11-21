@@ -10,6 +10,7 @@ import {
 import type { OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AudioCache } from '../audio/audio-cache.js';
+import { speechProblem } from '../audio/speech-check.js';
 import { readWavInfo, WavFormatError } from '../audio/wav.js';
 import { DATABASE } from '../database/database.js';
 import type { Database } from '../database/database.js';
@@ -66,7 +67,9 @@ export class VoicesService implements OnModuleInit {
     @Inject(AudioCache) private readonly audio: AudioCache,
   ) {
     this.voices = new VoiceRepository(db);
-    this.recovery = new VoiceRecovery(db, provider);
+    this.recovery = new VoiceRecovery(db, provider, {
+      recordsDurable: config.getOrThrow<boolean>('VOICE_RECORDS_DURABLE'),
+    });
     this.minSampleMs =
       config.getOrThrow<number>('VOICE_SAMPLE_MIN_SECONDS') * 1000;
     this.maxSampleMs =
@@ -186,7 +189,10 @@ export class VoicesService implements OnModuleInit {
 
   /**
    * "Not found" is only said when the provider was asked and has no such
-   * voice. The backend takes it to mean the voice is gone for good.
+   * voice. The backend takes it to mean the voice is gone for good: it marks a
+   * voice it was reading as failed, and one it was deleting as deleted. So a
+   * provider that cannot tell, on a host that forgets its records, also ends
+   * here (VoiceRecovery).
    */
   private async restore(voiceId: string): Promise<void> {
     try {
@@ -236,6 +242,17 @@ export class VoicesService implements OnModuleInit {
       throw new BadRequestException({
         code: 'SAMPLE_TOO_LONG',
         message: `Sample must be at most ${this.maxSampleMs / 1000} seconds`,
+      });
+    }
+    // The mock clones nothing, and its tests and rehearsals send tones.
+    const problem = this.provider.simulated ? null : speechProblem(sample);
+    if (problem) {
+      throw new BadRequestException({
+        code: 'SAMPLE_NOT_SPEECH',
+        message:
+          problem === 'SILENT'
+            ? 'Sample holds no audible sound'
+            : 'Sample is a steady sound, not speech',
       });
     }
   }
@@ -304,28 +321,41 @@ export class VoicesService implements OnModuleInit {
 
     const current = this.find(voiceId);
     if (current.status === 'deleted') return;
-    if (current.providerVoiceId) {
-      try {
-        // A mock voice has nothing stored anywhere. Any other voice must be
-        // deleted by the provider that made it, or we cannot claim it is gone.
-        if (current.provider !== this.provider.name) {
-          if (current.provider !== 'mock')
-            throw new ProviderError('UNAVAILABLE');
-        } else {
-          await this.provider.deleteVoice(current.providerVoiceId);
-        }
-      } catch {
-        this.voices.update(voiceId, { errorCode: 'DELETION_FAILED' });
-        throw new ServiceUnavailableException({
-          code: 'VOICE_DELETE_FAILED',
-          message: 'The provider did not confirm deletion; try again',
-        });
-      }
+    try {
+      await this.removeAtProvider(current);
+    } catch {
+      this.voices.update(voiceId, { errorCode: 'DELETION_FAILED' });
+      throw new ServiceUnavailableException({
+        code: 'VOICE_DELETE_FAILED',
+        message: 'The provider did not confirm deletion; try again',
+      });
     }
     this.voices.update(voiceId, {
       status: 'deleted',
       providerVoiceId: null,
       errorCode: null,
     });
+  }
+
+  /** Resolves once the provider holds nothing of this voice. Rejects when that cannot be said. */
+  private async removeAtProvider(record: VoiceRecord): Promise<void> {
+    if (record.provider !== this.provider.name) {
+      // A mock voice has nothing stored anywhere. Any other voice must be
+      // deleted by the provider that made it, or we cannot claim it is gone.
+      if (record.provider !== 'mock') throw new ProviderError('UNAVAILABLE');
+      return;
+    }
+    if (record.providerVoiceId) {
+      await this.provider.deleteVoice(record.providerVoiceId);
+      return;
+    }
+    // No id on record: the creation failed, or its answer never arrived. In
+    // the second case the provider made the voice all the same, and only its
+    // label leads back to it.
+    for (const id of await this.provider.findVoices(
+      voiceLabel(record.voiceId),
+    )) {
+      await this.provider.deleteVoice(id);
+    }
   }
 }
