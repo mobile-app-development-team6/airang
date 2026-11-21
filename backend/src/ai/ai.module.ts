@@ -28,6 +28,10 @@ import { DisabledAiAdapter } from './disabled-ai.adapter.js';
             .split(',')
             .map((host) => host.trim())
             .filter(Boolean),
+          timeoutMs: config.get<number>('AI_TIMEOUT_MS'),
+          registerTimeoutMs: config.get<number>('AI_REGISTER_TIMEOUT_MS'),
+          retries: config.get<number>('AI_RETRIES'),
+          retryBaseMs: config.get<number>('AI_RETRY_BASE_MS'),
           allowLocalHttp:
             config.get('NODE_ENV') !== 'production' &&
             config.get('AI_ALLOW_LOCAL_HTTP') === 'true',

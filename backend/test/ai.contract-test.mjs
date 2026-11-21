@@ -271,6 +271,65 @@ describe('HTTP adapter with a real local HTTP contract fixture', () => {
       code: 'TIMEOUT',
     });
   });
+  it('gives voice registration its own, longer limit', async () => {
+    const slow = (_request, response) =>
+      setTimeout(
+        () => json(response, { voiceId: 'voice_1', status: 'ready' }),
+        150,
+      );
+    const client = await adapter(slow, {
+      timeoutMs: 40,
+      registerTimeoutMs: 2000,
+      retries: 0,
+    });
+    await expect(client.getVoice('voice_1')).rejects.toMatchObject({
+      code: 'TIMEOUT',
+    });
+    expect(await client.registerVoice(voiceRequest)).toEqual({
+      voiceId: 'voice_1',
+      status: 'ready',
+    });
+    // Setting only the general limit keeps registration on it, as before the option existed.
+    const single = await adapter(slow, { timeoutMs: 40, retries: 0 });
+    await expect(single.registerVoice(voiceRequest)).rejects.toMatchObject({
+      code: 'TIMEOUT',
+    });
+    // A registration limit below the general one is raised to it.
+    const raised = await adapter(slow, {
+      timeoutMs: 2000,
+      registerTimeoutMs: 40,
+      retries: 0,
+    });
+    expect((await raised.registerVoice(voiceRequest)).status).toBe('ready');
+  });
+  it('waits the configured base delay, doubled, between retries', async () => {
+    const times = [];
+    const client = await adapter(
+      (_request, response) => {
+        times.push(Date.now());
+        json(response, {}, 503);
+      },
+      { retries: 2, retryBaseMs: 120 },
+    );
+    await expect(client.getVoice('voice_1')).rejects.toMatchObject({
+      code: 'UNAVAILABLE',
+    });
+    expect(times).toHaveLength(3);
+    expect(times[1] - times[0]).toBeGreaterThanOrEqual(110);
+    expect(times[2] - times[1]).toBeGreaterThanOrEqual(230);
+  });
+  it.each([
+    { timeoutMs: 0 },
+    { timeoutMs: 60001 },
+    { registerTimeoutMs: 60001 },
+    { retries: 4 },
+    { retryBaseMs: -1 },
+    { retryBaseMs: 5001 },
+  ])('refuses limits outside the supported range: %j', async (options) => {
+    await expect(adapter(() => {}, options)).rejects.toMatchObject({
+      code: 'INVALID_REQUEST',
+    });
+  });
   it.each([
     { voiceId: 'wrong_id', status: 'ready' },
     { voiceId: 'voice_1', status: 'unknown' },
