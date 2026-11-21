@@ -319,7 +319,9 @@ internal fun stateText(state: String) = when (state) {
     "failed" -> "실패"
     "partial" -> "일부 문장 실패"
     "invalidated" -> "새로 생성 필요"
-    "deletion_pending" -> "삭제 대기"
-    "deletion_failed" -> "삭제 실패"
+    // Both mean the same to the reader: the voice can no longer be used and the
+    // provider-side removal is still to finish. "삭제 실패" next to the notice
+    // "삭제를 요청했어요. 정리가 끝나면 목록에서 사라져요" read as a contradiction.
+    "deletion_pending", "deletion_failed" -> "삭제 정리 중"
     else -> state
 }
