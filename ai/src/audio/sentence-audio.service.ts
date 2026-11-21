@@ -19,6 +19,8 @@ import { AudioCache } from './audio-cache.js';
 
 /** Retries after the first failure, with the wait doubling each time. */
 export const SYNTHESIS_RETRIES = 3;
+/** The same for finding a voice again at the provider, which makes nothing. */
+export const LOOKUP_RETRIES = 2;
 
 export type SentenceAudioErrorCode =
   | ProviderError['code']
@@ -79,9 +81,15 @@ export class SentenceAudioService {
     @Inject(ConfigService) config: ConfigService,
   ) {
     this.voices = new VoiceRepository(db);
-    this.recovery = new VoiceRecovery(db, provider);
     this.limit = createLimiter(config.getOrThrow<number>('TTS_CONCURRENCY'));
     this.retryBaseMs = config.getOrThrow<number>('TTS_RETRY_BASE_MS');
+    // The first job after a restart looks its voices up at the provider. One
+    // answer that went wrong there would fail every sentence of the story.
+    this.recovery = new VoiceRecovery(db, provider, {
+      recordsDurable: config.getOrThrow<boolean>('VOICE_RECORDS_DURABLE'),
+      retries: LOOKUP_RETRIES,
+      retryBaseMs: this.retryBaseMs,
+    });
   }
 
   /** What identifies a clip. A new model, voice, speed, or text gives a new key. */
@@ -160,16 +168,21 @@ export class SentenceAudioService {
   ): Promise<SentenceAudio> {
     let result;
     try {
-      result = await this.limit(() =>
-        withRetry(
-          () => this.provider.synthesize({ text, providerVoiceId, speed }),
-          {
-            retries: SYNTHESIS_RETRIES,
-            baseDelayMs: this.retryBaseMs,
-            isRetryable: (error) =>
-              error instanceof ProviderError && error.retryable,
-          },
-        ),
+      // Only the call itself holds one of the places. A sentence that waits
+      // to be tried again lets the next one through meanwhile.
+      result = await withRetry(
+        () =>
+          this.limit(() =>
+            this.provider.synthesize({ text, providerVoiceId, speed }),
+          ),
+        {
+          retries: SYNTHESIS_RETRIES,
+          baseDelayMs: this.retryBaseMs,
+          isRetryable: (error) =>
+            error instanceof ProviderError && error.retryable,
+          delayOf: (error) =>
+            error instanceof ProviderError ? error.retryAfterMs : undefined,
+        },
       );
     } catch (error) {
       throw new SentenceAudioError(

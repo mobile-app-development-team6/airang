@@ -6,6 +6,11 @@ export interface RetryOptions {
   /** Wait before the first retry. Each later wait is twice the one before. */
   baseDelayMs: number;
   isRetryable: (error: unknown) => boolean;
+  /**
+   * A wait the failure itself asks for, such as a Retry-After header. The
+   * longer of this and the doubling wait is used.
+   */
+  delayOf?: (error: unknown) => number | undefined;
   /** Replaced in tests so they do not wait. */
   sleep?: (ms: number) => Promise<unknown>;
 }
@@ -23,7 +28,12 @@ export async function withRetry<T>(
       if (attempt >= options.retries || !options.isRetryable(error)) {
         throw error;
       }
-      await sleep(options.baseDelayMs * 2 ** attempt);
+      await sleep(
+        Math.max(
+          options.baseDelayMs * 2 ** attempt,
+          options.delayOf?.(error) ?? 0,
+        ),
+      );
     }
   }
 }

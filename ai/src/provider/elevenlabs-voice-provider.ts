@@ -39,6 +39,11 @@ export interface ElevenLabsOptions {
   baseUrl?: string;
   /** Applies to one request, including reading its answer. */
   timeoutMs?: number;
+  /**
+   * For the requests that make nothing: listing and deleting voices. They
+   * answer within a second, and a story waits behind them.
+   */
+  lookupTimeoutMs?: number;
   /** Replaced in tests. */
   fetchFn?: typeof fetch;
   /** Receives one line per failed request. It never holds the key or the vendor's text. */
@@ -76,6 +81,7 @@ export function toProviderError(
   operation: Operation,
   status: number,
   vendor: Partial<VendorFailure> = {},
+  retryAfterMs?: number,
 ): ProviderError {
   const named = (names: Set<string>) =>
     [vendor.status, vendor.code, vendor.type].some(
@@ -96,12 +102,46 @@ export function toProviderError(
     return new ProviderError('AUTH_FAILED');
   }
   if (status === 408) return new ProviderError('TIMEOUT');
-  if (status === 429) return new ProviderError('RATE_LIMITED');
-  if (status >= 500) return new ProviderError('UNAVAILABLE');
+  if (status === 429) {
+    return new ProviderError('RATE_LIMITED', true, retryAfterMs);
+  }
+  if (status >= 500) {
+    return new ProviderError('UNAVAILABLE', true, retryAfterMs);
+  }
   // What is left is a request the vendor will refuse every time.
+  // A refusal that names the model is about ELEVENLABS_MODEL, not about the
+  // sentence: reported as "invalid text" it would send someone to the story.
+  // The exact identifiers were never observed, so any that names a model counts.
+  if (
+    [vendor.status, vendor.code, vendor.type].some(
+      (id) => id !== undefined && /(^|_)model(_|$)/.test(id),
+    )
+  ) {
+    return new ProviderError('UNAVAILABLE', false);
+  }
   if (operation === 'cloneVoice') return new ProviderError('INVALID_SAMPLE');
   if (operation === 'synthesize') return new ProviderError('INVALID_TEXT');
   return new ProviderError('UNAVAILABLE', false);
+}
+
+/** The longest wait a Retry-After header can ask for. A story is waiting. */
+export const RETRY_AFTER_MAX_MS = 30000;
+
+/**
+ * Reads Retry-After, which is a number of seconds or a date. Undefined when
+ * it is missing or not understood.
+ */
+export function retryAfterMsOf(
+  value: string | null,
+  nowMs: number = Date.now(),
+): number | undefined {
+  if (!value) return undefined;
+  const text = value.trim();
+  const ms = /^\d{1,9}$/.test(text)
+    ? Number(text) * 1000
+    : Date.parse(text) - nowMs;
+  if (!Number.isFinite(ms) || ms <= 0) return undefined;
+  return Math.min(ms, RETRY_AFTER_MAX_MS);
 }
 
 /** Reads the identifiers in `detail` without trusting the shape of the answer. */
@@ -140,6 +180,7 @@ export class ElevenLabsVoiceProvider implements VoiceProvider {
   private readonly modelId: string;
   private readonly baseUrl: string;
   private readonly timeoutMs: number;
+  private readonly lookupTimeoutMs: number;
   private readonly fetchFn: typeof fetch;
   private readonly log: (message: string) => void;
 
@@ -151,6 +192,10 @@ export class ElevenLabsVoiceProvider implements VoiceProvider {
       '',
     );
     this.timeoutMs = options.timeoutMs ?? 30000;
+    this.lookupTimeoutMs = Math.min(
+      options.lookupTimeoutMs ?? 10000,
+      this.timeoutMs,
+    );
     this.fetchFn = options.fetchFn ?? fetch;
     this.log = options.log ?? (() => undefined);
     // Cached audio is keyed by this, so a new model or format makes new clips.
@@ -162,11 +207,16 @@ export class ElevenLabsVoiceProvider implements VoiceProvider {
   ): Promise<{ providerVoiceId: string }> {
     const form = new FormData();
     form.set('name', input.label);
+    // A view of the same bytes: the Blob makes the only copy of the sample.
+    const { buffer, byteOffset, byteLength } = input.sample;
     form.set(
       'files',
-      new Blob([new Uint8Array(input.sample)], {
-        type: input.sampleContentType,
-      }),
+      new Blob(
+        [new Uint8Array(buffer as ArrayBuffer, byteOffset, byteLength)],
+        {
+          type: input.sampleContentType,
+        },
+      ),
       'sample.wav',
     );
     const response = await this.send('cloneVoice', 'POST', '/v1/voices/add', {
@@ -313,7 +363,14 @@ export class ElevenLabsVoiceProvider implements VoiceProvider {
         method,
         headers: { ...init.headers, 'xi-api-key': this.apiKey },
         body: init.body,
-        signal: AbortSignal.timeout(this.timeoutMs),
+        // The key travels in a header, so it must never follow a redirect to
+        // another address.
+        redirect: 'error',
+        signal: AbortSignal.timeout(
+          operation === 'findVoices' || operation === 'deleteVoice'
+            ? this.lookupTimeoutMs
+            : this.timeoutMs,
+        ),
       });
     } catch (error) {
       throw this.transportError(operation, error);
@@ -321,7 +378,12 @@ export class ElevenLabsVoiceProvider implements VoiceProvider {
     if (response.ok) return response;
 
     const vendor = await vendorFailureOf(response);
-    const failure = toProviderError(operation, response.status, vendor);
+    const failure = toProviderError(
+      operation,
+      response.status,
+      vendor,
+      retryAfterMsOf(response.headers.get('retry-after')),
+    );
     const vendorCode = vendor.status || vendor.code || vendor.type;
     this.log(
       `elevenlabs ${operation} failed: http ${response.status}` +

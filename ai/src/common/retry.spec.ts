@@ -88,3 +88,44 @@ describe('withRetry', () => {
     expect(Date.now() - started).toBeGreaterThanOrEqual(25);
   });
 });
+
+describe('withRetry and a wait the failure asks for', () => {
+  class AskedToWait extends Error {
+    constructor(readonly waitMs: number) {
+      super('wait');
+    }
+  }
+
+  function run(failures: Error[], baseDelayMs: number) {
+    const waits: number[] = [];
+    const task = async () => {
+      const failure = failures.shift();
+      if (failure) throw failure;
+      return 'ok';
+    };
+    return withRetry(task, {
+      retries: 3,
+      baseDelayMs,
+      isRetryable: () => true,
+      delayOf: (error) =>
+        error instanceof AskedToWait ? error.waitMs : undefined,
+      sleep: async (ms) => {
+        waits.push(ms);
+      },
+    }).then(() => waits);
+  }
+
+  it('waits longer than its own pause when asked to', async () => {
+    expect(await run([new AskedToWait(5000)], 1000)).toEqual([5000]);
+  });
+
+  it('keeps its own pause when that is the longer one', async () => {
+    expect(
+      await run([new AskedToWait(500), new AskedToWait(500)], 1000),
+    ).toEqual([1000, 2000]);
+  });
+
+  it('keeps its own pause when the failure asks for nothing', async () => {
+    expect(await run([new Error('plain')], 1000)).toEqual([1000]);
+  });
+});

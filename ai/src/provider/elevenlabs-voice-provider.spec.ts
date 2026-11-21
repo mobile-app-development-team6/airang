@@ -2,6 +2,8 @@ import { readWavInfo, toneWav } from '../audio/wav.js';
 import {
   ElevenLabsVoiceProvider,
   maxClipMs,
+  RETRY_AFTER_MAX_MS,
+  retryAfterMsOf,
   toProviderError,
 } from './elevenlabs-voice-provider.js';
 import type { ElevenLabsOptions } from './elevenlabs-voice-provider.js';
@@ -784,5 +786,175 @@ describe('toProviderError', () => {
       toProviderError('findVoices', 400, { code: 'voice_not_found' }).code,
     ).toBe('UNAVAILABLE');
     expect(toProviderError('findVoices', 402).code).toBe('QUOTA_EXCEEDED');
+  });
+});
+
+describe('ElevenLabsVoiceProvider and where its key may go', () => {
+  it('never follows a redirect, on any request', async () => {
+    const seen: Array<RequestInit['redirect']> = [];
+    const answers = [
+      json(200, { voice_id: VOICE }),
+      json(200, { voices: [] }),
+      new Response(null, { status: 200 }),
+      audio(pcm()),
+    ];
+    const provider = new ElevenLabsVoiceProvider({
+      apiKey: KEY,
+      fetchFn: (async (_input: RequestInfo | URL, init?: RequestInit) => {
+        seen.push(init?.redirect);
+        return answers.shift() as Response;
+      }) as typeof fetch,
+    });
+    await clone(provider);
+    await provider.findVoices('airang-v_0001');
+    await provider.deleteVoice(VOICE);
+    await read(provider);
+    // Followed, a redirect would carry xi-api-key to the address it names.
+    expect(seen).toEqual(['error', 'error', 'error', 'error']);
+  });
+
+  it('reports a refused redirect as a failure that may pass', async () => {
+    const { provider } = setup([new TypeError('fetch failed')]);
+    expect(await codeOf(read(provider))).toMatchObject({
+      code: 'UNAVAILABLE',
+      retryable: true,
+    });
+  });
+});
+
+describe('ElevenLabsVoiceProvider.cloneVoice and the bytes it sends', () => {
+  it('sends the sample byte for byte, also when it is part of a larger buffer', async () => {
+    const whole = Buffer.concat([
+      Buffer.alloc(7, 1),
+      sample(),
+      Buffer.alloc(5, 2),
+    ]);
+    const part = whole.subarray(7, whole.length - 5);
+    expect(part.byteOffset).not.toBe(0);
+    const { provider, calls } = setup([json(200, { voice_id: VOICE })]);
+    await provider.cloneVoice({
+      label: 'airang-v_0001',
+      sample: part,
+      sampleContentType: 'audio/wav',
+    });
+    const file = (calls[0].body as FormData).get('files') as Blob;
+    expect(file.type).toBe('audio/wav');
+    expect(Buffer.from(await file.arrayBuffer()).equals(sample())).toBe(true);
+  });
+});
+
+describe('ElevenLabsVoiceProvider and how long it waits', () => {
+  /** Never answers: it ends when the request's own time limit does. */
+  const silent = (async (_input: RequestInfo | URL, init?: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () =>
+        reject(init.signal?.reason),
+      );
+    })) as typeof fetch;
+
+  it('gives the requests that make nothing a shorter limit', async () => {
+    const provider = new ElevenLabsVoiceProvider({
+      apiKey: KEY,
+      fetchFn: silent,
+      timeoutMs: 60000,
+      lookupTimeoutMs: 30,
+    });
+    // With the long limit these two would outlast the test.
+    expect(await codeOf(provider.findVoices('airang-v_0001'))).toMatchObject({
+      code: 'TIMEOUT',
+    });
+    expect(await codeOf(provider.deleteVoice(VOICE))).toMatchObject({
+      code: 'TIMEOUT',
+    });
+  });
+
+  it('never gives them more than the limit of every request', async () => {
+    const provider = new ElevenLabsVoiceProvider({
+      apiKey: KEY,
+      fetchFn: silent,
+      timeoutMs: 30,
+    });
+    expect(await codeOf(provider.findVoices('airang-v_0001'))).toMatchObject({
+      code: 'TIMEOUT',
+    });
+  });
+
+  it('says that it keeps the voices it was given', () => {
+    expect(setup([]).provider.keepsVoices).toBe(true);
+  });
+});
+
+describe('retryAfterMsOf', () => {
+  const NOW = Date.parse('2026-11-22T00:00:00Z');
+
+  it.each([
+    ['2', 2000],
+    [' 15 ', 15000],
+    ['Sun, 22 Nov 2026 00:00:07 GMT', 7000],
+  ])('reads %j', (value, expected) => {
+    expect(retryAfterMsOf(value, NOW)).toBe(expected);
+  });
+
+  it('never asks a story to wait longer than its limit', () => {
+    expect(retryAfterMsOf('3600', NOW)).toBe(RETRY_AFTER_MAX_MS);
+  });
+
+  it.each([null, '', '0', '-5', 'soon', 'Sat, 21 Nov 2026 23:59:00 GMT'])(
+    'has nothing to say for %j',
+    (value) => {
+      expect(retryAfterMsOf(value, NOW)).toBeUndefined();
+    },
+  );
+
+  it('is passed on with the failure it came with', async () => {
+    const limited = new Response(JSON.stringify({ detail: 'vendor text' }), {
+      status: 429,
+      headers: { 'Content-Type': 'application/json', 'Retry-After': '3' },
+    });
+    const { provider } = setup([limited, failure(429)]);
+    const asked = await read(provider).catch((error: unknown) => error);
+    expect(asked).toMatchObject({ code: 'RATE_LIMITED', retryAfterMs: 3000 });
+    const plain = await read(provider).catch((error: unknown) => error);
+    expect(plain).toMatchObject({ code: 'RATE_LIMITED' });
+    expect((plain as ProviderError).retryAfterMs).toBeUndefined();
+  });
+});
+
+// The identifiers the vendor uses for a wrong model were never observed. These
+// are stand-ins that name a model the way its other identifiers name a voice.
+describe('toProviderError and a refusal that names the model', () => {
+  it.each([
+    ['its exact case', { status: 'model_not_found' }],
+    ['its wider code', { code: 'invalid_model_id' }],
+    ['its family', { type: 'unsupported_model' }],
+  ])('does not call the sentence invalid, by %s', (_, vendor) => {
+    for (const status of [400, 422]) {
+      expect(toProviderError('synthesize', status, vendor)).toMatchObject({
+        code: 'UNAVAILABLE',
+        retryable: false,
+      });
+    }
+  });
+
+  it('does not call the sample invalid either', () => {
+    expect(
+      toProviderError('cloneVoice', 400, { status: 'model_not_found' }),
+    ).toMatchObject({ code: 'UNAVAILABLE', retryable: false });
+  });
+
+  it('still calls the sentence invalid for any other refusal', () => {
+    expect(
+      toProviderError('synthesize', 400, { status: 'remodeled_text' }).code,
+    ).toBe('INVALID_TEXT');
+    expect(toProviderError('synthesize', 422).code).toBe('INVALID_TEXT');
+  });
+
+  it('lets the nearer reasons win', () => {
+    expect(
+      toProviderError('synthesize', 404, { status: 'model_not_found' }).code,
+    ).toBe('VOICE_NOT_FOUND');
+    expect(
+      toProviderError('synthesize', 401, { status: 'model_not_found' }).code,
+    ).toBe('AUTH_FAILED');
   });
 });
