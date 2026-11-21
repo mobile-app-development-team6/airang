@@ -83,7 +83,12 @@ export class HttpAiAdapter implements AiAdapter {
           let upstreamCode: unknown;
           if ([400, 402, 429].includes(response.status)) {
             try {
-              if (response.body && response.headers.get('content-type')?.includes('application/json')) {
+              if (
+                response.body &&
+                response.headers
+                  .get('content-type')
+                  ?.includes('application/json')
+              ) {
                 const reader = response.body.getReader();
                 const chunks: Uint8Array[] = [];
                 let length = 0;
@@ -96,7 +101,11 @@ export class HttpAiAdapter implements AiAdapter {
                     chunks.push(value);
                   }
                   if (length <= 4096)
-                    upstreamCode = (JSON.parse(Buffer.concat(chunks).toString('utf8')) as { code?: unknown })?.code;
+                    upstreamCode = (
+                      JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
+                        code?: unknown;
+                      }
+                    )?.code;
                 } finally {
                   await reader.cancel();
                 }
