@@ -108,6 +108,8 @@ describe('persisted family story jobs and cache invalidation', () => {
     ctx = await createApiContext('jobs', {
       aiMode: 'mock',
       aiAdapter: adapter,
+      // These cases fail a poll at once; the grace period has its own test.
+      config: { AI_POLL_GRACE_SECONDS: '0' },
     });
     owner = await ctx.user('owner');
     outsider = await ctx.user('outsider');
@@ -210,11 +212,12 @@ describe('persisted family story jobs and cache invalidation', () => {
   it('reuses the same upstream key after ambiguous timeout rather than creating duplicate synthesis', async () => {
     await expire();
     adapter.timeout = true;
-    const initial = (await create().expect(202)).body;
+    const key = randomUUID();
+    const initial = (await create(key).expect(202)).body;
     expect(initial.state).toBe('failed');
     expect(initial.errorCode).toBe('TIMEOUT');
     const original = adapter.calls.at(-1).idempotencyKey;
-    expect((await create().expect(202)).body.id).toBe(initial.id);
+    expect((await create(key).expect(202)).body.id).toBe(initial.id);
     adapter.timeout = false;
     const recovered = (await retry(initial.id).expect(202)).body;
     expect(recovered.state).toBe('completed');

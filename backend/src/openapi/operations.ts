@@ -478,18 +478,18 @@ export const operationContracts: Record<string, OperationContract> = {
   ],
   StoryJobsController_create: [
     '동화 음성 합성 요청',
-    '동화 전체 배역과 각 구성원의 ready 음성이 필요합니다. 202로 작업을 반환하며 GET /story-jobs/{id}로 상태를 조회합니다. simulated=true인 결과에는 재생 가능한 음성이 없습니다.',
+    '동화 전체 배역과 각 구성원의 ready 음성이 필요합니다. 202로 작업을 반환하며 GET /story-jobs/{id}로 상태를 조회합니다. simulated=true인 결과에는 재생 가능한 음성이 없습니다. 같은 배역의 진행 중·완료·partial 작업이 있으면 그 작업을 돌려줍니다. 완성된 문장이 없는 failed 작업은 새 idempotencyKey에 돌려주지 않고 invalidated(errorCode=SUPERSEDED)로 바꾼 뒤 새 작업을 만듭니다. 같은 idempotencyKey의 재전송은 원래 작업을 돌려줍니다.',
     'StoryJob',
     { ...conflict, ...ai },
   ],
   StoryJobsController_get: [
     '합성 작업 상태 조회',
-    '문장별 진행·오류·유효한 audioUrl을 조회합니다. completed만으로 재생하지 말고 audioReady를 확인하세요. 음성 철회·배역 변경·만료된 결과는 URL이 null이거나 작업이 invalidated가 됩니다.',
+    '문장별 진행·오류·유효한 audioUrl을 조회합니다. completed만으로 재생하지 말고 audioReady를 확인하세요. 음성 철회·배역 변경·만료된 결과는 URL이 null이거나 작업이 invalidated가 됩니다. AI 서비스의 일시적인 조회 실패는 작업을 실패로 바꾸지 않고 마지막 상태를 그대로 돌려줍니다.',
     'StoryJob',
   ],
   StoryJobsController_retry: [
     '실패 문장 합성 재시도',
-    '새 idempotencyKey를 보내 실패한 문장만 재시도합니다. 최대 3차 시도까지 가능하며 무효화된 작업은 새로 생성해야 합니다.',
+    '새 idempotencyKey를 보내 실패한 문장만 재시도합니다. 최대 3차 시도까지 가능하며 무효화된 작업은 새로 생성해야 합니다. 409 RETRY_LIMIT 뒤에는 새 idempotencyKey로 합성 요청을 다시 보내면 새 작업이 만들어집니다.',
     'StoryJob',
     { ...version, ...ai },
   ],
