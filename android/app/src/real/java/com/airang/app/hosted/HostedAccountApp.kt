@@ -20,11 +20,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.airang.app.domain.IdentityRules
 import com.airang.app.domain.IdentityScreen
 import com.airang.app.domain.Screen
+import com.airang.app.domain.withObjectParticle
 import com.airang.app.ui.*
 import java.time.LocalDate
 import java.time.ZoneId
 
 @Composable internal fun HostedAccountApp(vm: HostedAccountModel) {
+    // Every screen below can tell a slow read from a change being saved, and may drop only the read.
+    CompositionLocalProvider(LocalInterruptRead provides vm::interruptRead, LocalReadOnlyAction provides vm.readOnlyAction) {
+        HostedAccountScreens(vm)
+    }
+}
+
+@Composable private fun HostedAccountScreens(vm: HostedAccountModel) {
     val s by vm.state.collectAsStateWithLifecycle()
     if (!s.signedIn && !s.needsLoad && s.deletion == null) {
         HostedAuthScreen(s, vm)
@@ -49,7 +57,7 @@ import java.time.ZoneId
     }
     if (s.signedIn && identityScreen != null && s.data != null && !s.needsLoad) {
         key(form, family?.family?.id) {
-            IdentityFrame(identityScreen, null, !s.busy, vm::backFromAccount) {
+            IdentityFrame(identityScreen, null, canLeave(s.busy), leaveAction(s.busy, vm::backFromAccount)) {
                 s.error?.let { Notice("확인해주세요", it) }
                 SignedIn(s, s.data!!, vm)
             }
@@ -82,7 +90,7 @@ import java.time.ZoneId
         } else {
             Box(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(),
                 contentAlignment = Alignment.TopCenter) {
-                ScreenFrame(Screen.RECORD_DETAIL, { if (!s.busy) desk.back() }) {
+                ScreenFrame(Screen.RECORD_DETAIL, leaveAction(s.busy, desk::back)) {
                     s.error?.let { Notice("확인해주세요", it) }
                     FamilyWorkspaceScreens(desk, s.busy)
                 }
@@ -119,7 +127,7 @@ import java.time.ZoneId
                         s.deletion != null -> DeletionStatus(vm, s)
                         s.needsLoad -> {
                             Intro("내 정보를 확인하고 있어요", "계정과 가족 정보를 불러오고 있어요.")
-                            if (s.busy) SkeletonRows() else PrimaryButton("다시 불러오기", vm::reload)
+                            if (s.busy) SkeletonRows() else PrimaryButton("다시 불러오기", vm::reload, arrow = false)
                             if (s.signedIn && !s.busy) LogoutButton(vm)
                         }
                         s.data != null -> SignedIn(s, s.data!!, vm)
@@ -139,7 +147,8 @@ import java.time.ZoneId
 }
 
 @Composable private fun HostedTabs(current: Screen, s: AccountUi, vm: HostedAccountModel) {
-    BottomTabs(current, enabled = !s.busy) { tab ->
+    // The tabs stay usable while a screen is only loading; choosing one drops that load.
+    BottomTabs(current, enabled = canLeave(s.busy)) { tab ->
         if (tab != current || s.form == "stories" || s.form == "desk") when (tab) {
             Screen.HOME -> vm.form(null)
             Screen.TOGETHER -> vm.form("together")
@@ -159,7 +168,7 @@ import java.time.ZoneId
         return
     }
     val back = vm::backFromAccount
-    BackHandler(form != null) { if (enabled) back() }
+    BackHandler(form != null, leaveAction(s.busy, back))
     when {
         form == "newFamily" || form == "join" -> {
             val join = form == "join"
@@ -189,14 +198,14 @@ import java.time.ZoneId
             val existing = acceptedPolicyIds(docs, vm.consentHistory.orEmpty())
             var edits by rememberSaveable(data.me.id) { mutableStateOf(emptyMap<Pair<String, String>, Boolean>()) }
             val selected = versions.keys.filter { id -> edits[id to versions.getValue(id)] ?: (id in existing) }
-            if (s.options == null) PrimaryButton("현재 동의 문서 다시 확인", vm::retryConsentOptions, enabled = enabled)
+            if (s.options == null) PrimaryButton("현재 동의 문서 다시 확인", vm::retryConsentOptions, enabled = enabled, arrow = false)
             PolicyChoices(docs, selected, enabled) { id -> edits = edits + ((id to versions.getValue(id)) to (id !in selected)) }
             if (docs.isNotEmpty()) PrimaryButton("현재 문서 동의 저장", {
                 vm.saveConsents(org.json.JSONArray(docs.map {
                     val id = it.getString("id")
                     json("policyId" to id, "version" to versions.getValue(id), "accepted" to (id in selected))
                 }))
-            }, enabled = enabled && docs.all { !it.getBoolean("required") || it.getString("id") in selected })
+            }, enabled = enabled && docs.all { !it.getBoolean("required") || it.getString("id") in selected }, arrow = false)
         }
         form == "noFamilyRecords" -> Notice("가족을 연결해주세요", "홈에서 가족을 만들거나 초대로 참여하면 활동 기록을 볼 수 있어요.")
         form == "setupWelcome" -> {
@@ -210,7 +219,7 @@ import java.time.ZoneId
             SupplyChoices(supplies.toSet(), enabled && family.family.owner) { item ->
                 supplies = if (item in supplies) supplies - item else supplies + item
             }
-            PrimaryButton("준비물 저장", { vm.setupSupplies(supplies) }, enabled = enabled && family.family.owner)
+            PrimaryButton("준비물 저장", { vm.setupSupplies(supplies) }, enabled = enabled && family.family.owner, arrow = false)
             PrimaryButton("지금은 건너뛰기", { vm.form("setupWelcome") }, enabled = enabled, secondary = true)
         }
         form == "setupChild" && family != null -> ChildForm(family, "", vm, enabled, setup = true)
@@ -222,7 +231,7 @@ import java.time.ZoneId
             Intro("우리 가족", "함께할 가족과 아이를 확인해요.")
             if (data.families.size > 1) WhiteCard {
                 AText("가족 선택", 16, true)
-                data.families.forEach { item -> PrimaryButton(item.name, { vm.select(item.id) }, secondary = item.id != family?.family?.id, enabled = enabled && item.id != family?.family?.id) }
+                data.families.forEach { item -> PrimaryButton(item.name, { vm.select(item.id) }, secondary = item.id != family?.family?.id, enabled = enabled && item.id != family?.family?.id, arrow = false) }
             }
             if (family == null) ConnectArtwork()
             else {
@@ -231,7 +240,7 @@ import java.time.ZoneId
                 WhiteCard {
                     AText("아이 프로필", 16, true)
                     if (family.children.isEmpty()) AText("등록된 아이가 없어요.")
-                    family.children.forEach { child -> MyRow(child.name, child.birthDate, enabled = enabled) { vm.form("child/${child.id}") } }
+                    family.children.forEach { child -> MyRow(child.name, birthLabel(child.birthDate), enabled = enabled) { vm.form("child/${child.id}") } }
                     if (family.family.owner) PrimaryButton("아이 추가", { vm.form("child/") }, enabled = enabled, secondary = true)
                 }
                 WhiteCard {
@@ -291,16 +300,14 @@ internal fun acceptedPolicyIds(documents: List<org.json.JSONObject>, history: Li
 @Composable internal fun SettingsForm(current: Settings, vm: HostedAccountModel, enabled: Boolean) {
     var notifications by rememberSaveable { mutableStateOf(current.notifications) }
     var weekly by rememberSaveable { mutableStateOf(current.weekly) }
-    var locale by rememberSaveable { mutableStateOf(current.locale) }
     WhiteCard {
         Toggle("알림 수신 희망", notifications, enabled) { notifications = it }
         Toggle("주간 리포트 수신 희망", weekly, enabled) { weekly = it }
         AText("알림과 리포트는 수신 희망 여부를 저장해요. 앱 화면은 한국어로 제공해요.", 12)
-        AText("선호 언어", 14, true)
-        Choices(listOf("한국어", "영어"), if (locale == "ko") "한국어" else "영어", { if (enabled) locale = if (it == "한국어") "ko" else "en" })
     }
-    val next = Settings(notifications, weekly, locale)
-    PrimaryButton("설정 저장", { vm.settings(next) }, enabled = enabled && next != current)
+    // The app has Korean screens only, so no language is offered. The saved value is sent back unchanged.
+    val next = Settings(notifications, weekly, current.locale)
+    PrimaryButton("설정 저장", { vm.settings(next) }, enabled = enabled && next != current, arrow = false)
 }
 
 @Composable private fun FamilyMembers(f: FamilyDetails, vm: HostedAccountModel, enabled: Boolean) {
@@ -318,7 +325,7 @@ internal fun acceptedPolicyIds(documents: List<org.json.JSONObject>, history: Li
         }
     }
     f.children.forEach { child ->
-        ContentRow(child.name, child.birthDate, "아이 프로필", "smile",
+        ContentRow(child.name, birthLabel(child.birthDate), "아이 프로필", "smile",
             { vm.form("child/${child.id}") }, "auth_smile_40")
     }
     if (f.family.owner) PrimaryButton("함께할 가족 초대", { vm.form("invite") }, enabled = enabled)
@@ -348,8 +355,8 @@ internal fun acceptedPolicyIds(documents: List<org.json.JSONObject>, history: Li
     AirangField("준비물 이름", name, { name = it.take(80) }, "", singleLine = true, enabled = enabled)
     Toggle("사용 가능", available, enabled) { available = it }
     PrimaryButton("준비물 저장", { vm.supply(item?.id, name, available) },
-        enabled = enabled && name.isNotBlank() && (item?.name != name.trim() || item.available != available))
-    if (item != null) ConfirmAction("준비물 삭제", "${item.name}을 삭제할까요?", enabled) { vm.removeSupply(item.id) }
+        enabled = enabled && name.isNotBlank() && (item?.name != name.trim() || item.available != available), arrow = false)
+    if (item != null) ConfirmAction("준비물 삭제", "${item.name.withObjectParticle()} 삭제할까요?", enabled) { vm.removeSupply(item.id) }
 }
 
 @Composable internal fun Toggle(label: String, checked: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
@@ -360,10 +367,19 @@ internal fun acceptedPolicyIds(documents: List<org.json.JSONObject>, history: Li
     }
 }
 
+/** What the confirmation tells the person will happen, by the kind of action. */
+internal fun confirmDetail(label: String) = when {
+    label == "로그아웃" -> "다음 이용 시 다시 로그인해야 해요."
+    label == "가족에서 제외" -> "제외된 분은 이 가족의 기록과 아이 정보를 더 볼 수 없어요."
+    label == "초대 취소" -> "취소한 초대 토큰으로는 더 참여할 수 없어요."
+    "삭제" in label -> "삭제한 뒤에는 되돌릴 수 없어요."
+    else -> "확인하면 바로 적용돼요."
+}
+
 @Composable internal fun ConfirmAction(label: String, question: String, enabled: Boolean, action: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     PrimaryButton(label, { open = true }, secondary = true, enabled = enabled)
-    if (open) ConfirmDialog(question, if (label == "로그아웃") "다음 이용 시 다시 로그인해야 해요." else "확인하면 변경 사항을 적용해요.", label, { open = false; action() }, { open = false })
+    if (open) ConfirmDialog(question, confirmDetail(label), label, { open = false; action() }, { open = false })
 }
 
 @Composable internal fun LogoutButton(vm: HostedAccountModel) {

@@ -21,8 +21,9 @@ import com.airang.app.ui.*
 @Composable internal fun HostedOutingSearch(desk: FamilyWorkspace, busy: Boolean, error: String?, tabs: @Composable () -> Unit) {
     val conditions = desk.screen == "outingConditions"
     val screen = if (conditions) OutingScreen.CONDITIONS else OutingScreen.RESULTS
-    BackHandler { if (!busy) desk.back() }
-    OutingFrame(screen, "실제 서버", !busy, desk::back, footer = {
+    val leave = leaveAction(busy, desk::back)
+    BackHandler(onBack = leave)
+    OutingFrame(screen, "", canLeave(busy), leave, footer = {
         if (conditions) Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp)) {
             PrimaryButton("우리 가족 장소 찾기", { desk.outings.search(false) }, enabled = !busy)
         } else tabs()
@@ -91,16 +92,16 @@ import com.airang.app.ui.*
             Intro("내 후기", "저장한 초안과 게시한 후기를 확인해요.")
             if (o.mine.items?.isEmpty() == true) AText("작성한 후기가 없어요.")
             o.mine.items.orEmpty().forEach { r -> MyRow(r.textOrNull("title") ?: "철회된 후기", reviewState(r.getString("state"))) { if (!busy) o.own(r.getString("id")) } }
-            if (o.mine.cursor != null) PrimaryButton("더 보기", { o.mine(true) }, enabled = !busy)
+            if (o.mine.cursor != null) PrimaryButton("더 보기", { o.mine(true) }, enabled = !busy, arrow = false)
         }
         "reportReview" -> {
             val reasons = mapOf("스팸" to "spam", "개인정보" to "privacy", "모욕" to "abuse", "안전" to "unsafe", "기타" to "other")
             var reason by rememberSaveable { mutableStateOf("") }
             var note by rememberSaveable { mutableStateOf("") }
             Intro("후기 신고", "신고 사유를 선택해주세요.")
-            reasons.keys.forEach { PrimaryButton(it, { reason = it }, enabled = !busy, secondary = it != reason) }
+            reasons.keys.forEach { PrimaryButton(it, { reason = it }, enabled = !busy, secondary = it != reason, arrow = false) }
             AirangField("신고 내용", note, { note = it.take(500) }, "선택", enabled = !busy)
-            PrimaryButton("신고 접수", { o.report(reasons.getValue(reason), note) }, enabled = !busy && reason in reasons)
+            PrimaryButton("신고 접수", { o.report(reasons.getValue(reason), note) }, enabled = !busy && reason in reasons, arrow = false)
         }
         "reported" -> Notice("신고를 접수했어요", "운영자가 내용을 확인합니다.")
     }

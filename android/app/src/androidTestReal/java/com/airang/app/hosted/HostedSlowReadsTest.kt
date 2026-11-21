@@ -67,6 +67,70 @@ class HostedSlowReadsTest {
         }
     }
 
+    @Test fun leavingDropsASlowReadButNeverAChangeThatWasAlreadySent() {
+        val readEntered = CountDownLatch(1)
+        val readStopped = CountDownLatch(1)
+        val writeEntered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val user = requestKey()
+        val settings = """{"notificationsEnabled":false,"weeklyReportEnabled":true,"locale":"ko"}"""
+        val api = HostedApi(Transport { method, path, _, _ ->
+            when (path) {
+                "auth/options" -> "{}"
+                "users/me/profile" -> """{"id":"$user","displayName":"보호자","email":"qa@example.test"}"""
+                "users/me/settings" -> {
+                    if (method == "PATCH") {
+                        writeEntered.countDown()
+                        check(release.await(15, TimeUnit.SECONDS))
+                    }
+                    settings
+                }
+                "users/me/auth-methods" -> """{"passwordEnabled":true,"googleLinked":false}"""
+                "families" -> "[]"
+                "users/me/consents" -> {
+                    readEntered.countDown()
+                    try { check(release.await(15, TimeUnit.SECONDS)) } finally { readStopped.countDown() }
+                    """{"items":[]}"""
+                }
+                else -> error("Unexpected request $method $path")
+            }
+        }, MemorySessions().apply { save(Tokens("live", "r", Long.MAX_VALUE)) })
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as android.app.Application
+        val vm = compose.runOnUiThread { HostedAccountModel(app, SessionVault(app), api) { _, _, _ -> error("Unexpected Google login") } }
+        try {
+            compose.waitUntil(10_000) { vm.state.value.data != null && !vm.state.value.busy }
+            compose.runOnUiThread { vm.form("settings"); vm.policies() }
+            assertTrue(readEntered.await(5, TimeUnit.SECONDS))
+            assertTrue(vm.state.value.busy)
+            assertTrue(vm.readOnlyAction)
+            // A stray second tap right after the first must not undo the load that the first one started.
+            compose.runOnUiThread { vm.form("my") }
+            assertTrue(vm.state.value.busy)
+            assertEquals("settings", vm.state.value.form)
+            // A tab press once the load has kept the person waiting: the load is dropped and the tab opens.
+            Thread.sleep(800)
+            compose.runOnUiThread { vm.form("my") }
+            assertFalse(vm.state.value.busy)
+            assertEquals("my", vm.state.value.form)
+            assertTrue("The dropped read must stop waiting on the network", readStopped.await(5, TimeUnit.SECONDS))
+
+            compose.runOnUiThread { vm.settings(Settings(notifications = true, weekly = true, locale = "ko")) }
+            assertTrue(writeEntered.await(5, TimeUnit.SECONDS))
+            assertFalse(vm.readOnlyAction)
+            compose.runOnUiThread {
+                assertFalse(vm.interruptRead())
+                vm.form(null)
+            }
+            assertTrue(vm.state.value.busy)
+            assertEquals("my", vm.state.value.form)
+            release.countDown()
+            compose.waitUntil(10_000) { !vm.state.value.busy }
+            assertEquals("settings", vm.state.value.form)
+        } finally {
+            release.countDown()
+        }
+    }
+
     @Test fun leavingDetailCancelsFivePhotosAndTheSingleFavoriteLookup() {
         val allStarted = CountDownLatch(6)
         val release = CountDownLatch(1)

@@ -50,6 +50,8 @@ import com.airang.app.ui.*
                 AText("이 기기에서 새 가족 목소리 동화를 생성할 때 적용해요.", 12)
             }
             SettingsForm(me.settings, vm, !busy)
+            // Right under the save button: at the end of the page a failed save was below the fold and looked like nothing happened.
+            AccountFeedback(vm)
             var permissionError by remember { mutableStateOf(false) }
             WhiteCard(padding = 0.dp) {
                 MyRow("선택한 동네", me.neighborhood.ifEmpty { "선택하기" }, !busy) { vm.form("profile") }
@@ -63,7 +65,6 @@ import com.airang.app.ui.*
             WhiteCard(padding = 0.dp) { MyRow("계정 탈퇴", "›", !busy) { vm.form("withdraw") } }
             LogoutButton(vm)
             AText("AIRANG · 버전 ${BuildConfig.VERSION_NAME}", 12, color = AirangColors.Muted)
-            AccountFeedback(vm)
         }
         "withdraw" -> Withdraw(vm, busy)
         "favorites", "familyFavorites" -> {

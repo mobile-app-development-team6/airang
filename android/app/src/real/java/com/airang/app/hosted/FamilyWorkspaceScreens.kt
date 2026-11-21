@@ -21,7 +21,7 @@ import org.json.JSONObject
 import java.time.LocalDate
 
 @Composable internal fun FamilyWorkspaceScreens(f: FamilyWorkspace, busy: Boolean) {
-    BackHandler { if (!busy) f.back() }
+    BackHandler(onBack = leaveAction(busy, f::back))
     when (f.screen) {
         "home" -> Dashboard(f, busy)
         "detail" -> f.record?.let { r ->
@@ -119,19 +119,23 @@ internal fun memoryDurationSeconds(minutes: String, seconds: String): Int? {
             if (row == null) data.put("childId", fields.child).put("title", fields.title.trim())
                 .put("happenedAt", day.atStartOfDay(korea).toInstant().toString())
             f.save(data, fields.photos, fields.files, draft.key)
-        }, enabled = !busy && (draft.pendingCreate != null || (draft.dirty && duration != null && (row != null || day <= today) &&
-            fields.reaction in PlayDraft.reactions && (row != null || (f.family.children.any { it.id == fields.child } && fields.title.isNotBlank())))), loading = busy)
+        }, enabled = !busy && (draft.pendingCreate != null || (draft.dirty && duration != null &&
+            (row != null || (day <= today && (birthOf(f.family, fields.child)?.let { day >= it } ?: true))) &&
+            fields.reaction in PlayDraft.reactions && (row != null || (f.family.children.any { it.id == fields.child } && fields.title.isNotBlank())))), loading = busy, arrow = false)
     }, fields = {
         if (!busy && draft.pendingCreate != null) Notice("저장 결과를 확인할 수 없어요", "기억 저장하기를 다시 눌러 같은 기록의 저장 결과를 확인해 주세요.")
         AirangField("제목", fields.title, { text -> f.changeEntry { it.copy(title = text.take(120)) } }, "가족에게 보여줄 짧은 제목", singleLine = true, enabled = editable && row == null)
-        ActivityDateField("날짜", day, today, enabled = editable && row == null, onDate = { date -> f.changeEntry { it.copy(day = date.toString()) } },
+        val born = birthOf(f.family, fields.child)
+        ActivityDateField("날짜", day, today, enabled = editable && row == null, onDate = { date -> f.changeEntry { it.copy(day = date.toString()) } }, earliest = born,
             modifier = Modifier.testTag("memory_date"))
+        if (row == null && born != null && day < born)
+            AText("아이가 태어난 날 이후로 선택해주세요.", 12, color = androidx.compose.material3.MaterialTheme.colorScheme.error)
         if (row != null) AText("제목과 날짜는 처음 저장한 기록의 정보로 유지돼요.", 12, color = AirangColors.Secondary)
         AirangField("기억할 이야기", fields.memo, { text -> f.changeEntry { it.copy(memo = text.take(200)) } }, "${fields.memo.length} / 200자", placeholder = "오늘 아이와 어떤 시간을 보냈나요?", enabled = editable)
         if (row == null) {
             AText("함께한 아이", 14, true)
             f.family.children.forEach { c ->
-                PrimaryButton(c.name, { f.changeEntry { it.copy(child = c.id) } }, enabled = editable, secondary = fields.child != c.id)
+                PrimaryButton(c.name, { f.changeEntry { it.copy(child = c.id) } }, enabled = editable, secondary = fields.child != c.id, arrow = false)
             }
         }
         AirangField("함께한 시간(분)", fields.minutes, { text -> f.changeEntry { it.copy(minutes = text.filter(Char::isDigit).take(4)) } }, "하루(1440분)까지 입력할 수 있어요.",
@@ -166,7 +170,7 @@ internal fun memoryDurationSeconds(minutes: String, seconds: String): Int? {
 @Composable internal fun HostedWeekReport(f: FamilyWorkspace, busy: Boolean, error: String?, records: () -> Unit) {
     WeekReportFrame(f.week, { f.weekly(f.week.minusWeeks(1)) }, { f.weekly(f.week.plusWeeks(1)) },
         f.week.plusWeeks(1) <= LocalDate.now(korea), busy, f::back, records) {
-        error?.let { ErrorNotice(it) { f.weekly(f.requestedWeek) } }
+        error?.let { ErrorNotice(it, errorTitle(it)) { f.weekly(f.requestedWeek) } }
         if (busy) SkeletonRows()
         f.report?.let { report ->
             val counts = report.getJSONObject("byKind")

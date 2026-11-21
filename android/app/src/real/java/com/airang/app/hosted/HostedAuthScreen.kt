@@ -83,7 +83,17 @@ import org.json.JSONArray
         else -> null
     }
     IdentityFrame(screen, null, enabled, back, footer = {
-        if (screen != IdentityScreen.START) Column(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 24.dp, vertical = 16.dp)) {
+        // First screen: the introduction comes first and the ways in stay at the bottom, where the thumb is.
+        if (screen == IdentityScreen.START) Column(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 24.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PrimaryButton("이메일로 로그인", { vm.form("login") }, enabled = enabled)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PrimaryButton("회원가입", ::openSignup, Modifier.weight(1f), enabled = enabled && registration, secondary = true)
+                PrimaryButton("Google로 계속하기", { vm.google(activity) }, Modifier.weight(1f), enabled = enabled && googleEnabled,
+                    secondary = true, loading = s.googleBusy)
+            }
+        }
+        else Column(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 24.dp, vertical = 16.dp)) {
             val feedback = s.error.takeIf { s.googleError == null } ?: signupHint
             feedback?.let { AText(it, 12, modifier = Modifier.padding(bottom = 6.dp)) }
             PrimaryButton(footerLabel, {
@@ -99,20 +109,14 @@ import org.json.JSONArray
     }) {
         when (screen) {
             IdentityScreen.START -> {
-                PrimaryButton("Google로 계속하기", { vm.google(activity) }, enabled = enabled && googleEnabled,
-                    secondary = true, loading = s.googleBusy)
-                PrimaryButton("이메일로 로그인", { vm.form("login") }, enabled = enabled)
-                TextButton(onClick = ::openSignup, enabled = enabled && registration) {
-                    AText("회원가입", 14, color = AirangColors.Primary)
-                }
+                WelcomeArtwork()
+                s.error?.takeIf { s.googleError == null }?.let { Notice("확인해주세요", it) }
+                s.message?.let { Notice("안내", it) }
+                GoogleNotice(s)
                 if (s.options != null) {
                     if (!googleEnabled) AText("이메일로 로그인할 수 있어요.", 14)
                     if (!registration) AText("지금은 기존 계정으로 로그인할 수 있어요.", 14)
                 }
-                s.error?.takeIf { s.googleError == null }?.let { Notice("확인해주세요", it) }
-                s.message?.let { Notice("안내", it) }
-                GoogleNotice(s)
-                WelcomeArtwork()
             }
             IdentityScreen.RESET -> {
                 ResetArtwork()
@@ -143,9 +147,10 @@ import org.json.JSONArray
         }
         when (screen) {
             IdentityScreen.START -> Unit
-            IdentityScreen.LOGIN -> {
-                PrimaryButton("비밀번호를 잊으셨나요?", { vm.form("reset") }, enabled = enabled, secondary = true)
-                PrimaryButton("회원가입", ::openSignup, enabled = enabled && registration, secondary = true)
+            IdentityScreen.LOGIN -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                // Side routes read as links, so "로그인" below stays the one button on this screen.
+                LinkButton("비밀번호를 잊으셨나요?", { vm.form("reset") }, enabled = enabled)
+                LinkButton("회원가입", ::openSignup, enabled = enabled && registration)
             }
             else -> PrimaryButton(if (backToLogin) "로그인으로 돌아가기" else "시작 화면으로", back, enabled = enabled, secondary = true)
         }
