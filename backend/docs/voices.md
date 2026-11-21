@@ -8,13 +8,13 @@
 | GET | `/families/:familyId/voices` | 가족의 현재 상태 목록(삭제 완료 제외) |
 | GET | `/voices/:id` | 상태 조회·upstream pending/ready 갱신 |
 | POST | `/voices/:id/retry` | 본인 failed 등록의 재시도, 202 |
-| DELETE | `/voices/:id` | 본인 또는 현재 가족 owner의 삭제. 완료만 200, 미완료/실패503 |
+| DELETE | `/voices/:id` | 본인 또는 현재 가족 owner의 삭제. 항상 200과 현재 상태. `deleted`가 아니면 사용은 철회됐고 외부 삭제가 남은 것 |
 
 등록은 가족 membership과 **본인이 업로드한 ready voice 목적 WAV**를 검증합니다. 두 동의 값은 서버에서 true를 요구하고 동의 시각을 저장합니다. 이는 사용자의 진술·업로드 소유권 검증이며 실제 발화자의 생체 신원을 확인하는 기능은 아닙니다. raw enrollment 샘플은 uploader만 조회할 수 있고 가족 owner도 다른 사람의 샘플은 다운로드할 수 없습니다. 가족 낭독 목적 recording과 구분합니다.
 
 Backend는 60~120초의 실제 private WAV를 읽어 sampleBase64/sampleContentType과 안정적인 서버 요청 ID를 AI HTTP 계약에 전달합니다. 비공개 샘플을 공개 URL로 바꾸지 않습니다. 등록·재시도는 각각 IP당 route 기준 60초10회로 제한합니다. 202는 DB에 저장된 작업의 접수 상태이며 state/errorCode를 확인해야 합니다. 응답에 adapterMode와 simulated를 명시하며 외부 voice ID·샘플 경로/ID는 노출하지 않습니다. 조회 중 AI가 시간 초과/503 등으로 상태를 확인할 수 없으면 503 `VOICE_LOOKUP_FAILED`를 반환하고 저장된 목소리 상태는 유지합니다. 확인된 404만 `failed`로 반영합니다. AI가 확정한 `SAMPLE_TOO_SHORT`, `SAMPLE_NOT_SPEECH`, `QUOTA_EXCEEDED` 등 안전한 실패 코드는 앱 안내에 전달합니다.
 
-state: registering/pending/ready/failed/deletion_pending/deletion_failed/deleted. 같은 사용자·가족·키/내용은 하나만 만들며 다른 내용이나 철회된 키 재사용은 409입니다. 가족별 본인의 미삭제 profile은 하나만 유지합니다. register/refresh/delete는 operation token·삭제 lease를 사용하고 HTTP 호출 중 긴 DB 트랜잭션을 유지하지 않습니다. 샘플 삭제 또는 가족 멤버 제거 trigger는 즉시 revoked_at/generation을 갱신해 재사용을 차단하고 deletion_pending을 남깁니다. 제거된 사람도 본인 profile 상태 확인과 privacy 삭제는 할 수 있습니다.
+state: registering/pending/ready/failed/deletion_pending/deletion_failed/deleted. 같은 사용자·가족·키/내용은 하나만 만들며 다른 내용이나 철회된 키 재사용은 409입니다. 다른 내용이면 `IDEMPOTENCY_CONFLICT`, 그 키로 등록했던 목소리가 삭제·철회됐으면 `ALREADY_DELETED`입니다(새 녹음과 새 키로 등록). 가족별 본인의 미삭제 profile은 하나만 유지합니다. register/refresh/delete는 operation token·삭제 lease를 사용하고 HTTP 호출 중 긴 DB 트랜잭션을 유지하지 않습니다. 샘플 삭제 또는 가족 멤버 제거 trigger는 즉시 revoked_at/generation을 갱신해 재사용을 차단하고 deletion_pending을 남깁니다. 제거된 사람도 본인 profile 상태 확인과 privacy 삭제는 할 수 있습니다.
 
 외부 ID를 알면 DELETE voices/:id를 사용하고 등록 응답을 잃었으면 DELETE voice-registrations/:requestKey로 취소합니다. 제공자는 취소 후 늦은 등록을 금지하고 산출물을 제거해야 합니다. Backend는 실제 삭제 확인 후에만 deleted로 기록하고 실패 시 errorCode와 deletion_failed를 남깁니다. 실제 HTTP profile을 Mock 모드로 전환해 가짜 삭제 성공을 반환하지 않습니다. Mock profile은 외부 산출물이 없는 시뮬레이션으로 구분합니다.
 

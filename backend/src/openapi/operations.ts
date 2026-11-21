@@ -25,7 +25,7 @@ export const operationContracts: Record<string, OperationContract> = {
     '로그인·가입 기능과 약관 조회',
     '로그인 전 기능 활성 상태와 현재 약관 문서 id·URL·버전을 조회합니다. 수업용 기본 설정에서는 문서 없이도 신규 가입이 가능합니다. AUTH_REQUIRE_POLICY_DOCUMENTS=true인 공개 모드에서 문서가 비면 신규 이메일·Google 가입만 비활성화하며 기존 로그인은 유지합니다. Google web client ID는 공개 식별자이며 비밀 키가 아닙니다.',
     'AuthOptions',
-    { 429: '인증 요청 횟수 초과' },
+    { 429: '분당 60회로 제한됩니다.' },
   ],
   IdentityController_challenge: [
     'Google 로그인용 일회용 nonce 발급',
@@ -59,17 +59,15 @@ export const operationContracts: Record<string, OperationContract> = {
     '내 로그인 수단 조회',
     '비밀번호 로그인 가능 여부와 Google 연결 여부를 확인합니다. Google 신규 계정은 비밀번호가 없으므로 탈퇴 시 새 Google 토큰으로 재인증하거나 비밀번호 재설정 후 비밀번호를 사용할 수 있습니다.',
     'AuthMethods',
-    { 429: '인증 요청 횟수 초과' },
   ],
   IdentityController_consents: [
     '내 약관 동의 이력',
     '내가 제출한 약관별 id·버전·동의 여부·서버 기록 시각·문서 URL을 조회합니다. 과거 계정의 동의를 추정하여 생성하지 않습니다.',
     'PolicyHistory',
-    { 429: '인증 요청 횟수 초과' },
   ],
   IdentityController_consent: [
     '현재 약관 동의 기록',
-    'auth/options에서 받은 현재 문서별 버전과 동의 여부를 보냅니다. 필수 문서는 true, 선택 문서는 실제 선택을 기록하며 이전 이력을 덮어쓰지 않습니다.',
+    'auth/options에서 받은 현재 문서별 버전과 동의 여부를 보냅니다. 필수 문서는 true, 선택 문서는 실제 선택을 기록하며 이전 이력을 덮어쓰지 않습니다. 같은 문서·버전에 대해 가장 최근 기록과 같은 선택을 다시 보내면 이력에 줄을 추가하지 않으므로, 응답을 받지 못해 다시 보내도 안전합니다.',
     'PolicyHistory',
     { 503: 'POLICY_NOT_CONFIGURED', 429: '인증 요청 횟수 초과' },
   ],
@@ -112,7 +110,10 @@ export const operationContracts: Record<string, OperationContract> = {
     '초대받은 가족 미리보기',
     '로그인 후 토큰을 body에 전달합니다. 가족명·부여될 권한·만료 시각만 확인하며 토큰을 소모하거나 가입하지 않습니다. 참여 버튼에서 accept를 호출하면 만료·취소·사용 여부를 다시 검증합니다. 기존 구성원의 권한은 초대 수락으로 바뀌지 않습니다.',
     'InvitePreview',
-    { 429: '미리보기는 분당 10회로 제한됩니다.' },
+    {
+      404: 'FAMILY_NOT_FOUND: 알 수 없거나 만료·취소·사용된 초대, 또는 발급한 사람이 더 이상 owner가 아닌 초대',
+      429: '미리보기는 분당 10회로 제한됩니다.',
+    },
   ],
   ProfileController_extended: [
     '내 보호자 프로필 조회',
@@ -258,7 +259,10 @@ export const operationContracts: Record<string, OperationContract> = {
     '가족 초대 수락',
     '로그인 후 받은 초대 token을 보냅니다. 만료·취소·다른 사용자에게 사용된 초대는 수락할 수 없습니다. 발급한 사람이 더 이상 그 가족의 owner가 아닌 초대도 404입니다.',
     'AcceptedInvite',
-    conflict,
+    {
+      404: 'FAMILY_NOT_FOUND: 알 수 없거나 취소된 초대, 또는 발급한 사람이 더 이상 owner가 아닌 초대',
+      409: 'INVITE_USED(다른 사용자가 사용), INVITE_EXPIRED 또는 FAMILY_MEMBER_LIMIT(가족 20명)',
+    },
   ],
   ChildrenController_children: [
     '아이 목록',
@@ -303,6 +307,7 @@ export const operationContracts: Record<string, OperationContract> = {
     '준비물 변경',
     '이름 또는 available 중 변경할 필드만 보냅니다. null은 허용하지 않습니다.',
     'Supply',
+    { 409: 'SUPPLY_EXISTS: 같은 이름의 준비물이 이미 있음' },
   ],
   ChildrenController_supplyRemove: [
     '준비물 삭제',
@@ -327,6 +332,7 @@ export const operationContracts: Record<string, OperationContract> = {
       ...conflict,
       413: '파일 또는 multipart 크기 제한 초과',
       429: '업로드 요청은 분당 10회로 제한됩니다.',
+      503: 'MEDIA_UNAVAILABLE: 같은 키의 재전송에서 저장된 파일을 확인하지 못함. 잠시 뒤 같은 키로 다시 보내세요.',
     },
   ],
   MediaController_metadata: [
@@ -338,18 +344,24 @@ export const operationContracts: Record<string, OperationContract> = {
     '비공개 파일 다운로드',
     'Bearer 인증이 필요한 바이너리 응답입니다. image 목적은 image/webp, voice/recording은 audio/wav입니다. JSON으로 파싱하지 말고 Blob/바이트로 처리하세요. image·recording 응답에는 ETag와 Cache-Control: private, no-cache가 있습니다. 받은 ETag를 If-None-Match로 보내면 권한을 다시 확인한 뒤 본문 없는 304를 받습니다. voice(목소리 등록 녹음)는 no-store이며 ETag가 없습니다.',
     'binary',
+    {
+      503: 'MEDIA_UNAVAILABLE: 저장소에서 파일을 읽지 못함. 잠시 뒤 다시 시도하세요.',
+    },
   ],
   MediaController_remove: [
     '파일 삭제',
     '업로드한 사용자 또는 가족 owner가 삭제합니다. 업로드한 사용자는 가족을 나간 뒤에도 자기 파일을 삭제할 수 있습니다. 관련 음성 권한과 동화 합성 결과가 무효화될 수 있습니다.',
     undefined,
-    { 503: '파일 물리 삭제 실패; 접근 차단 후 재처리 필요' },
+    {
+      403: 'MEDIA_OWNER_REQUIRED: 업로드한 사용자나 가족 owner가 아님',
+      503: 'MEDIA_UNAVAILABLE: 파일 물리 삭제 실패; 접근은 이미 차단됐고 같은 DELETE로 다시 시도할 수 있음',
+    },
   ],
   PlayController_recommend: [
     '아이 맞춤 놀이 추천',
     '아이 월령·시간·공간·준비물에 맞는 규칙 기반 추천을 최대 3개 생성합니다. materials를 생략하면 가족의 available 준비물을 사용하며 []는 준비물 없음을 뜻합니다. AI 연동 없이 동작합니다.',
     'PlayRecommendation',
-    conflict,
+    { ...conflict, 429: '추천 요청은 분당 30회로 제한됩니다.' },
   ],
   PlayController_get: [
     '저장된 놀이 추천 조회',
@@ -365,7 +377,9 @@ export const operationContracts: Record<string, OperationContract> = {
     '가족 활동 기록',
     activity,
     'Activity',
-    conflict,
+    {
+      409: 'IDEMPOTENCY_CONFLICT(같은 키에 다른 내용) 또는 ALREADY_DELETED(이 키로 만든 기록이 이미 삭제됨. 같은 키로는 되살리지 않으므로 새 idempotencyKey를 사용)',
+    },
   ],
   ActivitiesController_list: [
     '가족 활동 목록',
@@ -446,8 +460,9 @@ export const operationContracts: Record<string, OperationContract> = {
     '먼저 purpose=voice로 본인의 60~120초 PCM 16비트 모노 WAV를 업로드하세요. sampleMediaId와 consent=true, shareWithFamily=true가 필요합니다. 202는 접수 상태이며 ready가 될 때까지 조회하세요.',
     'Voice',
     {
-      403: '음성 소유자만 본인이 업로드한 샘플을 등록할 수 있습니다.',
-      ...conflict,
+      403: 'OWN_VOICE_SAMPLE_REQUIRED: 본인이 업로드한 준비된 샘플만 등록할 수 있습니다. 삭제한 목소리의 샘플은 함께 삭제되므로 새로 업로드해야 합니다.',
+      409: 'IDEMPOTENCY_CONFLICT(같은 키에 다른 내용), VOICE_EXISTS(이미 등록된 목소리가 있음) 또는 ALREADY_DELETED(이 키로 등록했던 목소리가 삭제됨. 새 샘플과 새 키로 등록)',
+      429: '등록 요청은 분당 10회로 제한됩니다.',
       ...ai,
     },
   ],
@@ -458,8 +473,11 @@ export const operationContracts: Record<string, OperationContract> = {
   ],
   VoicesController_get: [
     '음성 처리 상태 조회',
-    '비동기 등록·삭제 상태를 조회합니다. 합성에는 ready 상태의 유효한 음성만 사용할 수 있습니다.',
+    '비동기 등록·삭제 상태를 조회합니다. 합성에는 ready 상태의 유효한 음성만 사용할 수 있습니다. 120초 넘게 registering에 머문 등록은 failed/TIMEOUT으로 바뀝니다.',
     'Voice',
+    {
+      503: 'VOICE_LOOKUP_FAILED: AI 서비스에서 상태를 확인하지 못함. 저장된 상태는 그대로이며 잠시 뒤 다시 조회하세요.',
+    },
   ],
   VoicesController_retry: [
     '음성 등록 재시도',
@@ -467,23 +485,25 @@ export const operationContracts: Record<string, OperationContract> = {
     'Voice',
     {
       403: 'VOICE_OWNER_REQUIRED: 본인 음성만 등록 재시도 가능',
-      ...version,
+      409: 'VOICE_RETRY_NOT_ALLOWED: failed가 아니거나, 샘플이 없거나, 같은 녹음으로는 성공할 수 없는 실패',
+      429: '재시도 요청은 분당 10회로 제한됩니다.',
       ...ai,
     },
   ],
   VoicesController_remove: [
     '음성 삭제·동의 철회',
-    '소유자 또는 가족 owner가 음성 사용을 즉시 철회하고 외부 음성 삭제를 요청합니다. 200에도 JSON 상태를 반환합니다. 삭제 실패는 503이며 서버 재처리 대상입니다.',
+    '소유자 또는 가족 owner가 음성 사용을 즉시 철회하고 외부 음성 삭제를 요청합니다. 요청이 받아들여지면 항상 200과 현재 상태를 반환합니다. state가 deleted면 외부 음성과 등록 녹음까지 삭제가 끝난 것이고, deletion_pending·deletion_failed면 사용은 이미 철회됐으며 외부 삭제가 남아 서버가 다시 시도합니다(같은 DELETE를 다시 보내도 됩니다). 이전에는 이 경우 503 VOICE_DELETE_FAILED였습니다.',
     'Voice',
-    {
-      503: 'VOICE_DELETE_PENDING 등: 음성 사용은 철회되었으나 물리 삭제가 완료되지 않음',
-    },
   ],
   StoryJobsController_create: [
     '동화 음성 합성 요청',
     '동화 전체 배역과 각 구성원의 ready 음성이 필요합니다. 202로 작업을 반환하며 GET /story-jobs/{id}로 상태를 조회합니다. simulated=true인 결과에는 재생 가능한 음성이 없습니다. 같은 배역의 진행 중·완료·partial 작업이 있으면 그 작업을 돌려줍니다. 완성된 문장이 없는 failed 작업은 새 idempotencyKey에 돌려주지 않고 invalidated(errorCode=SUPERSEDED)로 바꾼 뒤 새 작업을 만듭니다. 같은 idempotencyKey의 재전송은 원래 작업을 돌려줍니다.',
     'StoryJob',
-    { ...conflict, ...ai },
+    {
+      409: 'READY_CAST_VOICES_REQUIRED(모든 배역에 ready 목소리가 필요), STORY_UNAVAILABLE 또는 IDEMPOTENCY_CONFLICT',
+      429: '합성 요청은 분당 20회로 제한됩니다.',
+      ...ai,
+    },
   ],
   StoryJobsController_get: [
     '합성 작업 상태 조회',
@@ -494,7 +514,11 @@ export const operationContracts: Record<string, OperationContract> = {
     '실패 문장 합성 재시도',
     '새 idempotencyKey를 보내 실패한 문장만 재시도합니다. 최대 3차 시도까지 가능하며 무효화된 작업은 새로 생성해야 합니다. 409 RETRY_LIMIT 뒤에는 새 idempotencyKey로 합성 요청을 다시 보내면 새 작업이 만들어집니다.',
     'StoryJob',
-    { ...version, ...ai },
+    {
+      409: 'RETRY_LIMIT(이 작업의 재시도를 모두 사용) 또는 STORY_JOB_INVALIDATED(무효화된 작업; 새로 생성)',
+      429: '재시도 요청은 분당 20회로 제한됩니다.',
+      ...ai,
+    },
   ],
   StoryPlaybackController_start: [
     '동화 읽기 시작',
@@ -521,13 +545,13 @@ export const operationContracts: Record<string, OperationContract> = {
   ],
   StoryPlaybackController_recording: [
     '문장별 가족 녹음 등록',
-    'purpose=recording 미디어를 먼저 업로드하고 sentenceId, mediaId, shareWithFamily=true를 보냅니다. 본인이 업로드한 파일만 등록할 수 있습니다.',
+    'purpose=recording 미디어를 먼저 업로드하고 sentenceId, mediaId, shareWithFamily=true를 보냅니다. 본인이 업로드한 파일만 등록할 수 있습니다. 한 사람이 한 문장에 가지는 녹음은 하나입니다. 같은 문장을 다시 녹음해 등록하면 이전 녹음은 목록에서 빠지고 그 파일도 삭제됩니다.',
     'CreatedId',
     conflict,
   ],
   StoryPlaybackController_recordings: [
     '문장별 가족 녹음 목록',
-    '현재 문장 내용과 일치하는 공유 동의된 녹음을 조회합니다. mediaId로 비공개 파일 다운로드 API를 호출하세요.',
+    '현재 문장 내용과 일치하는 공유 동의된 녹음을 최신순으로 조회합니다. 사람·문장마다 하나만 있습니다(이 규칙 이전에 남은 중복은 최신 것이 먼저 옵니다). mediaId로 비공개 파일 다운로드 API를 호출하세요.',
     'StoryRecording[]',
   ],
   StoryPlaybackController_remove: [
@@ -536,7 +560,7 @@ export const operationContracts: Record<string, OperationContract> = {
   ],
   AccountsController_remove: [
     '회원 탈퇴',
-    '현재 password 또는 새 Google idToken·challengeId 중 하나와 confirm=true로 재인증합니다. Google 토큰은 이 계정에 연결된 subject와 일치해야 합니다. 세션은 즉시 폐기됩니다. 다른 구성원이 있는 가족의 마지막 owner는 권한을 이전해야 합니다. 응답의 id와 receipt를 보관하여 삭제 상태를 조회하세요.',
+    '현재 password 또는 새 Google idToken·challengeId 중 하나와 confirm=true로 재인증합니다. Google 토큰은 이 계정에 연결된 subject와 일치해야 합니다. 세션은 즉시 폐기됩니다. 다른 구성원이 있는 가족의 마지막 owner는 권한을 이전해야 합니다. 응답의 id와 receipt를 보관하여 삭제 상태를 조회하세요. 계정은 이 요청에서 바로 삭제되고, 파일·외부 음성 정리는 최대 10초까지만 기다린 뒤 응답합니다. 정리가 남았으면 state가 pending이며 서버가 이어서 처리합니다. receipt는 이 응답에만 있고 계정이 사라진 뒤에는 인증할 수 없으므로 같은 요청을 다시 보내 receipt를 받을 수는 없습니다(401).',
     'AccountDeletionReceipt',
     {
       401: 'INVALID_CREDENTIALS: 재인증 비밀번호 또는 Google 계정이 맞지 않음. 세션은 유지됩니다. 토큰 자체가 유효하지 않으면 INVALID_TOKEN',
@@ -626,11 +650,10 @@ export const operationContracts: Record<string, OperationContract> = {
   ],
   ReviewInteractionsController_remove: [
     '내 후기 삭제',
-    '작성자가 현재 version을 query로 전달합니다. 공개 접근은 즉시 철회됩니다. 이미지 물리 삭제 실패 시 503이며 서버에서 재처리합니다.',
+    '작성자가 현재 version을 query로 전달합니다. 공개 접근은 즉시 철회되고 204를 반환합니다. 이미지 파일을 바로 지우지 못해도 삭제는 완료된 것이며 남은 파일은 서버가 다시 지웁니다(이전에는 이 경우 503 PUBLIC_MEDIA_DELETE_PENDING이었습니다).',
     undefined,
     {
       ...version,
-      503: 'PUBLIC_MEDIA_DELETE_PENDING: 공개 접근 철회 후 이미지 삭제 재처리 필요',
       429: '후기 상호작용 요청 횟수 초과',
     },
   ],

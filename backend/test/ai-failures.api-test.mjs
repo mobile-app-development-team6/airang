@@ -375,7 +375,7 @@ describe('what the backend answers when the AI service misbehaves', () => {
   });
 
   it.each(Object.keys(faults))(
-    'voice deletion, AI answer %s: 503, use is revoked at once and the deletion is finished later',
+    'voice deletion, AI answer %s: 200 with deletion_failed, use is revoked at once and the deletion is finished later',
     async (kind) => {
       // One voice per case: a deleted voice takes its recording with it.
       if ((await stored('voice_profiles', voice.id)).state === 'deleted') {
@@ -389,8 +389,8 @@ describe('what the backend answers when the AI service misbehaves', () => {
         });
       }
       fault = { on: 'DELETE /v1/voices/:id', kind };
-      const answer = await api('delete', `/voices/${voice.id}`).expect(503);
-      expect(answer.body.code).toBe('VOICE_DELETE_FAILED');
+      const answer = await api('delete', `/voices/${voice.id}`).expect(200);
+      expect(answer.body.state).toBe('deletion_failed');
       const row = await stored('voice_profiles', voice.id);
       expect(row.state).toBe('deletion_failed');
       expect(row.revoked_at).not.toBeNull();

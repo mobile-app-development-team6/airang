@@ -27,10 +27,9 @@ describe('public media erasure survives failures, source withdrawal and account 
     await rename(path, saved);
     await mkdir(path);
     try {
-      const response = await ctx
-        .auth('delete', `/reviews/${review.id}?version=2`)
-        .expect(503);
-      expect(response.body.code).toBe('PUBLIC_MEDIA_DELETE_PENDING');
+      // The review is gone for everyone at once, so the delete succeeds even
+      // though the file could not be removed yet.
+      await ctx.auth('delete', `/reviews/${review.id}?version=2`).expect(204);
       await request(ctx.http).get(imageUrl).expect(404);
       const [pending] = await ctx.source.query(
         'SELECT state,error_code FROM public_media_deletions WHERE storage_key=$1',
