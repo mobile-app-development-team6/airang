@@ -5,6 +5,8 @@ import androidx.core.content.edit
 import java.security.MessageDigest
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -24,32 +26,64 @@ internal class AccountRepository(context: Context, private val api: HostedApi) {
     private val prefs = context.getSharedPreferences("hosted-account-ui", Context.MODE_PRIVATE)
     private var visibleInvite: Invite? = null
 
-    suspend fun load(userSelection: String? = null): AccountData {
-        val user = JSONObject(api.request("GET", "users/me/profile"))
-        val userId = user.getString("id")
-        val settings = JSONObject(api.request("GET", "users/me/settings"))
-        val methods = JSONObject(api.request("GET","users/me/auth-methods"))
-        val me = Account(userId, user.getString("displayName"), user.getString("email"),
-            Settings(settings.getBoolean("notificationsEnabled"), settings.getBoolean("weeklyReportEnabled"), settings.getString("locale")),user.optString("addressAs"),user.optString("neighborhood"),methods.getBoolean("passwordEnabled"),methods.getBoolean("googleLinked"))
-        val families = JSONArray(api.request("GET", "families")).rows().map {
-            Family(it.getString("id"), it.getString("name"), it.getString("role") == "owner")
+    // Restore the local draft owner even when a cold start cannot reach the profile API.
+    fun rememberSessionUser(sessionId: String, user: String) {
+        val key = "session-user/$sessionId"
+        if (prefs.getString(key, null) != user) prefs.edit { putString(key, user) }
+    }
+
+    fun forgetSessionUser(sessionId: String?): String? {
+        if (sessionId == null) return null
+        val key = "session-user/$sessionId"
+        val user = prefs.getString(key, null) ?: return null
+        prefs.edit { remove(key) }
+        return user
+    }
+
+    suspend fun load(userSelection: String? = null): AccountData = coroutineScope {
+        val profile = async { JSONObject(api.request("GET", "users/me/profile")) }
+        val options = async { JSONObject(api.request("GET", "users/me/settings")) }
+        val authMethods = async { JSONObject(api.request("GET", "users/me/auth-methods")) }
+        val memberships = async {
+            JSONArray(api.request("GET", "families")).rows().map {
+                Family(it.getString("id"), it.getString("name"), it.getString("role") == "owner")
+            }
         }
+
+        val user = profile.await()
+        val userId = user.getString("id")
+        val families = memberships.await()
         val preferred = userSelection ?: prefs.getString("family/$userId", null)
         val family = families.find { it.id == preferred } ?: families.firstOrNull()
         val details = family?.let {
             val path = "families/${it.id}"
-            val members = JSONObject(api.request("GET", path)).getJSONArray("members").rows().map { row ->
-                Member(row.getString("userId"), row.getString("displayName"), row.getString("role") == "owner")
+            val members = async {
+                JSONObject(api.request("GET", path)).getJSONArray("members").rows().map { row ->
+                    Member(row.getString("userId"), row.getString("displayName"), row.getString("role") == "owner")
+                }
             }
-            val children = JSONArray(api.request("GET", "$path/children")).rows().map { row -> Child(row.getString("id"), row.getString("nickname"), row.getString("birthDate")) }
-            val supplies = JSONArray(api.request("GET", "$path/supplies")).rows().map { row -> Supply(row.getString("id"), row.getString("name"), row.getBoolean("available")) }
+            val children = async {
+                JSONArray(api.request("GET", "$path/children")).rows().map { row ->
+                    Child(row.getString("id"), row.getString("nickname"), row.getString("birthDate"))
+                }
+            }
+            val supplies = async {
+                JSONArray(api.request("GET", "$path/supplies")).rows().map { row ->
+                    Supply(row.getString("id"), row.getString("name"), row.getBoolean("available"))
+                }
+            }
             val saved = prefs.getString("invite/$userId/${it.id}", null)?.let(::JSONObject)
             val invite = saved?.let { row -> visibleInvite?.takeIf { item -> item.id == row.getString("id") }
                 ?: Invite(row.getString("id"), row.getString("expiresAt")) }
-            FamilyDetails(it, members, children, supplies, invite)
+            FamilyDetails(it, members.await(), children.await(), supplies.await(), invite)
         }
+        val settings = options.await()
+        val methods = authMethods.await()
+        val me = Account(userId, user.getString("displayName"), user.getString("email"),
+            Settings(settings.getBoolean("notificationsEnabled"), settings.getBoolean("weeklyReportEnabled"), settings.getString("locale")),
+            user.optString("addressAs"), user.optString("neighborhood"), methods.getBoolean("passwordEnabled"), methods.getBoolean("googleLinked"))
         prefs.edit { putString("family/$userId", family?.id) }
-        return AccountData(me, families, details)
+        AccountData(me, families, details)
     }
 
     private suspend fun create(user: String, path: String, payload: JSONObject): JSONObject = withContext(Dispatchers.IO) {

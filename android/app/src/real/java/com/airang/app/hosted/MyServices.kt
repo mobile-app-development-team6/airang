@@ -16,32 +16,68 @@ internal class MyServices(private val api: HostedApi, private val request: (susp
     var cursor by mutableStateOf<String?>(null)
     var listKind by mutableStateOf<String?>(null)
         private set
-    fun clear() { saved.clear(); items = null; cursor = null; listKind = null }
+    // Both favorite APIs order by content ID. Retain server-issued page boundaries to avoid
+    // scanning earlier pages again; membership itself is always checked against fresh data.
+    private val pageCursors = mutableMapOf<String?, java.util.TreeMap<String, String>>()
+    private var revision = 0L
+    fun clear() {
+        revision++
+        saved.clear()
+        pageCursors.clear()
+        items = null
+        cursor = null
+        listKind = null
+    }
+    private fun rememberCursor(kind: String?, rows: List<JSONObject>, next: String?) {
+        if (next != null && rows.isNotEmpty()) {
+            pageCursors.getOrPut(if (familyId == null) kind else null) { java.util.TreeMap() }[rows.last().getString("id")] = next
+        }
+    }
     private suspend fun page(kind: String?, after: String?): JSONObject {
         val query = "$base?limit=50" + (kind?.takeIf { familyId == null }?.let { "&kind=$it" } ?: "") +
             (after?.let { "&cursor=${Uri.encode(it)}" } ?: "")
         return JSONObject(api.request("GET", query))
     }
-    fun list(more: Boolean = false, kind: String? = listKind) = request {
-        val response = page(kind, if (more) cursor ?: return@request else null)
+    fun openList() {
+        listKind = null
+        items = null
+        cursor = null
+    }
+    suspend fun list(more: Boolean = false, kind: String? = listKind) {
+        val startRevision = revision
+        val response = page(kind, if (more) cursor ?: return else null)
+        if (revision != startRevision) return
         val rows = response.getJSONArray("items").rows()
         listKind = kind
         items = if (more) (items.orEmpty() + rows).distinctBy { it.getString("id") } else rows
         rows.forEach { saved[it.getString("id")] = true }
         cursor = response.textOrNull("nextCursor")
+        rememberCursor(kind, rows, cursor)
     }
-    fun check(id: String, kind: String) = request {
-        var after: String? = null
-        do {
-            val r = page(kind, after)
-            if (r.getJSONArray("items").rows().any { it.getString("id") == id }) { saved[id] = true; return@request }
-            after = r.textOrNull("nextCursor")
-        } while (after != null)
-        saved[id] = false
+    suspend fun check(id: String, kind: String) {
+        val startRevision = revision
+        val scope = if (familyId == null) kind else null
+        var after = pageCursors[scope]?.lowerEntry(id)?.value
+        val visited = mutableSetOf<String?>()
+        while (visited.add(after)) {
+            val response = page(kind, after)
+            if (revision != startRevision) return
+            val rows = response.getJSONArray("items").rows()
+            val next = response.textOrNull("nextCursor")
+            rememberCursor(kind, rows, next)
+            val found = rows.any { it.getString("id") == id }
+            if (found || next == null || rows.lastOrNull()?.getString("id")?.let { it >= id } == true) {
+                saved[id] = found
+                return
+            }
+            after = next
+        }
+        throw java.io.IOException("Invalid favorites cursor")
     }
     fun restore(row: JSONObject) = request {
         val id = row.getString("id")
         api.request("PUT", "$base/$id")
+        revision++
         saved[id] = true
         if (listKind == null || listKind == row.optString("kind")) {
             items = (items.orEmpty() + row).distinctBy { it.getString("id") }.sortedBy { it.getString("id") }
@@ -49,6 +85,7 @@ internal class MyServices(private val api: HostedApi, private val request: (susp
     }
     fun toggle(id: String, add: Boolean) = request {
         api.request(if (add) "PUT" else "DELETE", "$base/$id")
+        revision++
         saved[id] = add
         if (!add) items = items?.filterNot { it.getString("id") == id }
     }

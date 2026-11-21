@@ -12,7 +12,8 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import org.json.JSONObject
 
-internal class Tokens(val access: String, val refresh: String, val expiresAt: Long)
+internal class Tokens(val access: String, val refresh: String, val expiresAt: Long,
+    val sessionId: String = java.util.UUID.randomUUID().toString())
 internal interface SessionStore {
     fun load(): Tokens?
     fun save(tokens: Tokens)
@@ -48,11 +49,13 @@ internal class SessionVault(context: Context) : SessionStore {
         }
     }
     override fun load(): Tokens? = readEncrypted()?.takeIf { it.has("access") }?.let {
-        Tokens(it.getString("access"), it.getString("refresh"), it.getLong("expiry"))
+        // Older vaults have no session ID. Keep a stable ID until their next rotation.
+        Tokens(it.getString("access"), it.getString("refresh"), it.getLong("expiry"),
+            it.textOrNull("sessionId") ?: java.util.UUID.nameUUIDFromBytes(it.getString("refresh").toByteArray()).toString())
     }
     fun deletion(): JSONObject? = readEncrypted()?.optJSONObject("deletion")
     fun saveDeletion(row: JSONObject) = writeEncrypted(json("deletion" to row))
-    override fun save(tokens: Tokens) = writeEncrypted(json("access" to tokens.access, "refresh" to tokens.refresh, "expiry" to tokens.expiresAt))
+    override fun save(tokens: Tokens) = writeEncrypted(json("access" to tokens.access, "refresh" to tokens.refresh, "expiry" to tokens.expiresAt, "sessionId" to tokens.sessionId))
     private fun writeEncrypted(payload: JSONObject) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
         check(cipher.iv.size == 12)

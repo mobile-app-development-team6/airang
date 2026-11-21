@@ -1,6 +1,17 @@
+import java.net.URI
+import java.security.MessageDigest
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
+}
+
+val productionApi = "https://airang-backend-7m7p.onrender.com/api/v1"
+val apiBase = providers.gradleProperty("airangApiBaseUrl").orElse(productionApi).get().trim().trimEnd('/')
+val endpoint = URI(apiBase)
+require(endpoint.scheme == "https" && !endpoint.host.isNullOrBlank() &&
+    endpoint.userInfo == null && endpoint.query == null && endpoint.fragment == null) {
+    "airangApiBaseUrl must be an HTTPS base URL including the API path (e.g. /api/v1)"
 }
 
 android {
@@ -28,6 +39,13 @@ android {
         create("real") {
             dimension = "data"
             buildConfigField("Boolean", "MOCK_MODE", "false")
+            buildConfigField("String", "API_BASE_URL", "\"$apiBase\"")
+            if (apiBase != productionApi) {
+                // An alternate server must have its own sessions, cached records and URI grants.
+                val id = MessageDigest.getInstance("SHA-256").digest(apiBase.toByteArray())
+                    .take(6).joinToString("") { "%02x".format(it) }
+                applicationIdSuffix = ".env$id"
+            }
             resValue("string", "app_name", "AIRANG")
         }
     }

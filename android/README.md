@@ -58,6 +58,14 @@ adb shell am start -n com.airang.app.mock/com.airang.app.MainActivity
 adb shell am start -n com.airang.app/com.airang.app.MainActivity
 ```
 
+Real API와 공개 후기 사진은 같은 빌드 설정을 사용합니다. 스테이징 빌드는 해당 서버 주소와 API 경로를 지정해 만듭니다.
+
+```sh
+./gradlew :app:assembleRealDebug -PairangApiBaseUrl=https://staging.example.org/api/v1
+```
+
+기본값은 기존 배포 서버입니다. 다른 HTTPS 주소를 지정하면 별도 앱 ID로 설치되므로 환경마다 계정 세션과 로컬 데이터를 따로 사용합니다. 스테이징에서 Google 로그인을 사용하려면 해당 앱 ID와 서명에 맞는 OAuth 클라이언트 설정이 필요합니다.
+
 APK는 `app/build/outputs/apk/{mock,real}/debug/`, Lint 보고서는 `app/build/reports/`에 생성됩니다.
 Windows에서는 `./gradlew` 대신 `gradlew.bat`를 사용합니다.
 
@@ -110,6 +118,10 @@ adb shell am instrument -w com.airang.app.mock.test/androidx.test.runner.Android
 ```
 
 `-r` 설치는 기존 앱 데이터를 유지합니다. 사용 중인 기기에서는 테스트 전 APK를 별도로 보관하거나 전용 테스트 에뮬레이터를 사용하세요. `connectedMockDebugAndroidTest`는 앱 설치·제거를 관리하므로 개인 기록이 있는 기기 대신 전용 기기에서 실행합니다.
+
+전체 기기 테스트는 전용 기기에서 `:app:connectedRealDebugAndroidTest`와 `:app:connectedMockDebugAndroidTest`를 각각 실행합니다. `androidTest`에는 공통 화면 테스트, `androidTestReal`과 `androidTestMock`에는 해당 모드의 테스트가 있습니다.
+
+Mock 동화 화면 테스트에서 PNG 캡처도 저장하려면 계측 실행에 `-e captureStoryScreens true`를 추가합니다.
 
 Real 세션 회귀 테스트는 `:app:connectedRealDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.airang.app.hosted.HostedSessionTest`로 실행합니다. 배포 환경 쓰기 검증은 로그아웃된 전용 테스트 기기에서만 다음과 같이 실행합니다. 이 명령은 임시 계정·가족으로 서버 데이터를 생성하고, 테스트가 끝나면 계정 삭제 영수증의 완료 상태를 확인합니다.
 

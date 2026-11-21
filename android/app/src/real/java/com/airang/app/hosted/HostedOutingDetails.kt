@@ -73,9 +73,27 @@ internal val outingDetailRoutes = mapOf("place" to OutingScreen.PLACE, "visit" t
                 ReviewDetailContent(reviewAuthor(review), review.getString("title"), "부모 후기", review.getString("body")) {
                     review.optJSONArray("images")?.rows().orEmpty().forEach { ServerPhoto(it.getString("id"), f, public = true) }
                     val voted = o.helpfulVote
-                PrimaryButton("${if (voted == true) "✓ " else ""}도움 됐어요  ${review.getInt("helpfulCount")}", { o.helpful(voted != true) },
-                        enabled = !busy, secondary = true, tag = "outing_helpful")
-                    if (voted == null) PrimaryButton("내 반응 취소", { o.helpful(false) }, enabled = !busy, secondary = true)
+                    val count = review.getInt("helpfulCount")
+                    var chooseReaction by remember(review.getString("id")) { mutableStateOf(false) }
+                    val label = when (voted) {
+                        true -> "✓ 도움 됐어요  $count"
+                        false -> "도움 됐어요  $count"
+                        null -> "도움 반응 설정 · ${count}명"
+                    }
+                    PrimaryButton(label, {
+                        if (voted == null) chooseReaction = true else o.helpful(!voted)
+                    }, enabled = !busy, secondary = true, tag = "outing_helpful")
+                    if (chooseReaction) androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { chooseReaction = false },
+                        title = { AText("내 반응 설정", 18, true) },
+                        text = { AText("도움이 됐다고 표시하거나 기존 반응을 취소할 수 있어요.", 14) },
+                        confirmButton = { androidx.compose.material3.TextButton(onClick = {
+                            chooseReaction = false; o.helpful(true)
+                        }) { AText("도움 됐어요", 14) } },
+                        dismissButton = { androidx.compose.material3.TextButton(onClick = {
+                            chooseReaction = false; o.helpful(false)
+                        }) { AText("내 반응 취소", 14) } },
+                    )
                     WhiteCard(onClick = if (busy) null else ({ f.screen = "reportReview" })) { AText("후기 신고하기") }
                 }
             } ?: if (!busy) {

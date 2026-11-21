@@ -59,7 +59,7 @@ import com.airang.app.ui.*
             if (o.areas == null && !busy) PrimaryButton("지역 다시 불러오기", o::conditions, secondary = true)
             if (o.child.isNotBlank()) PrimaryButton("우리 가족 장소 추천", { o.search(true) }, enabled = !busy, secondary = true)
             if(o.district.isNotBlank() || o.neighborhood.isNotBlank()) PrimaryButton("동네 선택 초기화",o::resetArea,enabled=!busy,secondary=true)
-            PrimaryButton("가족이 찜한 장소", { f.sharedPlaces.list(); f.screen = "familyFavorites" }, enabled = !busy, secondary = true)
+            PrimaryButton("가족이 찜한 장소", { f.sharedPlaces.openList(); f.screen = "familyFavorites" }, enabled = !busy, secondary = true)
             Notice("동네를 기준으로 찾아봐요", "아이 연령·입장 조건은 장소 상세에서 확인해주세요. 이동시간과 유모차 이용 조건은 아직 제공하지 않아요.")
             PrimaryButton("직접 방문 기록", { o.visit(false) }, enabled = !busy && o.child.isNotBlank(), secondary = true)
             PrimaryButton("부모들의 후기", o::community, enabled = !busy, secondary = true)

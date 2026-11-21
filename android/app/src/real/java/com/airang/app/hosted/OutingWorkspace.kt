@@ -99,8 +99,8 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
     var recommended by mutableStateOf(false)
         private set
     var policy by mutableStateOf<Boolean?>(null)
-    private val helpfulVotes = mutableStateMapOf<String, Boolean>()
-    val helpfulVote get() = helpfulVotes[reviewId]
+    var helpfulVote by mutableStateOf<Boolean?>(null)
+        private set
     var publicReview by mutableStateOf<JSONObject?>(null)
     var preview by mutableStateOf<JSONObject?>(null)
 
@@ -197,7 +197,9 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
         reviewId = id
         publicReview = null
         f.screen = "public"
-        publicReview = f.get("public/reviews/$id")
+        val latest = f.get("public/reviews/$id")
+        helpfulVote = if (latest.getInt("helpfulCount") == 0) false else null
+        publicReview = latest
     }
     fun reviewAreaPlaces() = f.request {
         val area = checkNotNull(publicReview).getString("neighborhood")
@@ -250,12 +252,10 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
     fun helpful(add: Boolean) = f.request {
         val id = publicReview!!.getString("id")
         f.api.request(if (add) "PUT" else "DELETE", "reviews/$id/helpful")
-        helpfulVotes[id] = add
-        publicReview = try { f.get("public/reviews/$id") }
-        catch (e: ApiError) {
-            if (e.status == 404) publicReview = null
-            throw e
-        }
+        helpfulVote = add
+        // The write is confirmed, but its old total may no longer be accurate.
+        publicReview = null
+        publicReview = f.get("public/reviews/$id")
     }
     fun report(reason: String, details: String) = f.request {
         f.api.request("POST", "reviews/${publicReview!!.getString("id")}/reports", json("reason" to reason, "details" to details))

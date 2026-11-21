@@ -74,6 +74,7 @@ class StoryScreenTest {
     private fun click(text:String)=compose.onNodeWithText(text).performScrollTo().performClick()
     private fun primary()=compose.onNodeWithTag("story_primary").performClick()
     private fun shot(id:String) {
+        if (InstrumentationRegistry.getArguments().getString("captureStoryScreens") != "true") return
         compose.waitForIdle();compose.mainClock.advanceTimeBy(500)
         val file=File(app.filesDir,"issue64-screenshots/$id.png");file.parentFile!!.mkdirs()
         file.outputStream().use { compose.onNodeWithTag("screen_${vm.state.value.screen!!.specId}").captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG,100,it) }
