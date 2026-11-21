@@ -65,6 +65,7 @@ Session pooler는 IPv4 연결용이며 장기 실행 Nest/TypeORM과 migration�
 | --- | --- | --- |
 | `AI_TIMEOUT_MS`, `AI_REGISTER_TIMEOUT_MS`, `AI_RETRIES`, `AI_RETRY_BASE_MS` | 5000, 20000, 2, 25 | AI 서비스 호출 제한. [AI 계약](ai-contract.md) |
 | `AI_POLL_GRACE_SECONDS` | 120 | 동화 작업 상태 조회가 계속 실패할 때 실패로 바꾸기까지의 시간. [동화 작업](story-jobs.md) |
+| `AI_LINK_CHECK_SECONDS` | 30 | 링크가 살아 있는 끝난 작업을 AI 서비스에 다시 확인하는 주기. [동화 작업](story-jobs.md) |
 | `AI_AUDIO_CACHE_TTL_SECONDS`, `AI_MODEL_VERSION` | 300, `contract-v1` | [동화 작업](story-jobs.md) |
 | `GOOGLE_CLIENT_IDS`, `MAIL_PROVIDER`, `RESEND_API_KEY`, `MAIL_FROM`, `PASSWORD_RESET_URL` | 비활성 | Google 로그인과 비밀번호 재설정 메일. [외부 설정](identity-setup.md). `render.yaml`에는 없고 Render 대시보드에서 넣습니다 |
 | `TRUST_PROXY` | 0 | 아래 "요청 제한과 프록시" 참조 |
