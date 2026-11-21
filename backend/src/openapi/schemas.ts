@@ -326,6 +326,17 @@ export const responseSchemas: Record<string, SchemaObject> = {
     },
     '서버 응답 상태; 외부 AI 상태를 의미하지 않습니다.',
   ),
+  HealthReady: object(
+    {
+      status: { ...text('서버 상태', 'ok'), enum: ['ok'] },
+      service: {
+        ...text('서비스 이름', 'airang-backend'),
+        enum: ['airang-backend'],
+      },
+      database: { ...text('DB 응답 상태', 'ok'), enum: ['ok'] },
+    },
+    '서버와 DB가 요청을 처리할 수 있는 상태',
+  ),
   Family: object(
     { id: uuid('가족 UUID'), name: text('가족 이름', '우리 가족') },
     '가족',

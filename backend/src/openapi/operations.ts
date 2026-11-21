@@ -677,7 +677,16 @@ export const operationContracts: Record<string, OperationContract> = {
   ],
   HealthController_check: [
     '서버 상태 확인',
-    '인증 없이 서버의 기본 응답 상태를 확인합니다. DB·AI·스토리지 전체의 상태 점검 결과는 아닙니다.',
+    '인증 없이 서버의 기본 응답 상태를 확인합니다. DB·AI·스토리지 전체의 상태 점검 결과는 아닙니다. 호스팅의 health check는 이 경로를 사용합니다.',
     'Health',
+  ],
+  HealthController_ready: [
+    '서버와 DB 준비 상태 확인',
+    '인증 없이 호출합니다. DB가 2초 안에 응답하면 200, 아니면 503입니다. 호스팅의 health check로 쓰지 마세요. DB가 잠시 느릴 때 정상 프로세스가 재시작됩니다. AI·스토리지 상태는 포함하지 않습니다.',
+    'HealthReady',
+    {
+      503: 'DATABASE_UNAVAILABLE: DB가 응답하지 않음',
+      429: '분당 30회로 제한됩니다.',
+    },
   ],
 };
