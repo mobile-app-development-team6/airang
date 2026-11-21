@@ -8,6 +8,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.runInterruptible
@@ -25,6 +26,29 @@ internal const val HOSTED_API_BASE = com.airang.app.BuildConfig.API_BASE_URL
 internal fun json(vararg fields: Pair<String, Any>) = JSONObject().apply { fields.forEach { (name, value) -> put(name, value) } }
 internal fun JSONArray.rows() = List(length(), ::getJSONObject)
 internal class ApiError(val status: Int, val code: String, val retryAfterSeconds: Long? = null) : Exception(code)
+
+/**
+ * Travels with one screen action. Until the action sends its first change it has only read,
+ * so the screen may drop it when the user leaves; after that it must run to its end.
+ */
+internal class ActionScope(private val onWrite: () -> Unit = {}) :
+    kotlin.coroutines.AbstractCoroutineContextElement(Key) {
+    companion object Key : kotlin.coroutines.CoroutineContext.Key<ActionScope> {
+        private const val READING = 0
+        private const val WRITING = 1
+        private const val DROPPED = 2
+    }
+    private val state = java.util.concurrent.atomic.AtomicInteger(READING)
+
+    /** Called before a change is sent. Refuses to start one once the action has been dropped. */
+    fun beginWrite() {
+        if (state.compareAndSet(READING, WRITING)) onWrite()
+        else if (state.get() == DROPPED) throw CancellationException("Action was dropped")
+    }
+
+    /** True when the action had only read and is now closed to writes, so its job can be cancelled. */
+    fun drop() = state.compareAndSet(READING, DROPPED)
+}
 internal fun interface Transport {
     fun send(method: String, path: String, body: JSONObject?, bearer: String?): String
 }
@@ -81,7 +105,9 @@ internal class RenderTransport : Transport, MediaTransport, PublicPhotoTransport
             connection.instanceFollowRedirects = false
             connection.useCaches = false
             connection.connectTimeout = 20_000
-            connection.readTimeout = 90_000
+            // A sleeping free server needs about half a minute to answer. Reads give up after that;
+            // a change waits longer because its response decides whether the request is repeated.
+            connection.readTimeout = if (method == "GET") 45_000 else 90_000
             connection.requestMethod = method
             if (bearer != null) connection.setRequestProperty("Authorization", "Bearer $bearer")
             if (receipt != null) connection.setRequestProperty("X-Deletion-Receipt", receipt)
@@ -125,15 +151,25 @@ internal class HostedApi(private val transport: Transport, private val store: Se
         return Tokens(response.getString("accessToken"), response.getString("refreshToken"),
             now() + response.getLong("expiresIn") * 1000, sessionId).also(store::save)
     }
-    suspend fun authenticate(email: String, password: String, name: String?, consents: JSONArray? = null) = locked {
-        val body = json("email" to email.trim(), "password" to password)
-        if (name != null) body.put("displayName", name.trim())
-        if (name != null && consents != null) body.put("consents",consents)
-        persist(transport.send("POST", if (name == null) "auth/login" else "auth/register", body, null))
-        Unit
+    private suspend fun writing() { currentCoroutineContext()[ActionScope]?.beginWrite() }
+    suspend fun authenticate(email: String, password: String, name: String?, consents: JSONArray? = null) {
+        writing()
+        locked {
+            val body = json("email" to email.trim(), "password" to password)
+            if (name != null) body.put("displayName", name.trim())
+            if (name != null && consents != null) body.put("consents",consents)
+            persist(transport.send("POST", if (name == null) "auth/login" else "auth/register", body, null))
+            Unit
+        }
     }
-    suspend fun publicRequest(method:String,path:String,body:JSONObject?=null)=withContext(Dispatchers.IO){transport.send(method,path,body,null)}
-    suspend fun googleLogin(body:JSONObject)=locked{persist(transport.send("POST","auth/google",body,null));Unit}
+    suspend fun publicRequest(method:String,path:String,body:JSONObject?=null)=withContext(Dispatchers.IO){
+        if (method != "GET") writing()
+        transport.send(method,path,body,null)
+    }
+    suspend fun googleLogin(body:JSONObject) {
+        writing()
+        locked{persist(transport.send("POST","auth/google",body,null));Unit}
+    }
     private fun currentSession(previous: Tokens): Tokens {
         val current = store.load()
         if (current == null || current.sessionId != previous.sessionId) throw CancellationException("Session changed")
@@ -170,21 +206,39 @@ internal class HostedApi(private val transport: Transport, private val store: Se
         return pending.await()
     }
 
-    private suspend fun <T> authorized(send: suspend (String) -> T): T = withContext(Dispatchers.IO) {
+    /** A signed-in request that carries the current password or a fresh Google proof confirms the user again. */
+    private fun JSONObject?.provesUser() = this != null && (has("password") || has("idToken"))
+
+    /**
+     * [reauth] marks the few requests whose body proves the user again (current password or a Google proof).
+     * Only there can a 401 INVALID_CREDENTIALS mean a rejected proof. Everywhere else every 401 is an ended
+     * session: the server answers INVALID_TOKEN, and deployments before that code answered INVALID_CREDENTIALS.
+     */
+    private suspend fun <T> authorized(reauth: Boolean = false, send: suspend (String) -> T): T = withContext(Dispatchers.IO) {
         var tokens = credentials()
         val result = try {
             send(tokens.access)
         } catch (e: ApiError) {
-            if (e.status != 401 || e.code == "INVALID_CREDENTIALS") {
+            if (e.status != 401) {
                 gate.withLock { currentSession(tokens) }
                 throw e
+            }
+            if (reauth && e.code == "INVALID_CREDENTIALS") {
+                // Ask with a request that carries no proof. A live session shows the proof itself was rejected;
+                // an ended one is rotated or expired by that request itself.
+                authorized { token -> runInterruptible { transport.send("GET", "users/me", null, token) } }
+                val current = gate.withLock { currentSession(tokens) }
+                if (current.refresh == tokens.refresh) throw e
+                tokens = current
+                return@withContext send(tokens.access).also { gate.withLock { currentSession(tokens) } }
             }
             tokens = credentials(rejected = tokens)
             try { send(tokens.access) }
             catch (retry: ApiError) {
                 gate.withLock {
                     val current = currentSession(tokens)
-                    if (retry.status == 401 && retry.code != "INVALID_CREDENTIALS" && current.refresh == tokens.refresh) {
+                    val rejectedProof = reauth && retry.code == "INVALID_CREDENTIALS"
+                    if (retry.status == 401 && !rejectedProof && current.refresh == tokens.refresh) {
                         expire(tokens)
                         throw ApiError(401, "SESSION_EXPIRED")
                     }
@@ -200,11 +254,13 @@ internal class HostedApi(private val transport: Transport, private val store: Se
         result
     }
 
-    suspend fun request(method: String, path: String, body: JSONObject? = null) = authorized { token ->
+    suspend fun request(method: String, path: String, body: JSONObject? = null) = authorized(reauth = body.provesUser()) { token ->
+        if (method != "GET") writing()
         if (method == "GET" && transport is RenderTransport) transport.read(path, token).toString(Charsets.UTF_8)
         else runInterruptible { transport.send(method, path, body, token) }
     }
     suspend fun upload(family: String, key: String, purpose: String, wav: ByteArray) = authorized {
+        writing()
         media.upload("families/$family/media", key, purpose, wav, it)
     }
     private val media: MediaTransport get() = checkNotNull(transport as? MediaTransport)
@@ -214,7 +270,10 @@ internal class HostedApi(private val transport: Transport, private val store: Se
     }
     suspend fun publicPhoto(id: String) = checkNotNull(transport as? PublicPhotoTransport).publicPhoto(id)
     // The local session is gone before any network call. Revocation only uses the detached pair.
-    suspend fun detachSession(): Tokens? = locked { store.load()?.also { store.clear() } }
+    suspend fun detachSession(): Tokens? {
+        writing()
+        return locked { store.load()?.also { store.clear() } }
+    }
 
     suspend fun revokeDetached(tokens: Tokens) = withContext(Dispatchers.IO) {
         try {

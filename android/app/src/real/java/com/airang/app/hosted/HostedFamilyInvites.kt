@@ -28,6 +28,26 @@ private fun stateLabel(state: String) = when (state) {
     else -> "상태 확인 필요"
 }
 
+/**
+ * What the invited person receives. A bare 43-character token says nothing about what it is,
+ * which permission it grants or where to enter it. The token stays on its own last line.
+ */
+internal fun inviteMessage(role: String, expiresAt: String, token: String) = listOf(
+    "AIRANG 가족 초대예요. (${inviteRole(role)} 권한)",
+    "AIRANG 앱의 ‘초대로 가족 참여’에 아래 토큰을 붙여 넣어 주세요.",
+    "$expiresAt(서울)까지 한 번만 쓸 수 있어요.",
+    "",
+    token,
+).joinToString("\n")
+
+private val inviteToken = Regex("(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])")
+
+/** Accepts the whole shared message as well as the token alone, so the receiver can paste what they got. */
+internal fun inviteTokenFrom(input: String): String {
+    val found = inviteToken.findAll(input).map { it.value }.distinct().toList()
+    return if (found.size == 1) found.single() else input.take(80)
+}
+
 private fun inviteError(e: Exception) = when ((e as? ApiError)?.status) {
     403 -> "가족 관리자만 초대 상태를 확인할 수 있어요."
     404 -> "가족이나 초대를 찾을 수 없어요."
@@ -35,12 +55,12 @@ private fun inviteError(e: Exception) = when ((e as? ApiError)?.status) {
 }
 
 @Composable internal fun FamilyInvite(f: FamilyDetails, revision: Int, vm: HostedAccountModel, enabled: Boolean) {
-    FamilyInviteIntro()
+    Intro("가족을 초대해요", "함께 돌볼 분에게 초대 토큰을 전해주세요.")
     var roleLabel by rememberSaveable { mutableStateOf("가족 구성원") }
     val role = if (roleLabel == "가족 관리자") "owner" else "member"
     Choices(listOf("가족 구성원", "가족 관리자"), roleLabel, { if (enabled) roleLabel = it })
     if (role == "owner") Notice("관리자 초대예요", "새 초대로 참여하면 구성원 초대·제외와 권한 변경을 할 수 있어요.")
-    PrimaryButton("초대 발급", { vm.invite(role) }, enabled = enabled)
+    PrimaryButton("초대 발급", { vm.invite(role) }, enabled = enabled, arrow = false)
 
     var selectedId by rememberSaveable(f.invite?.id) { mutableStateOf(f.invite?.id) }
     var refresh by remember { mutableIntStateOf(0) }
@@ -145,7 +165,8 @@ private fun inviteError(e: Exception) = when ((e as? ApiError)?.status) {
                         feedback = "초대 토큰을 복사했어요."
                     } }, enabled = enabled && !checking, secondary = true)
                     PrimaryButton("초대 공유", { useToken {
-                        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, token)
+                        val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                            .putExtra(Intent.EXTRA_TEXT, inviteMessage(row.role, inviteTime.format(expiry), token))
                         try { context.startActivity(Intent.createChooser(send, "가족 초대 공유")) }
                         catch (_: ActivityNotFoundException) { feedback = "공유할 앱을 찾지 못했어요. 토큰을 복사해서 전달해주세요." }
                     } }, enabled = enabled && !checking, secondary = true)

@@ -53,7 +53,7 @@ class HostedSessionTest {
                 token == "old" -> {
                     pending.countDown()
                     check(pending.await(5, TimeUnit.SECONDS)) { "Both reads must be in flight" }
-                    throw ApiError(401, "UNAUTHORIZED")
+                    throw ApiError(401, "INVALID_TOKEN")
                 }
                 else -> token!!
             }
@@ -73,7 +73,7 @@ class HostedSessionTest {
                     assertEquals("first", bearer)
                     started.countDown()
                     check(finish.await(5, TimeUnit.SECONDS))
-                    throw ApiError(401, "UNAUTHORIZED")
+                    throw ApiError(401, "INVALID_TOKEN")
                 }
                 "auth/login" -> json("accessToken" to "second", "refreshToken" to "r1", "expiresIn" to 900).toString()
                 else -> error("Unexpected request: $path")
@@ -140,5 +140,78 @@ class HostedSessionTest {
         val revoked = HostedApi(Transport { _, _, _, _ -> throw ApiError(401, "INVALID_TOKEN") }, store)
         assertEquals("SESSION_EXPIRED", (runCatching { revoked.request("GET", "users/me") }.exceptionOrNull() as ApiError).code)
         assertFalse(revoked.signedIn())
+    }
+
+    // Deployments before INVALID_TOKEN answer a dead token with the password error. It must still end the session.
+    @Test fun endedSessionReportedAsBadCredentialsReturnsToLoginInsteadOfAPasswordMessage() = runBlocking {
+        val store = MemorySessions().apply { save(Tokens("old", "refresh", Long.MAX_VALUE)) }
+        val calls = mutableListOf<String>()
+        val api = HostedApi(Transport { _, path, _, _ ->
+            calls += path
+            throw ApiError(401, "INVALID_CREDENTIALS")
+        }, store)
+        val failure = runCatching { api.request("GET", "families") }.exceptionOrNull() as ApiError
+        assertEquals("SESSION_EXPIRED", failure.code)
+        assertEquals(listOf("families", "auth/refresh"), calls)
+        assertFalse(api.signedIn())
+    }
+
+    @Test fun endedAccessTokenReportedAsBadCredentialsIsRotatedAndTheReadSucceeds() = runBlocking {
+        val store = MemorySessions().apply { save(Tokens("old", "refresh", Long.MAX_VALUE)) }
+        val api = HostedApi(Transport { _, path, _, token ->
+            when {
+                path == "auth/refresh" -> json("accessToken" to "new", "refreshToken" to "rotated", "expiresIn" to 900).toString()
+                token == "old" -> throw ApiError(401, "INVALID_CREDENTIALS")
+                else -> "read with $token"
+            }
+        }, store)
+        assertEquals("read with new", api.request("GET", "families"))
+        assertEquals("rotated", store.current!!.refresh)
+    }
+
+    @Test fun wrongPasswordOnReauthenticationKeepsTheSessionAndThePasswordError() = runBlocking {
+        val store = MemorySessions().apply { save(Tokens("live", "refresh", Long.MAX_VALUE)) }
+        val calls = mutableListOf<String>()
+        val api = HostedApi(Transport { method, path, _, _ ->
+            calls += "$method $path"
+            if (method == "DELETE") throw ApiError(401, "INVALID_CREDENTIALS")
+            "{}"
+        }, store)
+        val failure = runCatching {
+            api.request("DELETE", "users/me", json("password" to "wrong-password", "confirm" to true))
+        }.exceptionOrNull() as ApiError
+        assertEquals("INVALID_CREDENTIALS", failure.code)
+        // One plain read told a wrong password apart from an ended session; no rotation was spent.
+        assertEquals(listOf("DELETE users/me", "GET users/me"), calls)
+        assertTrue(api.signedIn())
+        assertEquals("refresh", store.current!!.refresh)
+    }
+
+    @Test fun reauthenticationWithAnEndedTokenRotatesFirstAndSendsTheProofOnce() = runBlocking {
+        val store = MemorySessions().apply { save(Tokens("old", "refresh", Long.MAX_VALUE)) }
+        val deletions = mutableListOf<String?>()
+        val api = HostedApi(Transport { method, path, _, token ->
+            when {
+                path == "auth/refresh" -> json("accessToken" to "new", "refreshToken" to "rotated", "expiresIn" to 900).toString()
+                token == "old" -> throw ApiError(401, "INVALID_CREDENTIALS")
+                method == "DELETE" -> { deletions += token; """{"state":"pending"}""" }
+                else -> "{}"
+            }
+        }, store)
+        val receipt = api.request("DELETE", "users/me", json("password" to "right-password", "confirm" to true))
+        assertEquals("""{"state":"pending"}""", receipt)
+        assertEquals(listOf<String?>("new"), deletions)
+    }
+
+    @Test fun droppedReadCannotStartAChangeAndAStartedChangeCannotBeDropped() {
+        val reading = ActionScope()
+        assertTrue(reading.drop())
+        assertTrue(runCatching { reading.beginWrite() }.exceptionOrNull() is CancellationException)
+        var noticed = 0
+        val writing = ActionScope { noticed++ }
+        writing.beginWrite()
+        writing.beginWrite()
+        assertEquals(1, noticed)
+        assertFalse(writing.drop())
     }
 }

@@ -46,8 +46,10 @@ import java.time.format.DateTimeFormatter
     val eyebrow = listOfNotNull(child?.name, age?.let { "${it}세 맞춤" }).joinToString(" · ")
     val holder = rememberSaveableStateHolder()
     var dialog by rememberSaveable(flow.family.family.id) { mutableStateOf<String?>(null) }
-    val back = {
-        if (!busy) {
+    val back: () -> Unit = {
+        // A slow load is dropped by the first back press; a save in flight is left to finish.
+        if (busy) { vm.interruptRead() }
+        else {
             vm.clearPlayError()
             when (screen) {
                 Screen.TIMER -> dialog = "stop"
@@ -75,14 +77,14 @@ import java.time.format.DateTimeFormatter
 
     Box(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 600.dp).fillMaxSize().background(AirangColors.Canvas).testTag("screen_${screen.specId}")) {
-            ActivityAppBar(screen, !busy, back, { dialog = "favorites"; vm.my.openList() })
+            ActivityAppBar(screen, canLeave(busy), back, { dialog = "favorites"; vm.my.openList() })
             RevealViewport(Modifier.weight(1f).fillMaxWidth().background(AirangColors.Background)) {
                 holder.SaveableStateProvider(screen.name) {
                     Column(Modifier.fillMaxSize().screenEntrance(screen).verticalScroll(rememberScrollState())
                         .padding(horizontal = 24.dp).padding(top = 12.dp, bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         if (screen == Screen.PLAY_DETAIL || screen == Screen.RECORD_DETAIL) {
-                            state.error?.let { ErrorNotice(it, flow::retryDetail) }
+                            state.error?.let { ErrorNotice(it, errorTitle(it), flow::retryDetail) }
                             if (busy && ((screen == Screen.PLAY_DETAIL && flow.play == null) ||
                                     (screen == Screen.RECORD_DETAIL && flow.record == null))) SkeletonRows()
                         } else if (screen !in setOf(Screen.RECOMMENDATIONS, Screen.RECORDS)) {
@@ -107,7 +109,7 @@ import java.time.format.DateTimeFormatter
                             }
                             Screen.COMPLETE -> flow.saved?.let { r ->
                                 CompletionArt()
-                                CompletedRecord(r.display(), "기본 이야기 · 가족 기록에 저장했어요.", !busy, korea) { flow.openRecord(r.id) }
+                                CompletedRecord(r.display(), "가족 기록에 저장했어요.", !busy, korea) { flow.openRecord(r.id) }
                                 BedtimeStoryLink(false, shelf)
                                 PrimaryButton("활동 기록 목록", flow::records, enabled = !busy, secondary = true)
                             }
@@ -132,8 +134,11 @@ import java.time.format.DateTimeFormatter
                     Screen.REFLECTION -> d?.valid == true
                     else -> true
                 }
+                // "Start" and "finish" sit in the same place on consecutive screens. A second tap meant for
+                // "start" must not end the play it has just begun, so the timer's button waits a moment.
+                val settled = rememberSettled(screen, enabled = screen == Screen.TIMER)
                 Box(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 24.dp, vertical = 16.dp)) {
-                    PrimaryButton(label, click, enabled = enabled, loading = busy && screen == Screen.REFLECTION, tag = "primary_action")
+                    PrimaryButton(label, { if (settled()) click() }, enabled = enabled, loading = busy && screen == Screen.REFLECTION, tag = "primary_action")
                 }
             }
             if (screen == Screen.RECORDS || screen == Screen.RECOMMENDATIONS) tabs(screen)
@@ -173,7 +178,7 @@ import java.time.format.DateTimeFormatter
         if (flow.family.children.size > 1) {
             AText("함께할 아이", 14, true)
             flow.family.children.forEach { c ->
-                PrimaryButton(c.name, { flow.filter(f.copy(child = c.id)) }, enabled = !busy, secondary = c.id != f.child)
+                PrimaryButton(c.name, { flow.filter(f.copy(child = c.id)) }, enabled = !busy, secondary = c.id != f.child, arrow = false)
             }
         }
     }
@@ -188,7 +193,7 @@ import java.time.format.DateTimeFormatter
         { flow.loadPage(flow.lastPageMore) }, { label -> if (!busy) flow.selectKind(kindLabels.entries.find { it.value == label }?.key) },
         flow::openRecord, if (hasChild) startPlay else null, if (hasChild) addMemory else null, report)
     if (flow.weekUnavailable) ErrorNotice("주간 집계를 불러오지 못했어요.", flow::refreshWeekly)
-    if (page?.next != null) PrimaryButton("더 보기", { flow.loadPage(true) }, enabled = !busy, secondary = true)
+    if (page?.next != null) PrimaryButton("더 보기", { flow.loadPage(true) }, enabled = !busy, secondary = true, arrow = false)
     if (page != null) PrimaryButton("목록 새로고침", { flow.loadPage(false) }, enabled = !busy, secondary = true)
 }
 
@@ -249,7 +254,7 @@ private fun ServerPlay.suggestion(): PlaySuggestion {
 }
 
 @Composable internal fun HostedRecordDetail(r: ServerActivity, desk: FamilyWorkspace, busy: Boolean, edit: () -> Unit, delete: () -> Unit) {
-    RecordDetailContent(r.display(), "play", korea, if (r.kind == "memory") "가족 기록에 저장했어요." else "기본 이야기 · 가족 기록에 저장했어요.") {
+    RecordDetailContent(r.display(), "play", korea, "가족 기록에 저장했어요.") {
         r.photos.forEach { ServerPhoto(it, desk) }
     }
     if (r.authorId == desk.user) {

@@ -74,7 +74,9 @@ class HostedHomeTabsTest {
     private fun click(text: String, scroll: Boolean = true) {
         val action = hasText(text) and hasClickAction() and isEnabled()
         compose.waitUntil(15_000) { compose.onAllNodes(action).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNode(action).apply { if (scroll) performScrollTo() }.performClick()
+        // Buttons in a fixed footer, such as the ways in on the first screen, have nothing to scroll.
+        val scrollable = compose.onAllNodes(action and hasAnyAncestor(hasScrollAction())).fetchSemanticsNodes().isNotEmpty()
+        compose.onNode(action).apply { if (scroll && scrollable) performScrollTo() }.performClick()
     }
 
     private fun capture(screen: String) {

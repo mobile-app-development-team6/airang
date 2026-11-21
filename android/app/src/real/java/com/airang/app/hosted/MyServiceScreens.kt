@@ -90,7 +90,7 @@ private val favoriteTypes = mapOf("play" to ActivityType.PLAY, "story" to Activi
         FavoriteCard(type, row.getString("title"), row.optString("description"),
             open?.let { navigate -> { navigate(kind, id) } }, !busy) { removed = row; my.toggle(id, false) }
     }
-    if (my.cursor != null) PrimaryButton("찜 더 보기", { load(my.listKind, true) }, enabled = !busy && !loading)
+    if (my.cursor != null) PrimaryButton("찜 더 보기", { load(my.listKind, true) }, enabled = !busy && !loading, arrow = false)
     PrimaryButton("찜 새로고침", { load(my.listKind, false) }, enabled = !busy && !loading, secondary = true)
 }
 
@@ -103,9 +103,9 @@ private val favoriteTypes = mapOf("play" to ActivityType.PLAY, "story" to Activi
     val needsPassword = state.data?.me?.passwordEnabled != false
     WithdrawPage({ vm.form("settings") }, busy,
         "재인증 후 내 계정과 목소리 삭제를 요청해요. 접수 후 처리 상태를 확인할 수 있어요.",
-        "가족이 함께 보관하는 기록은 서버의 가족 보관 정책에 따라 처리돼요.",
+        "내가 남긴 기록·사진·녹음과 내 목소리는 함께 삭제돼요. 다른 구성원이 남긴 가족 기록은 그대로 남고, 나 혼자인 가족은 가족 정보도 삭제돼요.",
         submit = {
-            PrimaryButton("계정 탈퇴 요청", { confirm = true }, enabled = !busy && consent && (!needsPassword || IdentityRules.validPassword(password)))
+            PrimaryButton("계정 탈퇴 요청", { confirm = true }, enabled = !busy && consent && (!needsPassword || IdentityRules.validPassword(password)), arrow = false)
             if (confirm) ConfirmDialog("계정 탈퇴를 요청할까요?", "복구할 수 없는 작업이에요.", "계정 탈퇴 요청", {
                 confirm = false
                 if (needsPassword) vm.withdraw(password) else vm.google(activity, "delete")

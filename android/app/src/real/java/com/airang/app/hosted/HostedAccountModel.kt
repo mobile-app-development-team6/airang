@@ -45,6 +45,14 @@ internal class HostedAccountModel(
     private var backgroundOptions: Job? = null
     private var displayedSession: String? = null
     private var accountAction: Job? = null
+    // Declared before init: the first load starts there and already uses these.
+    private var actionScope: ActionScope? = null
+    private var actionStartedAt = 0L
+    /** How long a load must have run before back or a tab may drop it. Shorter presses are stray second taps. */
+    private val interruptAfterMillis = 700L
+    /** True while the running action has only read, so leaving the screen may drop it. */
+    var readOnlyAction by androidx.compose.runtime.mutableStateOf(false)
+        private set
 
     init {
         viewModelScope.launch(Dispatchers.IO) { DraftPhotoGrants.reconcile(app) }
@@ -53,6 +61,8 @@ internal class HostedAccountModel(
                 if (id != null && id == displayedSession && state.value.signedIn) {
                     val previous = accountAction
                     accountAction = null
+                    actionScope = null
+                    readOnlyAction = false
                     previous?.cancel()
                     leaveAccount()
                     mutable.value = state.value.copy(busy = false, error = errorText(ApiError(401, "SESSION_EXPIRED")))
@@ -65,7 +75,8 @@ internal class HostedAccountModel(
     private fun run(action: suspend () -> Unit) {
         if (mutable.value.busy) return
         mutable.value = mutable.value.copy(busy = true, error = null, googleError = null)
-        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+        val scope = ActionScope { readOnlyAction = false }
+        val job = viewModelScope.launch(scope, start = CoroutineStart.LAZY) {
             try { action() }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) {
@@ -80,12 +91,35 @@ internal class HostedAccountModel(
             } finally {
                 if (accountAction === coroutineContext.job) {
                     accountAction = null
+                    actionScope = null
+                    readOnlyAction = false
                     mutable.value = mutable.value.copy(busy = false, googleBusy = false)
                 }
             }
         }
         accountAction = job
+        actionScope = scope
+        actionStartedAt = android.os.SystemClock.elapsedRealtime()
+        readOnlyAction = true
         job.start()
+    }
+
+    /**
+     * Drops the running action when it has not changed anything yet, so back and the tabs keep working
+     * while a slow read is in flight. A change that was already sent is never interrupted.
+     */
+    fun interruptRead(): Boolean {
+        val job = accountAction ?: return false
+        // A second tap that lands on the next screen right after the first is not a wish to leave.
+        // Only a load that has visibly kept the person waiting can be dropped.
+        if (android.os.SystemClock.elapsedRealtime() - actionStartedAt < interruptAfterMillis) return false
+        if (actionScope?.drop() != true) return false
+        accountAction = null
+        actionScope = null
+        readOnlyAction = false
+        job.cancel()
+        mutable.value = state.value.copy(busy = false, googleBusy = false)
+        return true
     }
     var desk: FamilyWorkspace? = null
         private set
@@ -115,7 +149,7 @@ internal class HostedAccountModel(
         form("play")
     }
     fun openDesk(action: (FamilyWorkspace) -> Unit) {
-        if (state.value.busy) return
+        if (state.value.busy && !interruptRead()) return
         val f = desk ?: return
         editingPlayRecord = false
         deskOrigin = state.value.form
@@ -191,7 +225,10 @@ internal class HostedAccountModel(
         pendingGoogleSignup = null
         selected = null
         mutable.value = AccountUi(needsLoad = false, busy = true, options = state.value.options)
-        if (user != null) withContext(Dispatchers.IO) { StoryCaptureStore.clearUser(getApplication(), user) }
+        if (user != null) withContext(Dispatchers.IO) {
+            StoryCaptureStore.clearUser(getApplication(), user)
+            clearPendingVoiceUploads(getApplication(), user)
+        }
     }
 
     fun logout() = run {
@@ -331,7 +368,7 @@ internal class HostedAccountModel(
         private set
 
     fun openStories(voices: Boolean, favoriteId: String? = null) {
-        if (state.value.busy) return
+        if (state.value.busy && !interruptRead()) return
         val data = state.value.data ?: return
         val family = data.selected ?: return
         val origin = state.value.form.takeIf { it in setOf("together", "my", "favorites") }
@@ -339,6 +376,7 @@ internal class HostedAccountModel(
             form(origin)
             storyFlow = null
         }
+        flow.background = { work -> viewModelScope.launch { work() } }
         storyFlow = flow
         form("stories")
         if (favoriteId != null) flow.open(favoriteId, fromFavorite = true) else if (voices) flow.showVoices() else flow.shelf()
@@ -348,7 +386,7 @@ internal class HostedAccountModel(
         private set
 
     fun openPlay(records: Boolean, favoriteId: String? = null) {
-        if (state.value.busy) return
+        if (state.value.busy && !interruptRead()) return
         val data = state.value.data ?: return
         val family = data.selected ?: return
         val store = HostedPlayDraftStore(getApplication(), data.me.id, family.family.id)
@@ -382,7 +420,7 @@ internal class HostedAccountModel(
     }
 
     fun form(value: String?) {
-        if (state.value.busy) return
+        if (state.value.busy && !interruptRead()) return
         val origin = state.value.form
         if (value == "household" && origin in listOf(null, "my", "together")) householdOrigin = origin
         if (value == "profile") profileOrigin = if (origin == "settings") "settings" else "my"
@@ -405,7 +443,8 @@ internal class HostedAccountModel(
     fun family(name: String) = update("setupChild") { selected = repository.createFamily(it.me.id, name) }
     fun editFamilyInput(value: String) {
         val current = state.value
-        if (!current.busy) mutable.value = current.copy(familyInput = value.take(80), invitePreview = null)
+        if (!current.busy) mutable.value = current.copy(
+            familyInput = if (current.form == "join") inviteTokenFrom(value) else value.take(80), invitePreview = null)
     }
 
     fun previewInvite() = run {
@@ -457,7 +496,8 @@ internal class HostedAccountModel(
             mutable.value = state.value.copy(inviteRevision = state.value.inviteRevision + 1)
         }
     }
-    fun member(id: String, owner: Boolean?) = update { repository.member(it.selected!!.family.id, id, owner) }
+    // A change made on a management screen returns to the screen it was opened from, never to home.
+    fun member(id: String, owner: Boolean?) = update("family") { repository.member(it.selected!!.family.id, id, owner) }
     fun child(id: String?, name: String, date: String, setup: Boolean = false) = update(if (setup) "setupSupplies" else editorOrigin) { repository.child(it.me.id, it.selected!!.family.id, id, name, date) }
     fun setupSupplies(names: List<String>) = update("setupWelcome") { account ->
         val id = checkNotNull(account.selected).family.id
@@ -471,19 +511,44 @@ internal class HostedAccountModel(
             }
         }
     }
-    fun supply(id: String?, name: String, available: Boolean) = update { repository.supply(it.me.id, it.selected!!.family.id, id, name, available) }
-    fun removeChild(id: String) = update { repository.removeChild(it.selected!!.family.id, id) }
-    fun removeSupply(id: String) = update { repository.removeSupply(it.selected!!.family.id, id) }
+    fun supply(id: String?, name: String, available: Boolean) = update(editorOrigin) { repository.supply(it.me.id, it.selected!!.family.id, id, name, available) }
+    fun removeChild(id: String) = update(editorOrigin) { repository.removeChild(it.selected!!.family.id, id) }
+    fun removeSupply(id: String) = update(editorOrigin) { repository.removeSupply(it.selected!!.family.id, id) }
     fun profile(name: String) = update { repository.profile(name) }
     fun profile(name: String, addressAs: String, neighborhood: String) = update(profileOrigin) { repository.profile(name,addressAs,neighborhood) }
     fun settings(settings: Settings) = update("settings") { repository.settings(settings) }
 }
 
-private fun errorText(e: Exception): String {
+private const val connectionError = "서버에 연결하지 못했어요. 잠시 뒤 다시 시도해주세요."
+
+/** Only a failed connection is announced as one. A refusal from the server gets a neutral heading. */
+internal fun errorTitle(message: String) = if (message == connectionError) "잠시 연결이 어려워요" else "불러오지 못했어요"
+
+internal fun errorText(e: Exception): String {
     if (e is PhotoAttachmentError) return e.feedback
-    if (e is java.io.IOException) return "서버에 연결하지 못했어요. 잠시 뒤 다시 시도해주세요."
+    if (e is java.io.IOException) return connectionError
     if (e !is ApiError) return "데이터를 불러오거나 저장하지 못했어요. 다시 시도해주세요."
     return when (e.code) {
+        "MEDIA_QUOTA" -> "가족 저장 공간이 가득 찼어요. 쓰지 않는 사진이나 녹음을 지운 뒤 다시 시도해주세요."
+        "ACTIVITY_BEFORE_BIRTH" -> "아이가 태어나기 전 날짜예요. 활동 날짜를 다시 선택해주세요."
+        "INVALID_ACTIVITY_TIME" -> "활동 날짜를 확인해주세요. 아직 오지 않은 날짜는 기록할 수 없어요."
+        "INVALID_BIRTH_DATE" -> "생년월일을 확인해주세요. 오늘 이후의 날짜는 선택할 수 없어요."
+        "MEDIA_NOT_FOUND", "MEDIA_UNAVAILABLE" -> "파일을 찾을 수 없어요. 이미 삭제됐을 수 있어요."
+        "VOICE_NOT_FOUND" -> "목소리 등록을 찾을 수 없어요. 목소리 목록을 새로고침해주세요."
+        "STORY_NOT_FOUND", "STORY_RESOURCE_NOT_FOUND", "STORY_UNAVAILABLE" -> "이 동화를 열 수 없어요. 책장을 새로고침해주세요."
+        "STORY_JOB_NOT_FOUND" -> "음성 작업을 찾을 수 없어요. 가족 목소리 동화를 다시 준비해 주세요."
+        "STORY_JOB_INVALIDATED" -> "이 음성 작업은 더 쓸 수 없어요. 가족 목소리 동화를 다시 준비해 주세요."
+        "SESSION_COMPLETED" -> "이미 완독으로 저장한 읽기예요. 새로 읽으려면 처음부터 시작해주세요."
+        "FAMILY_NOT_FOUND" -> "가족이나 초대를 찾을 수 없어요. 초대 토큰이 맞는지, 가족 구성원인지 확인해주세요."
+        "CHILD_NOT_FOUND" -> "아이 프로필을 찾을 수 없어요. 가족 정보를 새로고침해주세요."
+        "FAMILY_MEMBER_LIMIT" -> "가족 구성원이 가득 찼어요. 더 초대하려면 기존 구성원을 정리해주세요."
+        "CHILD_LIMIT" -> "아이 프로필을 더 만들 수 없어요."
+        "SUPPLY_LIMIT" -> "준비물을 더 추가할 수 없어요. 쓰지 않는 준비물을 지워주세요."
+        "SUPPLY_EXISTS" -> "같은 이름의 준비물이 이미 있어요."
+        "OWNER_REQUIRED" -> "가족 관리자만 할 수 있는 작업이에요."
+        "SAMPLE_NOT_SPEECH" -> StoryWav.notSpeechHint
+        "VOICE_RETRY_NOT_ALLOWED" -> "이 목소리는 다시 시도할 수 없어요. 기존 등록을 삭제한 뒤 다시 녹음해 주세요."
+        "VOICE_DELETE_FAILED" -> "목소리를 지우지 못했어요. 잠시 뒤 다시 시도해 주세요."
         "GOOGLE_NOT_CONFIGURED" -> "Google 로그인 설정을 준비 중이에요. 이메일 로그인을 이용해주세요."
         "GOOGLE_CANCELLED" -> "Google 로그인을 취소했어요."
         "GOOGLE_NO_CREDENTIAL" -> "선택할 수 있는 Google 계정을 찾지 못했어요. 이 기기에 Google 계정을 추가한 뒤 다시 시도해주세요."
@@ -512,7 +577,7 @@ private fun errorText(e: Exception): String {
         "SAMPLE_TOO_SHORT" -> StoryWav.voiceLengthHint
         "QUOTA_EXCEEDED" -> "지금은 목소리를 만들 수 없어요. AI 사용 한도를 확인해 주세요."
         "VOICE_LOOKUP_FAILED" -> "AI 서버가 응답하지 않아 상태를 확인하지 못했어요. 잠시 뒤 다시 확인해 주세요."
-        "RETRY_LIMIT" -> "이번 작업의 재시도 횟수를 모두 사용했어요."
+        "RETRY_LIMIT" -> "이번 작업은 더 재시도할 수 없어요. 가족 목소리 동화를 새로 준비해 주세요."
         "STORY_CHANGED" -> "동화 본문이 바뀌었어요. 새 읽기를 시작해주세요."
         "READY_CAST_VOICES_REQUIRED", "VOICE_NOT_READY", "CASTING_INCOMPLETE" -> "모든 배역에 등록이 완료된 가족 목소리를 배정해주세요."
         "AI_DISABLED", "AI_UNAVAILABLE" -> "음성 생성 서비스를 사용할 수 없어요. 직접 읽기와 문장 녹음을 이용해주세요."
@@ -525,7 +590,8 @@ private fun errorText(e: Exception): String {
         else -> when (e.status) {
             400 -> "입력 형식을 확인해주세요."
             403 -> "이 작업을 할 권한이 없어요."
-            404 -> "가족 정보나 초대가 유효한지 확인해주세요."
+            404 -> "찾는 정보가 없어요. 이미 지워졌거나 바뀌었을 수 있어요. 새로고침한 뒤 다시 확인해주세요."
+            413 -> "보내려는 파일이 너무 커요. 더 작은 파일로 다시 시도해주세요."
             409 -> "이미 등록됐거나 변경된 항목이에요. 정보를 다시 확인해주세요."
             429 -> "요청이 많아요. 잠시 뒤 다시 시도해주세요."
             else -> "서버에서 요청을 처리하지 못했어요. 다시 시도해주세요."
