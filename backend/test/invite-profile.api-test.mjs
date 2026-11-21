@@ -150,6 +150,31 @@ it('reads invite state across sessions without exposing tokens, with owner isola
     (await call('get', `${base}/${renewed.id}`).expect(200)).body.state,
   ).toBe('active');
 });
+it('does not skip invitations whose expiry timestamps differ only below a millisecond', async () => {
+  const rows = await c.source.query(
+    'SELECT id FROM family_invites WHERE family_id=$1 ORDER BY id',
+    [f.id],
+  );
+  await c.source.query(
+    `UPDATE family_invites i SET expires_at=date_trunc('milliseconds',now())+interval '1 day'+n.n*interval '1 microsecond'
+    FROM (SELECT id,row_number() OVER(ORDER BY id) AS n FROM family_invites WHERE family_id=$1) n WHERE i.id=n.id`,
+    [f.id],
+  );
+  const seen = [];
+  let cursor = '';
+  do {
+    const page = (
+      await call(
+        'get',
+        `/families/${f.id}/invites?limit=1${cursor ? '&cursor=' + cursor : ''}`,
+      ).expect(200)
+    ).body;
+    seen.push(...page.items.map((i) => i.id));
+    cursor = page.nextCursor;
+  } while (cursor);
+  expect(seen).toHaveLength(rows.length);
+  expect(new Set(seen)).toEqual(new Set(rows.map((r) => r.id)));
+});
 it('persists and clears private profile fields across sessions without exposing them in family or auth payloads', async () => {
   expect((await call('get', '/users/me/profile')).body.addressAs).toBe('');
   const b = {

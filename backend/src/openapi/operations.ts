@@ -23,7 +23,7 @@ const activity =
 export const operationContracts: Record<string, OperationContract> = {
   IdentityController_options: [
     '로그인·가입 기능과 약관 조회',
-    '로그인 전 기능 활성 상태와 현재 약관 문서 id·URL·버전을 조회합니다. production에서 정식 약관이 미등록이면 신규 가입은 비활성화됩니다. Google web client ID는 공개 식별자이며 비밀 키가 아닙니다.',
+    '로그인 전 기능 활성 상태와 현재 약관 문서 id·URL·버전을 조회합니다. 수업용 기본 설정에서는 문서 없이도 신규 가입이 가능합니다. AUTH_REQUIRE_POLICY_DOCUMENTS=true인 공개 모드에서 문서가 비면 신규 이메일·Google 가입만 비활성화하며 기존 로그인은 유지합니다. Google web client ID는 공개 식별자이며 비밀 키가 아닙니다.',
     'AuthOptions',
     { 429: '인증 요청 횟수 초과' },
   ],
@@ -130,7 +130,7 @@ export const operationContracts: Record<string, OperationContract> = {
     'TokenResponse',
     {
       409: 'EMAIL_EXISTS: 이미 가입된 이메일입니다.',
-      503: 'POLICY_NOT_CONFIGURED: 정식 약관이 미등록된 production에서는 신규 가입 비활성화',
+      503: 'POLICY_NOT_CONFIGURED: AUTH_REQUIRE_POLICY_DOCUMENTS=true인데 필수 문서가 없어 신규 가입이 비활성화됨',
       429: '인증 요청 횟수 초과',
     },
   ],
@@ -170,12 +170,12 @@ export const operationContracts: Record<string, OperationContract> = {
   ],
   ProfileController_settings: [
     '내 설정 조회',
-    '알림·주간 리포트·언어 설정을 조회합니다. 저장된 설정이 없으면 기본값을 반환합니다.',
+    '알림·주간 리포트 수신 및 언어 선호값을 조회합니다. 현재 범위는 선호값 저장·조회이며 푸시 전달·주간 발송·앱 UI 언어 변경 완료를 뜻하지 않습니다. 저장된 설정이 없으면 기본값을 반환합니다.',
     'UserSettings',
   ],
   ProfileController_updateSettings: [
     '내 설정 변경',
-    '변경할 필드만 보냅니다. 최소 하나의 필드가 필요하며 null은 허용하지 않습니다.',
+    '변경할 선호 필드만 보냅니다. 최소 하나의 필드가 필요하며 null은 허용하지 않습니다. 성공은 선호 저장 완료이며 알림 발송·주간 리포트 전송·화면 번역을 약속하지 않습니다.',
     'UserSettings',
   ],
   ProfileController_favorites: [

@@ -118,11 +118,12 @@ export class FamilyService {
     if (q.cursor) {
       const c = decodeCursor(q.cursor);
       values.push(c.time, c.id);
-      cursor = 'AND (expires_at,id)<($2::timestamptz,$3::uuid)';
+      cursor =
+        "AND (date_trunc('milliseconds',expires_at),id)<($2::timestamptz,$3::uuid)";
     }
     values.push(q.limit + 1);
     const rows = await this.db.query(
-      `SELECT ${inviteStatusColumns} FROM family_invites WHERE family_id=$1 ${cursor} ORDER BY expires_at DESC,id DESC LIMIT $${values.length}`,
+      `SELECT ${inviteStatusColumns} FROM family_invites WHERE family_id=$1 ${cursor} ORDER BY date_trunc('milliseconds',expires_at) DESC,id DESC LIMIT $${values.length}`,
       values,
     );
     const items = rows.slice(0, q.limit);

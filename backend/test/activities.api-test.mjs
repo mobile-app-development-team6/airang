@@ -219,6 +219,76 @@ describe('persistent activities, author permissions and optimistic concurrency',
       )[0].deleted_at,
     ).not.toBeNull();
   });
+  it('keeps duplicate-file upload IDs unique in the eventual activity request', async () => {
+    const bytes = await sharp({
+      create: { width: 4, height: 4, channels: 3, background: '#123456' },
+    })
+      .png()
+      .toBuffer();
+    const uploadKey = randomUUID();
+    const ids = [];
+    for (const filename of ['original.png', 'copy.png']) {
+      const r = await auth('post', `/families/${family.id}/media`)
+        .field('purpose', 'image')
+        .field('idempotencyKey', uploadKey)
+        .attach('file', bytes, { filename, contentType: 'image/png' })
+        .expect(201);
+      ids.push(r.body.id);
+    }
+    expect(ids[0]).toBe(ids[1]);
+    const activityKey = randomUUID();
+    const body = input({ idempotencyKey: activityKey, photoMediaIds: ids });
+    await api('post').send(body).expect(400);
+    const r = await api('post')
+      .send({ ...body, photoMediaIds: [...new Set(ids)] })
+      .expect(201);
+    expect(r.body.photoMediaIds).toHaveLength(1);
+    expect(
+      await ctx.source.query(
+        'SELECT id FROM activities WHERE creation_key=$1',
+        [activityKey],
+      ),
+    ).toHaveLength(1);
+  });
+  it('normalizes Seoul, Los Angeles and Auckland offsets to one persisted instant and Seoul day', async () => {
+    const timeKey = randomUUID();
+    const ids = [];
+    for (const happenedAt of [
+      '2026-11-01T00:30:00+09:00',
+      '2026-10-31T08:30:00-07:00',
+      '2026-11-01T04:30:00+13:00',
+    ]) {
+      const r = await api('post')
+        .send(input({ happenedAt, idempotencyKey: timeKey, photoMediaIds: [] }))
+        .expect(201);
+      expect(r.body.happenedAt).toBe('2026-10-31T15:30:00.000Z');
+      ids.push(r.body.id);
+    }
+    expect(new Set(ids).size).toBe(1);
+    const [day] = await ctx.source.query(
+      "SELECT to_char(happened_at AT TIME ZONE 'Asia/Seoul','YYYY-MM-DD') AS day FROM activities WHERE id=$1",
+      [ids[0]],
+    );
+    expect(day.day).toBe('2026-11-01');
+    await api('post')
+      .send(
+        input({
+          happenedAt: new Date(Date.now() + 6 * 60000).toISOString(),
+          idempotencyKey: randomUUID(),
+          photoMediaIds: [],
+        }),
+      )
+      .expect(400);
+    await api('post')
+      .send(
+        input({
+          happenedAt: '2022-03-03T23:30:00+09:00',
+          idempotencyKey: randomUUID(),
+          photoMediaIds: [],
+        }),
+      )
+      .expect(400);
+  });
   it('uses actual recent activity and reaction history in play ranking', async () => {
     await api('post')
       .send(
