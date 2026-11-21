@@ -1,6 +1,6 @@
 import { Catch, HttpException, Logger } from '@nestjs/common';
 import type { ArgumentsHost, ExceptionFilter } from '@nestjs/common';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 
 @Catch()
 export class ApiExceptionFilter implements ExceptionFilter {
@@ -37,7 +37,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
             : 'Request failed';
     if (status >= 500 && !(exception instanceof HttpException))
       this.logger.error(
-        'Unhandled backend error; sensitive exception details suppressed',
+        `Unhandled backend error; sensitive exception details suppressed. ${describe(exception, host.switchToHttp().getRequest<Request>())}`,
       );
     host
       .switchToHttp()
@@ -45,4 +45,41 @@ export class ApiExceptionFilter implements ExceptionFilter {
       .status(status)
       .json({ statusCode: status, code, message });
   }
+}
+
+/**
+ * Enough to find the failing code, and nothing a user typed. An error message
+ * can quote the value that broke it (PostgreSQL does), so the message is left
+ * out; the error type, the database's error class, the route pattern and the
+ * call sites are not derived from input.
+ */
+function describe(exception: unknown, request: Request | undefined): string {
+  const error = exception as
+    | {
+        name?: unknown;
+        code?: unknown;
+        driverError?: { code?: unknown };
+        stack?: unknown;
+      }
+    | null
+    | undefined;
+  const safe = (value: unknown, pattern: RegExp) =>
+    typeof value === 'string' && pattern.test(value) ? value : undefined;
+  const route = (request?.route as { path?: unknown } | undefined)?.path;
+  const frames =
+    typeof error?.stack === 'string'
+      ? error.stack
+          .split('\n')
+          .filter(
+            (line) => /^\s+at /.test(line) && !line.includes('node_modules'),
+          )
+          .slice(0, 3)
+          .map((line) => line.trim())
+      : [];
+  return [
+    `type=${safe(error?.name, /^[A-Za-z0-9_]{1,60}$/) ?? 'unknown'}`,
+    `code=${safe(error?.driverError?.code ?? error?.code, /^[A-Za-z0-9_]{1,40}$/) ?? 'none'}`,
+    `route=${safe(request?.method, /^[A-Z]{1,10}$/) ?? '?'} ${safe(route, /^[\w/:.*-]{1,200}$/) ?? 'unmatched'}`,
+    ...frames,
+  ].join(' | ');
 }
