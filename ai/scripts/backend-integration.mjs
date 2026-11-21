@@ -2,8 +2,9 @@
 // family from sign-up to a generated story, using the backend's public API only.
 // See docs/backend-integration.md for what it needs and what it proves.
 //
-//   node scripts/backend-integration.mjs            the three mock scenarios
-//   node scripts/backend-integration.mjs https      one scenario: https, restart, or local
+//   node scripts/backend-integration.mjs            the five mock scenarios
+//   node scripts/backend-integration.mjs https      one scenario: https, restart, local,
+//                                                   partial, or expiry
 //   node scripts/backend-integration.mjs real --spend --sample <file.wav>
 //       The same walk with ElevenLabs as the voice provider. It clones the
 //       sample, reads the story in that voice, and deletes the voice again.
@@ -11,6 +12,7 @@
 //       of a run without a scenario name.
 //       --max-characters <n>   refuse to spend more than this (default 200)
 //   add --verbose to print every response body
+//   add --examples to print the job states of the partial and expiry scenarios
 import { spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
@@ -23,7 +25,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const AI_DIR = fileURLToPath(new URL('..', import.meta.url));
 const BACKEND_DIR = resolve(
@@ -56,6 +58,7 @@ const ELEVENLABS = (
 const args = process.argv.slice(2);
 const verbose = args.includes('--verbose');
 const spend = args.includes('--spend');
+const showExamples = args.includes('--examples');
 const VALUE_OPTIONS = ['--sample', '--max-characters'];
 const option = (name) => {
   const at = args.indexOf(name);
@@ -214,6 +217,7 @@ async function openSession({
   audioBaseUrl,
   audioHosts,
   aiEnv = {},
+  backendEnv = {},
   sample,
   patience = 1,
 }) {
@@ -249,6 +253,19 @@ async function openSession({
       headers: { authorization: `Bearer ${serviceKey}` },
     });
     return response.ok ? response.json() : null;
+  };
+
+  /** Asks the AI service directly, as the backend would. */
+  session.askAi = async (method, path, body) => {
+    const response = await fetch(`${AI_ORIGIN}/v1/${path}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${serviceKey}`,
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: response.status, body: await response.json() };
   };
 
   session.api = async (method, path, body) => {
@@ -409,6 +426,7 @@ async function openSession({
         MEDIA_ROOT: mediaRoot,
         SWAGGER_ENABLED: 'false',
         PUBLIC_SHARING_ENABLED: 'false',
+        ...backendEnv,
       },
       session.backendLog,
     );
@@ -485,6 +503,29 @@ const summarize = (job) => {
 };
 const linksOf = (job) =>
   (job.body?.sentences ?? []).filter((s) => s.audioUrl).map((s) => s.audioUrl);
+const sentencesOf = (job) =>
+  (job.body?.sentences ?? [])
+    .map(
+      (s) =>
+        `${s.sentenceId} ${s.state}${s.errorCode ? ` ${s.errorCode}` : ''}`,
+    )
+    .join(', ');
+
+/**
+ * With --examples: prints a response body as the other parts would receive it,
+ * for the hand-over document. File names and signatures are cut short.
+ */
+function example(title, body) {
+  if (!showExamples) return;
+  const text = JSON.stringify(body, null, 2)
+    .replace(/[0-9a-f]{64}(\.wav|\.mp3)/g, '<file>$1')
+    .replace(/signature=[A-Za-z0-9_-]+/g, 'signature=<signature>');
+  console.log(`  example: ${title}\n${text.replace(/^/gm, '    ')}`);
+}
+
+/** The rules the AI service itself uses (src/audio/audio-address.ts). */
+const addressRules = () =>
+  import(pathToFileURL(join(AI_DIR, 'dist', 'audio', 'audio-address.js')).href);
 
 const SCENARIOS = {
   https: {
@@ -678,35 +719,250 @@ const SCENARIOS = {
   },
 
   local: {
-    title: 'audio links on local http (the default of both .env.example files)',
+    title: 'an audio address the backend would refuse: local http (QA Q34)',
     async run() {
+      // What the service uses when AUDIO_PUBLIC_BASE_URL is not set.
+      const audioBaseUrl = `http://localhost:${AI_PORT}/v1`;
       const session = await openSession({
-        audioBaseUrl: `http://localhost:${AI_PORT}/v1`,
+        audioBaseUrl,
         audioHosts: 'localhost',
       });
       try {
+        const warned = session.aiLog.some((line) =>
+          line.includes('Story jobs are refused until then'),
+        );
+        report(warned, 'the AI service warns about the address when it starts');
+        const status = await session.aiStatus();
+        report(
+          status?.audioLinks?.storyJobs === 'refused' &&
+            String(status?.audioLinks?.problem).includes(
+              'AUDIO_PUBLIC_BASE_URL',
+            ),
+          'its status says beforehand that story jobs are refused and which setting to change',
+          `storyJobs ${status?.audioLinks?.storyJobs}, host ${status?.audioLinks?.host}`,
+        );
+        note(`status: ${status?.audioLinks?.problem}`);
+
         const created = await session.createJob();
         const job = await session.followJob(created);
         report(
-          linksOf(job).length === 0 && job.body?.audioReady !== true,
-          'the backend refuses local http audio links',
+          job.body?.state === 'failed' && linksOf(job).length === 0,
+          'the story job fails at the backend, without links',
           summarize(job),
         );
-        note(
-          'expected today: the backend accepts only https links on hosts in AI_AUDIO_HOSTS',
+        report(
+          session.jobLines().length === 0,
+          'the AI service made no sentence',
+          `jobs the AI service ran: ${session.jobLines().length}`,
         );
-        for (const line of session.jobLines()) {
-          note(`AI log: job ${line} (made, then refused by the backend)`);
-        }
-        const warned = session.aiLog.some((line) =>
-          line.includes('AUDIO_PUBLIC_BASE_URL is not https'),
+        const refusals = session.aiLog.filter((line) =>
+          line.includes('story job refused before any sentence was made'),
         );
-        report(warned, 'the AI service warns about the address when it starts');
+        report(
+          refusals.length > 0 && refusals[0].includes('AUDIO_PUBLIC_BASE_URL'),
+          'the AI service logs each refusal with the setting to change',
+          `${refusals.length} refusals for one job (the backend asks three times)`,
+        );
+        const direct = await session.askAi('POST', 'story-jobs', {
+          familyId: 'family-1',
+          storyId: 'story-1',
+          idempotencyKey: 'address-check-1',
+          sentences: [
+            { sentenceId: 's1', text: STORY_SENTENCES[0], voiceId: 'v_any' },
+          ],
+        });
+        report(
+          direct.status === 503 &&
+            direct.body?.code === 'AUDIO_ADDRESS_NOT_USABLE' &&
+            String(direct.body?.message).includes('AUDIO_PUBLIC_BASE_URL'),
+          'asked directly, the AI service answers with the reason',
+          `status ${direct.status}, code ${direct.body?.code}`,
+        );
+
+        // The half the AI service cannot see: the backend's list of hosts.
+        const rules = await addressRules();
+        const mismatch = rules.audioAddressProblem(
+          `https://${HTTPS_AUDIO_HOST}/v1`,
+          rules.parseAudioHosts('audio.example.invalid'),
+        );
+        report(
+          String(mismatch).includes("backend's AI_AUDIO_HOSTS") &&
+            rules.audioAddressProblem(
+              `https://${HTTPS_AUDIO_HOST}/v1`,
+              rules.parseAudioHosts(HTTPS_AUDIO_HOST),
+            ) === null,
+          'the pair check finds a host the backend does not list, and passes a matching pair',
+          mismatch ?? 'no problem found',
+        );
 
         const result = await session.api(
           'DELETE',
           `/voices/${session.voiceId}`,
         );
+        report(
+          result.status === 200,
+          'delete the voice',
+          `status ${result.status}, state ${result.body?.state}`,
+        );
+        await session.deleteAccount();
+      } finally {
+        await session.close();
+      }
+    },
+  },
+
+  partial: {
+    title: 'the first sentence fails and the others are made (QA Q13)',
+    async run() {
+      const session = await openSession({
+        audioBaseUrl: `https://${HTTPS_AUDIO_HOST}/v1`,
+        audioHosts: HTTPS_AUDIO_HOST,
+        // The mock fails every sentence that holds this text: the first one.
+        aiEnv: { MOCK_FAIL_TEXT: STORY_SENTENCES[0].slice(0, 5) },
+      });
+      try {
+        const { api } = session;
+        const created = await session.createJob();
+        const job = await session.followJob(created);
+        const sentences = job.body?.sentences ?? [];
+        report(
+          job.body?.state === 'partial' &&
+            job.body?.audioReady === false &&
+            sentences[0]?.state === 'failed' &&
+            !sentences[0]?.audioUrl &&
+            sentences.length === 4 &&
+            sentences
+              .slice(1)
+              .every((s) => s.state === 'completed' && s.audioUrl),
+          'the job ends partial: the first sentence failed, the others have links',
+          `${summarize(job)}; ${sentencesOf(job)}`,
+        );
+        example(
+          'first sentence failed, the others made — GET /api/v1/story-jobs/:id',
+          job.body,
+        );
+        const second = sentences[1]?.audioUrl
+          ? await session.play(sentences[1].audioUrl)
+          : null;
+        report(
+          second?.status === 200 && second.wav === true,
+          'the second sentence plays',
+          `status ${second?.status}`,
+        );
+
+        const retried = await api(
+          'POST',
+          `/story-jobs/${created.body.id}/retry`,
+          { idempotencyKey: randomUUID() },
+        );
+        const after = await session.followJob(retried);
+        report(
+          retried.status === 202 &&
+            after.body?.state === 'partial' &&
+            after.body?.sentences?.[0]?.state === 'failed' &&
+            linksOf(after).length === 3,
+          'a retry asks for the failed sentence only, and keeps the three that were made',
+          `retry status ${retried.status}; ${summarize(after)}; ${sentencesOf(after)}`,
+        );
+        for (const line of session.jobLines()) note(`AI log: job ${line}`);
+
+        const result = await api('DELETE', `/voices/${session.voiceId}`);
+        report(
+          result.status === 200,
+          'delete the voice',
+          `status ${result.status}, state ${result.body?.state}`,
+        );
+        await session.deleteAccount();
+      } finally {
+        await session.close();
+      }
+    },
+  },
+
+  expiry: {
+    title: 'the links expire and the story is asked for again (QA Q25)',
+    async run() {
+      // The shortest both sides accept. The shorter of the two decides.
+      const session = await openSession({
+        audioBaseUrl: `https://${HTTPS_AUDIO_HOST}/v1`,
+        audioHosts: HTTPS_AUDIO_HOST,
+        aiEnv: { AUDIO_URL_TTL_SECONDS: '30' },
+        backendEnv: { AI_AUDIO_CACHE_TTL_SECONDS: '30' },
+      });
+      try {
+        const { api } = session;
+        const created = await session.createJob();
+        const job = await session.followJob(created);
+        const links = linksOf(job);
+        const ends = (job.body?.sentences ?? []).map((s) =>
+          Date.parse(s.expiresAt),
+        );
+        const lastEnd = Math.max(...ends);
+        report(
+          job.body?.state === 'completed' &&
+            links.length === 4 &&
+            Number.isFinite(lastEnd) &&
+            lastEnd - Date.now() <= 30000,
+          'the story is made, with links that expire within 30 seconds',
+          `${summarize(job)}, last link expires in ${Math.round((lastEnd - Date.now()) / 1000)} s`,
+        );
+        example(
+          'made, links still valid — GET /api/v1/story-jobs/:id',
+          job.body,
+        );
+        const before = await session.play(links[1]);
+        report(
+          before.status === 200 && before.wav === true,
+          'the second sentence plays while its link is valid',
+          `status ${before.status}`,
+        );
+
+        await sleep(Math.max(0, lastEnd - Date.now()) + 1500);
+        const expired = await api('GET', `/story-jobs/${job.body.id}`);
+        report(
+          expired.body?.state === 'invalidated' &&
+            expired.body?.errorCode === 'CACHE_EXPIRED' &&
+            linksOf(expired).length === 0,
+          'after that the backend withdraws the job and every link',
+          summarize(expired),
+        );
+        example('expired — GET /api/v1/story-jobs/:id', expired.body);
+        const old = await session.play(links[1]);
+        report(
+          old.status === 403,
+          'the AI service refuses the old link',
+          `status ${old.status}`,
+        );
+
+        const again = await session.createJob();
+        const remade = await session.followJob(again);
+        report(
+          again.status === 202 &&
+            remade.body?.id !== job.body?.id &&
+            remade.body?.state === 'completed' &&
+            linksOf(remade).length === 4,
+          'asking for the story again gives a new job with new links',
+          `new job ${remade.body?.id !== job.body?.id}; ${summarize(remade)}`,
+        );
+        example(
+          'asked again after expiry — GET /api/v1/story-jobs/:id',
+          remade.body,
+        );
+        const lines = session.jobLines();
+        report(
+          lines.at(-1)?.startsWith('4 sentences, 0 generated, 4 from cache') ===
+            true,
+          'the AI service reads nothing again: every sentence comes from its cache',
+          lines.at(-1) ?? 'no job line',
+        );
+        const after = await session.play(linksOf(remade)[1]);
+        report(
+          after.status === 200 && after.bytes.equals(before.bytes),
+          'the same sentence plays again, with the same audio',
+          `status ${after.status}, same bytes ${after.bytes.equals(before.bytes)}`,
+        );
+
+        const result = await api('DELETE', `/voices/${session.voiceId}`);
         report(
           result.status === 200,
           'delete the voice',
