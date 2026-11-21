@@ -251,6 +251,7 @@ class HostedStoryRecoveryTest {
     @Test fun deadAudioLinkIsAskedOnceMoreThenExplainedAndOfferedForPreparingAgain() {
         val linkFetches = AtomicInteger()
         val statusReads = AtomicInteger()
+        var prepared = false
         val transport = object : Transport, MediaTransport, AudioLinkTransport {
             override fun send(method: String, path: String, body: org.json.JSONObject?, bearer: String?): String = when ("$method $path") {
                 "GET story-jobs/remote" -> {
@@ -258,12 +259,14 @@ class HostedStoryRecoveryTest {
                     """{"id":"remote","state":"completed","simulated":false,"audioReady":true,"sentences":[{"sentenceId":"one","state":"completed","audioUrl":"https://audio.example.invalid/one"}]}"""
                 }
                 "POST families/family/stories/book/jobs", "GET story-jobs/renewed" ->
-                    """{"id":"renewed","state":"queued","simulated":false,"audioReady":false,"sentences":[]}"""
+                    if (prepared) """{"id":"renewed","state":"completed","simulated":false,"audioReady":true,"sentences":[{"sentenceId":"one","state":"completed","audioUrl":"https://audio.example.invalid/one-again"}]}"""
+                    else """{"id":"renewed","state":"running","simulated":false,"audioReady":false,"sentences":[{"sentenceId":"one","state":"pending","audioUrl":null}]}"""
                 else -> error("Unexpected request $method $path")
             }
             override fun audioLink(url: String): ByteArray {
                 linkFetches.incrementAndGet()
-                throw ApiError(404, "AUDIO_LINK")
+                if (url.endsWith("/one")) throw ApiError(404, "AUDIO_LINK")
+                return StoryWav.encode(ByteArray(StoryWav.rate * 2))
             }
             override fun audio(id: String, bearer: String): ByteArray = error("Unexpected download")
             override fun upload(path: String, key: String, purpose: String, wav: ByteArray, bearer: String): String =
@@ -283,18 +286,23 @@ class HostedStoryRecoveryTest {
         // Not blamed on the phone's sound settings, and the dead link is no longer offered.
         compose.onNodeWithText("기기 소리 설정", substring = true).assertDoesNotExist()
         compose.onNodeWithText("가족 목소리 듣기").assertDoesNotExist()
-        // One fetch of the link, one more look at the job, then nothing: no silent loop.
+        // The link was tried twice with one look at the job in between, then nothing: no silent loop.
         Thread.sleep(4_000)
         compose.runOnIdle {
-            assertEquals(1, linkFetches.get())
+            assertEquals(2, linkFetches.get())
             assertEquals(2, statusReads.get())
-        }
-        compose.onNodeWithText("이 문장에서 가족 음성 다시 준비").performScrollTo().performClick()
-        compose.runOnIdle {
+            // The app asked for the audio to be prepared again by itself, keeping the reading session.
             assertEquals("renewed", f.sound?.id)
             assertEquals("session", f.reading?.id)
         }
-        compose.onNodeWithText("가족 음성을 불러오지 못했어요").assertDoesNotExist()
+        // While the sentence is being made again the screen says so, and nothing needs pressing.
+        compose.onNodeWithText("다시 준비하고 있어요", substring = true).assertExists()
+        compose.onNodeWithText("이 문장에서 가족 음성 다시 준비").assertDoesNotExist()
+        // The new audio arrives: it is fetched from its new link and played without another tap.
+        prepared = true
+        compose.waitUntil(20_000) { linkFetches.get() == 3 }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("가족 음성을 불러오지 못했어요").fetchSemanticsNodes().isEmpty() }
+        compose.runOnIdle { assertEquals("session", f.reading?.id) }
     }
 
     @Test fun usedUpRetriesAndFullyFailedJobsAreReplacedByANewRequest() {

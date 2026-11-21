@@ -329,6 +329,8 @@ internal fun acceptedPolicyIds(documents: List<org.json.JSONObject>, history: Li
             { vm.form("child/${child.id}") }, "auth_smile_40")
     }
     if (f.family.owner) PrimaryButton("함께할 가족 초대", { vm.form("invite") }, enabled = enabled)
+    // An administrator hands the family over first; anyone else can simply leave.
+    else ConfirmAction("가족 나가기", "${f.family.name}에서 나갈까요?", enabled) { vm.leaveFamily() }
 }
 
 @Composable private fun ChildForm(f: FamilyDetails, id: String, vm: HostedAccountModel, enabled: Boolean, setup: Boolean = false) {
@@ -372,6 +374,7 @@ internal fun confirmDetail(label: String) = when {
     label == "로그아웃" -> "다음 이용 시 다시 로그인해야 해요."
     label == "가족에서 제외" -> "제외된 분은 이 가족의 기록과 아이 정보를 더 볼 수 없어요."
     label == "초대 취소" -> "취소한 초대 토큰으로는 더 참여할 수 없어요."
+    label == "가족 나가기" -> "나가면 이 가족의 기록과 아이 정보를 더 볼 수 없어요. 다시 참여하려면 새 초대가 필요해요."
     "삭제" in label -> "삭제한 뒤에는 되돌릴 수 없어요."
     else -> "확인하면 바로 적용돼요."
 }

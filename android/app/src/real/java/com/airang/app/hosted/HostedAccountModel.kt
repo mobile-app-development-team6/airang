@@ -363,6 +363,9 @@ internal class HostedAccountModel(
         check(state.value.deletion != null)
         vault.clear()
         mutable.value = AccountUi(needsLoad = false, options = state.value.options)
+        // An app opened straight onto the receipt never asked how sign-in works. Ask now, or the first
+        // screen would claim the answer could not be loaded.
+        if (state.value.options == null) refreshOptions()
     }
     var storyFlow: HostedStoryFlow? = null
         private set
@@ -498,6 +501,11 @@ internal class HostedAccountModel(
     }
     // A change made on a management screen returns to the screen it was opened from, never to home.
     fun member(id: String, owner: Boolean?) = update("family") { repository.member(it.selected!!.family.id, id, owner) }
+    /** A member who is not an administrator leaves on their own. Goes home, where another family or none is shown. */
+    fun leaveFamily() = update {
+        repository.member(it.selected!!.family.id, it.me.id, null)
+        selected = null
+    }
     fun child(id: String?, name: String, date: String, setup: Boolean = false) = update(if (setup) "setupSupplies" else editorOrigin) { repository.child(it.me.id, it.selected!!.family.id, id, name, date) }
     fun setupSupplies(names: List<String>) = update("setupWelcome") { account ->
         val id = checkNotNull(account.selected).family.id
@@ -556,6 +564,8 @@ internal fun errorText(e: Exception): String {
         "READING_NOT_FINISHED" -> "마지막 문장까지 읽은 뒤에 완독으로 저장할 수 있어요."
         "COMPLETION_CONFLICT" -> "이미 다른 내용으로 완독을 저장했어요. 활동 기록에서 확인해주세요."
         "ACCOUNT_CHANGED_RETRY" -> "계정 정보가 방금 바뀌었어요. 다시 한 번 시도해주세요."
+        "ALREADY_DELETED" -> "예전에 저장했다가 지운 항목이에요. 한 번 더 누르면 새로 저장해요."
+        "OWN_VOICE_SAMPLE_REQUIRED" -> "녹음 원본이 남아 있지 않아요. 새로 녹음해서 등록해 주세요."
         "SAMPLE_NOT_SPEECH" -> StoryWav.notSpeechHint
         "VOICE_RETRY_NOT_ALLOWED" -> "이 목소리는 다시 시도할 수 없어요. 기존 등록을 삭제한 뒤 다시 녹음해 주세요."
         "VOICE_DELETE_FAILED" -> "목소리를 지우지 못했어요. 잠시 뒤 다시 시도해 주세요."
