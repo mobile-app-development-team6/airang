@@ -487,7 +487,7 @@ export const operationContracts: Record<string, OperationContract> = {
   ],
   StoryJobsController_get: [
     '합성 작업 상태 조회',
-    '문장별 진행·오류·유효한 audioUrl을 조회합니다. completed만으로 재생하지 말고 audioReady를 확인하세요. 음성 철회·배역 변경·만료된 결과는 URL이 null이거나 작업이 invalidated가 됩니다. AI 서비스의 일시적인 조회 실패는 작업을 실패로 바꾸지 않고 마지막 상태를 그대로 돌려줍니다.',
+    '문장별 진행·오류·유효한 audioUrl을 조회합니다. completed만으로 재생하지 말고 audioReady를 확인하세요. 음성 철회·배역 변경·만료된 결과는 URL이 null이거나 작업이 invalidated가 됩니다. AI 서비스의 일시적인 조회 실패는 작업을 실패로 바꾸지 않고 마지막 상태를 그대로 돌려줍니다. 완료된 작업도 링크가 유효한 동안 주기적으로 AI 서비스에 확인하며, AI 서비스가 그 작업을 잃었으면 같은 ID로 다시 제출해 queued로 돌아가고 새 링크가 발급됩니다.',
     'StoryJob',
   ],
   StoryJobsController_retry: [

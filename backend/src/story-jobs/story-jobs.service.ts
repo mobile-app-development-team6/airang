@@ -63,6 +63,10 @@ export class StoryJobsService {
   private readonly pollGraceMs: number;
   /** First retryable poll failure per attempt. Lost on restart, which only restarts the grace period. */
   private readonly pollFailures = new Map<string, number>();
+  /** How often a job that still hands out links is checked against the AI service. */
+  private readonly linkCheckMs: number;
+  /** When each such job was last known to exist upstream. */
+  private readonly linkChecks = new Map<string, number>();
   constructor(
     @InjectDataSource() private readonly db: DataSource,
     @Inject(FamilyService) private readonly families: FamilyService,
@@ -83,6 +87,10 @@ export class StoryJobsService {
     if (!Number.isInteger(grace) || grace < 0 || grace > 600)
       throw new Error('AI_POLL_GRACE_SECONDS must be an integer from 0 to 600');
     this.pollGraceMs = grace * 1000;
+    const check = Number(config.get('AI_LINK_CHECK_SECONDS') ?? 30);
+    if (!Number.isInteger(check) || check < 0 || check > 600)
+      throw new Error('AI_LINK_CHECK_SECONDS must be an integer from 0 to 600');
+    this.linkCheckMs = check * 1000;
   }
   private async source(m: EntityManager, familyId: string, storyId: string) {
     const [story] = await m.query(
@@ -176,7 +184,7 @@ export class StoryJobsService {
       if (request) {
         if (request.story_id !== storyId)
           throw conflict('IDEMPOTENCY_CONFLICT');
-        return { id: request.job_id as string };
+        return { id: request.job_id as string, attemptId: undefined };
       }
       const source = await this.source(m, familyId, storyId);
       let [job]: Job[] = await m.query(
@@ -214,9 +222,12 @@ export class StoryJobsService {
         'INSERT INTO story_job_requests(family_id,requested_by,request_key,story_id,job_id) VALUES($1,$2,$3,$4,$5)',
         [familyId, userId, key, storyId, job.id],
       );
-      return { id: job.id, attemptId };
+      return { id: job.id, attemptId, shared: !attemptId };
     });
     if (result.attemptId) await this.submit(result.attemptId);
+    // "Prepare again" on a job that already has links: the app asks because a
+    // link stopped working, so the upstream job is checked now, not on a timer.
+    else if (result.shared) await this.verifyLinks(result.id, true);
     return this.get(result.id, userId, false);
   }
   private async claim(attemptId: string) {
@@ -395,6 +406,8 @@ export class StoryJobsService {
       return true;
     });
     this.pollFailures.delete(expected.id);
+    // The AI service has just answered for this job.
+    if (applied) this.linkChecks.set(jobId, Date.now());
     if (
       applied &&
       expected.number > 1 &&
@@ -553,7 +566,8 @@ export class StoryJobsService {
             if (!(await this.recovered(id, attempt, error)))
               await this.fail(id, attempt.id, attempt.token, error);
           }
-      }
+        else await this.verifyLinks(id);
+      } else await this.verifyLinks(id);
     }
     const [row] = await this.db.query(
       'SELECT id,story_id AS "storyId",state,error_code AS "errorCode",adapter_mode AS "adapterMode",attempt_number AS "attemptNumber",expires_at AS "expiresAt",created_at AS "createdAt" FROM story_jobs WHERE id=$1',
@@ -574,6 +588,50 @@ export class StoryJobsService {
         sentences.every((s: { audioUrl: string | null }) => !!s.audioUrl),
       sentences,
     };
+  }
+  /**
+   * A finished job is never polled, so when the AI service restarts without
+   * its records the links of that job answer 403/404 until they expire and the
+   * app keeps playing a dead link. While a job still hands out links it is
+   * therefore asked about now and then. An upstream job that is gone is
+   * submitted again like any lost job; once that is no longer allowed the job
+   * ends the way an expired one does, so the app prepares a new one.
+   */
+  private async verifyLinks(id: string, now = false) {
+    if (this.mode !== 'http') return;
+    const at = Date.now();
+    if (!now && at - (this.linkChecks.get(id) ?? 0) < this.linkCheckMs) return;
+    const [job]: Job[] = await this.db.query(
+      "SELECT * FROM story_jobs WHERE id=$1 AND state<>'invalidated' AND expires_at>now()",
+      [id],
+    );
+    if (!job) return;
+    const [attempt]: Attempt[] = await this.db.query(
+      'SELECT * FROM story_job_attempts WHERE job_id=$1 AND number=$2',
+      [id, job.attempt_number],
+    );
+    if (!attempt?.external_id) return;
+    if (this.linkChecks.size > 1000) this.linkChecks.clear();
+    this.linkChecks.set(id, at);
+    try {
+      await this.ai.getJob(attempt.external_id);
+    } catch (error) {
+      // Anything but "no such job" says nothing about the links.
+      if (!(error instanceof AiError) || error.code !== 'NOT_FOUND') return;
+      if (await this.resubmit(id, attempt)) return;
+      await this.db.transaction(async (m) => {
+        const [current]: Job[] = await m.query(
+          'SELECT * FROM story_jobs WHERE id=$1 FOR UPDATE',
+          [id],
+        );
+        if (
+          current &&
+          current.state !== 'invalidated' &&
+          current.attempt_number === attempt.number
+        )
+          await this.invalidate(m, id, 'CACHE_EXPIRED');
+      });
+    }
   }
   /** Whether a failed status poll leaves the job as it was instead of failing it. */
   private async recovered(id: string, attempt: Attempt, error: unknown) {
