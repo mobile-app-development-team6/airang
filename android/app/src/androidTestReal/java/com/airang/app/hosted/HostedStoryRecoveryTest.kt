@@ -247,6 +247,56 @@ class HostedStoryRecoveryTest {
         assertEquals(listOf("ready", "failed", "ready"), flow.voices!!.map { it.state })
     }
 
+    // The audio server restarted: the job still says "completed", but the file behind the link answers 404.
+    @Test fun deadAudioLinkIsAskedOnceMoreThenExplainedAndOfferedForPreparingAgain() {
+        val linkFetches = AtomicInteger()
+        val statusReads = AtomicInteger()
+        val transport = object : Transport, MediaTransport, AudioLinkTransport {
+            override fun send(method: String, path: String, body: org.json.JSONObject?, bearer: String?): String = when ("$method $path") {
+                "GET story-jobs/remote" -> {
+                    statusReads.incrementAndGet()
+                    """{"id":"remote","state":"completed","simulated":false,"audioReady":true,"sentences":[{"sentenceId":"one","state":"completed","audioUrl":"https://audio.example.invalid/one"}]}"""
+                }
+                "POST families/family/stories/book/jobs", "GET story-jobs/renewed" ->
+                    """{"id":"renewed","state":"queued","simulated":false,"audioReady":false,"sentences":[]}"""
+                else -> error("Unexpected request $method $path")
+            }
+            override fun audioLink(url: String): ByteArray {
+                linkFetches.incrementAndGet()
+                throw ApiError(404, "AUDIO_LINK")
+            }
+            override fun audio(id: String, bearer: String): ByteArray = error("Unexpected download")
+            override fun upload(path: String, key: String, purpose: String, wav: ByteArray, bearer: String): String =
+                error("Unexpected upload")
+        }
+        val server = api(transport)
+        val f = flow(server).apply {
+            book = Book(BookRow("book", "동화", ""), emptyList(), listOf(Line("one", "role", 0, "듣던 문장")))
+            reading = Reading("session", 0, 4, 1, null)
+            previousJob = "remote"
+            sound = SoundJob("remote", "completed", false, mapOf("one" to "https://audio.example.invalid/one"), false, null, null)
+            page = StoryPage.READING
+        }
+        compose.setContent { AirangTheme { HostedStoryFrame(f, false, MyServices(server, f.request), null, null) {} } }
+        compose.onNodeWithText("가족 목소리 듣기").performClick()
+        compose.onNodeWithText("가족 음성을 불러오지 못했어요").assertExists()
+        // Not blamed on the phone's sound settings, and the dead link is no longer offered.
+        compose.onNodeWithText("기기 소리 설정", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("가족 목소리 듣기").assertDoesNotExist()
+        // One fetch of the link, one more look at the job, then nothing: no silent loop.
+        Thread.sleep(4_000)
+        compose.runOnIdle {
+            assertEquals(1, linkFetches.get())
+            assertEquals(2, statusReads.get())
+        }
+        compose.onNodeWithText("이 문장에서 가족 음성 다시 준비").performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals("renewed", f.sound?.id)
+            assertEquals("session", f.reading?.id)
+        }
+        compose.onNodeWithText("가족 음성을 불러오지 못했어요").assertDoesNotExist()
+    }
+
     @Test fun usedUpRetriesAndFullyFailedJobsAreReplacedByANewRequest() {
         val calls = mutableListOf<String>()
         val keys = mutableListOf<String>()

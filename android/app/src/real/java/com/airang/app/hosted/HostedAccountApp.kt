@@ -182,7 +182,7 @@ import java.time.ZoneId
                 WhiteCard {
                     AText(preview.getString("familyName"),20,true)
                     AText("참여 권한 · " + if (preview.getString("role") == "owner") "가족 관리자" else "가족 구성원")
-                    AText("만료 시각 · ${preview.getString("expiresAt")}",12)
+                    AText("만료 시각 · ${seoulTime(preview.getString("expiresAt"))}",12)
                     if (preview.getString("role") == "owner") Notice("관리자 초대예요", "구성원 초대와 권한 변경 등 가족 관리 권한을 갖게 돼요.")
                     if (preview.getBoolean("alreadyMember")) AText("이미 참여한 가족이에요. 기존 권한은 유지돼요.")
                     PrimaryButton("확인하고 가족에 참여",vm::acceptPreview,enabled=enabled)
@@ -191,7 +191,7 @@ import java.time.ZoneId
         }
         form == "consents" -> {
             Intro("약관 문서·동의 내역","동의한 문서 버전과 저장 시각을 확인할 수 있어요.")
-            vm.consentHistory.orEmpty().forEach { r -> WhiteCard { AText("${r.getString("policyId")} · ${r.getString("version")}",16,true);AText(if(r.getBoolean("accepted")) "동의" else "동의하지 않음");AText(r.getString("recordedAt"),12) } }
+            vm.consentHistory.orEmpty().forEach { r -> WhiteCard { AText("${r.getString("policyId")} · ${r.getString("version")}",16,true);AText(if(r.getBoolean("accepted")) "동의" else "동의하지 않음");AText(seoulTime(r.getString("recordedAt")),12) } }
             if(vm.consentHistory?.isEmpty()==true)AText("저장된 동의 내역이 없어요. 과거 동의를 임의로 생성하지 않아요.")
             val docs = s.options?.optJSONArray("policies")?.rows().orEmpty()
             val versions = docs.associate { it.getString("id") to it.getString("version") }

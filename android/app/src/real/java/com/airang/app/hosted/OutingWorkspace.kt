@@ -408,8 +408,13 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
     }
     fun delete() = f.request {
         val r = checkNotNull(preview)
-        withCurrentPreview(r) {
-            f.api.request("DELETE", "reviews/${r.getString("id")}?version=${r.getInt("version")}")
+        try {
+            withCurrentPreview(r) {
+                f.api.request("DELETE", "reviews/${r.getString("id")}?version=${r.getInt("version")}")
+            }
+        } catch (e: ApiError) {
+            // The review is already withdrawn when only the file cleanup is still pending. Show the new state.
+            if (e.code != "PUBLIC_MEDIA_DELETE_PENDING") throw e
         }
         mine.read(f, "users/me/reviews?limit=20")
         f.screen = "mine"

@@ -546,6 +546,16 @@ internal fun errorText(e: Exception): String {
         "SUPPLY_LIMIT" -> "준비물을 더 추가할 수 없어요. 쓰지 않는 준비물을 지워주세요."
         "SUPPLY_EXISTS" -> "같은 이름의 준비물이 이미 있어요."
         "OWNER_REQUIRED" -> "가족 관리자만 할 수 있는 작업이에요."
+        // The server checks a public review for personal details. Say what to take out, not "check the format".
+        "PUBLIC_TEXT_PRIVACY" -> "아이·가족 이름, 나이(예: 5살), 연락처·링크·날짜는 빼고, 동네는 ‘상도동’처럼 구·동·읍·면·군 이름만 적어주세요."
+        "PUBLIC_REVIEW_QUOTA" -> "공개 후기를 더 만들 수 없어요. 쓰지 않는 후기를 정리한 뒤 다시 시도해주세요."
+        "PUBLIC_MEDIA_QUOTA" -> "공개 후기에 넣을 수 있는 사진 수를 넘었어요. 사진을 줄여주세요."
+        "IMAGE_CONSENT_REQUIRED" -> "사진을 공개하려면 사진 공개에 동의해주세요."
+        "PUBLIC_IMAGE_UNAVAILABLE" -> "이 사진은 공개할 수 없어요. 다른 사진을 골라주세요."
+        "RESOURCE_NOT_FOUND" -> "이미 삭제됐거나 바뀐 항목이에요. 가족 정보를 새로고침해주세요."
+        "READING_NOT_FINISHED" -> "마지막 문장까지 읽은 뒤에 완독으로 저장할 수 있어요."
+        "COMPLETION_CONFLICT" -> "이미 다른 내용으로 완독을 저장했어요. 활동 기록에서 확인해주세요."
+        "ACCOUNT_CHANGED_RETRY" -> "계정 정보가 방금 바뀌었어요. 다시 한 번 시도해주세요."
         "SAMPLE_NOT_SPEECH" -> StoryWav.notSpeechHint
         "VOICE_RETRY_NOT_ALLOWED" -> "이 목소리는 다시 시도할 수 없어요. 기존 등록을 삭제한 뒤 다시 녹음해 주세요."
         "VOICE_DELETE_FAILED" -> "목소리를 지우지 못했어요. 잠시 뒤 다시 시도해 주세요."

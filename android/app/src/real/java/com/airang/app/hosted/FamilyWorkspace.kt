@@ -204,8 +204,12 @@ internal class FamilyWorkspace(val context: Context, val family: FamilyDetails, 
 
     suspend fun visitPhoto(uri: String, key: String): String {
         val cached = entry?.takeIf { it.key == key }?.uploads?.get(uri)
-        return cached ?: uploadPhoto(Uri.parse(uri), key).also { rememberUpload(key, uri, it) }
+        return cached ?: attachPhoto(Uri.parse(uri), key).also { rememberUpload(key, uri, it) }
     }
+
+    /** Upload for the forms with a single photo (play record, visit). A failure names the photo as the cause. */
+    suspend fun attachPhoto(uri: Uri, draft: String): String =
+        try { uploadPhoto(uri, draft) } catch (e: Exception) { throw e.forSelectedPhoto(null) }
 
     suspend fun uploadPhoto(uri: Uri, draft: String): String {
         val bytes = withContext(Dispatchers.IO) { readPhoto(context, uri) }
@@ -250,16 +254,19 @@ private const val oversizedPhoto = "용량이 10MB를 넘어요. 더 작은 사�
 private const val unsupportedPhoto = "읽을 수 있는 JPG, PNG 또는 WebP 사진으로 교체해 주세요."
 private const val unshrinkablePhoto = "사진의 가로세로 크기가 너무 커서 줄이지 못했어요. 더 작은 사진으로 교체해 주세요."
 
-private fun Exception.forSelectedPhoto(number: Int): Exception {
+/** Explains an upload failure as a problem with the photo. [number] is null where only one photo can be chosen. */
+private fun Exception.forSelectedPhoto(number: Int?): Exception {
     val advice = when {
         this is PhotoAttachmentError -> feedback
         this is IOException -> "연결을 확인한 뒤 다시 저장해 주세요."
         this is ApiError && status == 429 -> "요청이 많아요. 잠시 뒤 다시 저장해 주세요."
         this is ApiError && status == 413 -> oversizedPhoto
         this is ApiError && code == "INVALID_MEDIA" -> unsupportedPhoto
+        this is ApiError && code == "MEDIA_QUOTA" -> "가족 저장 공간이 가득 찼어요. 쓰지 않는 사진이나 녹음을 지운 뒤 다시 저장해 주세요."
         else -> return this
     }
-    return PhotoAttachmentError("선택한 사진 ${number}번을 첨부하지 못했어요. $advice", this)
+    val which = if (number == null) "사진을" else "선택한 사진 ${number}번을"
+    return PhotoAttachmentError("$which 첨부하지 못했어요. $advice", this)
 }
 
 private const val maxUploadBytes = 10 * 1024 * 1024
@@ -272,6 +279,9 @@ internal const val maxPhotoEdge = 2048
  * Returns what is uploaded for a selected photo. A photo within [maxPhotoEdge] is sent as it is.
  * A larger one is scaled down and turned upright here, because re-encoding drops the camera's orientation mark.
  */
+// The platform ExifInterface reads from a stream on every supported version (minSdk 26), so the orientation
+// is read without adding the androidx.exifinterface dependency that lint suggests.
+@android.annotation.SuppressLint("ExifInterface")
 internal fun preparePhoto(bytes: ByteArray): ByteArray {
     val type = photoType(bytes)
     val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }

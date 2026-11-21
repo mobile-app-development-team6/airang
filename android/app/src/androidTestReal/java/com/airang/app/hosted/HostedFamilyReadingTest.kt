@@ -211,6 +211,23 @@ class HostedFamilyReadingTest {
         assertEquals(next, bounds("reader_next"))
     }
 
+    // The server keeps every take of a sentence, oldest first.
+    @Test fun sentenceRecordedAgainIsHeardFromItsNewestTake() {
+        val f = flow()
+        f.clips = listOf(Clip("first-take", "one", "media-old", user), Clip("second-take", "one", "media-new", user))
+        f.setReadingOptions(auto = false)
+        f.start()
+        show(f)
+        // One button for the reader, not one per take.
+        ui.onAllNodesWithText("보호자의 낭독 듣기").assertCountEquals(1)
+        click("보호자의 낭독 듣기")
+        ui.waitUntil(10_000) { calls.contains("audio/media-new") }
+        assertFalse(calls.contains("audio/media-old"))
+        // A recording is available, so a missing device voice is not the reader's concern here.
+        ui.onNodeWithText("이 기기에 한국어 기본 음성이 없어요", substring = true).assertDoesNotExist()
+        ui.onAllNodesWithText("낭독 삭제").assertCountEquals(1)
+    }
+
     @Test fun pageTurnsWhileTheSaveFailsAndNothingBlocksTheReader() {
         val offline = HostedApi(Transport { method, path, body, _ ->
             calls += "$method $path"

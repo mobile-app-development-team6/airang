@@ -30,6 +30,20 @@ class HostedMessagesTest {
         assertTrue("초대" in message(404, "FAMILY_NOT_FOUND"))
     }
 
+    @Test fun refusedReviewTextSaysWhatToTakeOut() {
+        val text = message(400, "PUBLIC_TEXT_PRIVACY")
+        assertNotEquals(message(400, "SOMETHING_ELSE"), text)
+        for (part in listOf("이름", "5살", "링크", "날짜", "상도동")) assertTrue(part, part in text)
+        assertNotEquals(message(409, "SOMETHING_ELSE"), message(409, "PUBLIC_REVIEW_QUOTA"))
+        assertNotEquals(message(404, "SOMETHING_ELSE"), message(404, "RESOURCE_NOT_FOUND"))
+        assertNotEquals(message(409, "SOMETHING_ELSE"), message(409, "READING_NOT_FINISHED"))
+    }
+
+    @Test fun serverTimesAreShownInSeoulTime() {
+        assertEquals("2026.11.24 14:12 (서울)", seoulTime("2026-11-24T05:12:33.123Z"))
+        assertEquals("not a time", seoulTime("not a time"))
+    }
+
     @Test fun onlyAFailedConnectionIsAnnouncedAsOne() {
         assertEquals("잠시 연결이 어려워요", errorTitle(errorText(IOException("offline"))))
         assertEquals("불러오지 못했어요", errorTitle(message(403, "OWNER_REQUIRED")))

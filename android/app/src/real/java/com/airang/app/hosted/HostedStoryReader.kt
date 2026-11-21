@@ -30,10 +30,12 @@ internal class ReaderUi(
     /** The voice the fixed listen button plays; the other voices stay in the page. */
     val main: Narration?, val others: List<Narration>,
     val play: (Narration) -> Unit, val clearNotice: () -> Unit,
+    /** The server still lists family audio for this sentence, but its file can no longer be fetched. */
+    val deadLink: Boolean = false,
 ) {
     val last get() = index == book.lines.lastIndex
     /** This sentence has no family audio and waiting will not bring one. */
-    val failedLine get() = !expired && job != null && job.state != "invalidated" && line.id !in job.links &&
+    val failedLine get() = !expired && !deadLink && job != null && job.state != "invalidated" && line.id !in job.links &&
         (job.state == "failed" || line.id in job.failed)
 
     fun label(source: Narration) = when (source) {
@@ -58,6 +60,8 @@ internal class ReaderUi(
     val expired = job?.expired == true || (atDeadline && job?.links?.isNotEmpty() == true)
     var continuation by remember(reading.id) { mutableStateOf<Pair<String, Narration>?>(null) }
     var notice by remember(line.id) { mutableStateOf<String?>(null) }
+    // The job says "completed" but the audio file behind this sentence's link is gone.
+    var deadLink by remember(line.id, job?.id) { mutableStateOf(false) }
     DisposableEffect(player) {
         player.loadDeviceVoice()
         onDispose { player.releaseDeviceVoice() }
@@ -97,13 +101,34 @@ internal class ReaderUi(
                     catch (_: IOException) { networkFailure(); return@request }
                     f.sound = fresh
                     val link = fresh.links[line.id]
-                    if (link != null) player.play(link, token, deviceFailure, networkFailure, f.speed, finished)
-                    else if (fresh.state != "invalidated") notice = "이 문장의 음성이 아직 준비되지 않았어요."
+                    if (link == null) {
+                        if (fresh.state != "invalidated") notice = "이 문장의 음성이 아직 준비되지 않았어요."
+                        return@request
+                    }
+                    // The app fetches the audio itself. A link the audio server no longer honours then shows
+                    // up as an HTTP 4xx, not as a media player error that used to be retried without end.
+                    val bytes = try { f.server.linkAudio(link) }
+                    catch (_: IOException) { networkFailure(); return@request }
+                    catch (e: ApiError) {
+                        if (e.status !in 400..499) { networkFailure(); return@request }
+                        // Ask once whether the server has a newer link before calling this one dead.
+                        val again = try { f.server.status(current.id) }
+                        catch (_: IOException) { networkFailure(); return@request }
+                        f.sound = again
+                        val renewed = again.links[line.id]?.takeIf { it != link }
+                        val second = if (renewed == null) null else try { f.server.linkAudio(renewed) }
+                        catch (_: IOException) { networkFailure(); return@request }
+                        catch (_: ApiError) { null }
+                        if (second == null) { deadLink = true; return@request }
+                        second
+                    }
+                    if (bytes == null) player.play(link, token, deviceFailure, networkFailure, f.speed, finished)
+                    else player.play(bytes, token, deviceFailure, f.speed, finished)
                 }
             }
             Narration.Device -> player.speak(line.text, f.speed, deviceFailure, finished)
             is Narration.Recording -> {
-                val clip = f.clips.find { it.owner == source.owner && it.sentence == line.id } ?: return
+                val clip = f.latestClip(source.owner, line.id) ?: return
                 f.request {
                     val bytes = try { f.server.audio(clip.media) }
                     catch (_: IOException) { networkFailure(); return@request }
@@ -126,11 +151,12 @@ internal class ReaderUi(
         }
     }
     val sources = buildList {
-        if (!expired && line.id in job?.links.orEmpty()) add(Narration.Family)
-        f.clips.filter { it.sentence == line.id }.distinctBy { it.owner }.forEach { add(Narration.Recording(it.owner)) }
+        if (!expired && !deadLink && line.id in job?.links.orEmpty()) add(Narration.Family)
+        // One entry per reader. A sentence recorded again is played from its newest take.
+        f.clips.filter { it.sentence == line.id }.map { it.owner }.distinct().forEach { add(Narration.Recording(it)) }
         if (player.deviceVoiceReady) add(Narration.Device)
     }
-    return ReaderUi(f, book, index, line, job, expired, notice, sources.firstOrNull(), sources.drop(1), ::play) { notice = null }
+    return ReaderUi(f, book, index, line, job, expired, notice, sources.firstOrNull(), sources.drop(1), ::play, { notice = null }, deadLink)
 }
 
 /** The sentence and everything that changes with it. It scrolls; the controls below it do not. */
@@ -145,6 +171,11 @@ internal class ReaderUi(
     r.notice?.let { Notice("음성 안내", it) }
     if (r.expired) {
         Notice("가족 음성 재생 기간이 끝났어요", "이 문장에서 음성을 다시 준비하거나 기본 음성 또는 직접 읽기로 계속할 수 있어요.")
+        if (f.voiceSetting.enabled) PrimaryButton("이 문장에서 가족 음성 다시 준비", { player.stop(); r.clearNotice(); f.prepare() },
+            enabled = !busy, arrow = false)
+        else AText("앱 설정에서 새 AI 음성 생성을 켜면 가족 음성을 다시 준비할 수 있어요.", 12)
+    } else if (r.deadLink) {
+        Notice("가족 음성을 불러오지 못했어요", "서버에 이 문장의 음성 파일이 남아 있지 않아요. 이 문장에서 다시 준비하거나 기본 음성 또는 직접 읽기로 계속할 수 있어요.")
         if (f.voiceSetting.enabled) PrimaryButton("이 문장에서 가족 음성 다시 준비", { player.stop(); r.clearNotice(); f.prepare() },
             enabled = !busy, arrow = false)
         else AText("앱 설정에서 새 AI 음성 생성을 켜면 가족 음성을 다시 준비할 수 있어요.", 12)
@@ -165,10 +196,12 @@ internal class ReaderUi(
     r.others.forEach { source ->
         PrimaryButton(r.label(source), { r.play(source) }, secondary = true, enabled = !busy)
     }
-    f.clips.filter { it.sentence == line.id && it.owner == f.user }.forEach { clip ->
+    f.latestClip(f.user, line.id)?.let { clip ->
         ConfirmStory("낭독 삭제", "공유한 이 문장의 녹음을 지울까요?", busy) { f.removeClip(clip) }
     }
-    if (player.deviceVoiceUnavailable)
+    // Only when the device voice would have been the way to listen: with family audio or a recording
+    // available, a missing device voice is not the reader's problem.
+    if (player.deviceVoiceUnavailable && r.main == null)
         AText("이 기기에 한국어 기본 음성이 없어요. 화면의 문장을 직접 읽거나 기기의 음성 합성 설정에서 한국어 음성을 설치해 주세요.", 12)
     if (r.last) {
         Choices(PlayDraft.reactions, f.reaction, { if (!busy) f.editReflection(newReaction = it) }, "아이의 반응")
