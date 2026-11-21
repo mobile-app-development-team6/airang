@@ -285,7 +285,7 @@ it('serves both public legal drafts outside the API without changing authenticat
       "default-src 'none'",
     );
     expect(page.text).toContain('시행일: 확정 전');
-    expect(page.text).toContain('draft-2026-11-19');
+    expect(page.text).toContain('draft-2026-11-22');
   }
   await request(c.http).get('/api/v1/auth/options').expect(200);
 });
