@@ -2,9 +2,9 @@
 // family from sign-up to a generated story, using the backend's public API only.
 // See docs/backend-integration.md for what it needs and what it proves.
 //
-//   node scripts/backend-integration.mjs            the five mock scenarios
-//   node scripts/backend-integration.mjs https      one scenario: https, restart, local,
-//                                                   partial, or expiry
+//   node scripts/backend-integration.mjs            the six mock scenarios
+//   node scripts/backend-integration.mjs https      one scenario: https, restart, wipe,
+//                                                   local, partial, or expiry
 //   node scripts/backend-integration.mjs real --spend --sample <file.wav>
 //       The same walk with ElevenLabs as the voice provider. It clones the
 //       sample, reads the story in that voice, and deletes the voice again.
@@ -25,6 +25,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const AI_DIR = fileURLToPath(new URL('..', import.meta.url));
@@ -167,6 +168,12 @@ async function elevenLabsAccount(apiKey) {
     cloned: (voices.voices ?? [])
       .filter((voice) => voice.category === 'cloned')
       .map((voice) => voice.voice_id),
+    /** The name each cloned voice carries, by its id. */
+    clonedNames: new Map(
+      (voices.voices ?? [])
+        .filter((voice) => voice.category === 'cloned')
+        .map((voice) => [voice.voice_id, String(voice.name ?? '')]),
+    ),
   };
 }
 
@@ -220,6 +227,7 @@ async function openSession({
   backendEnv = {},
   sample,
   patience = 1,
+  onVoiceLabels,
 }) {
   const serviceKey = randomBytes(24).toString('hex');
   const password = randomBytes(12).toString('hex');
@@ -247,6 +255,40 @@ async function openSession({
     await waitFor(session.ai, `${AI_ORIGIN}/v1/health`, session.aiLog);
   };
   session.stopAi = () => stop(session.ai);
+  /**
+   * What a host without a disk does to the AI service on every restart: its
+   * jobs and its audio are gone, and nothing says so. The voices are kept
+   * here, because a real provider gives them back by their name
+   * (src/voices/voice-recovery.ts) and the mock, which keeps none, cannot.
+   */
+  session.wipeAi = () => {
+    const db = new DatabaseSync(join(directory, 'ai.sqlite'));
+    try {
+      db.exec(
+        'DELETE FROM story_job_sentences; DELETE FROM story_jobs; DELETE FROM audio_cache;',
+      );
+    } finally {
+      db.close();
+    }
+    rmSync(join(directory, 'audio'), { recursive: true, force: true });
+  };
+  /**
+   * The names this run's voices carry at the provider: "airang-" and the id
+   * the AI service gave the voice (src/voices/voice-recovery.ts).
+   */
+  session.voiceLabels = () => {
+    const path = join(directory, 'ai.sqlite');
+    if (!existsSync(path)) return [];
+    const db = new DatabaseSync(path, { readOnly: true });
+    try {
+      return db
+        .prepare('SELECT voice_id FROM voices')
+        .all()
+        .map((row) => `airang-${row.voice_id}`);
+    } finally {
+      db.close();
+    }
+  };
   /** What the AI service says about itself, asked with the key the backend uses. */
   session.aiStatus = async () => {
     const response = await fetch(`${AI_ORIGIN}/v1/status`, {
@@ -388,6 +430,12 @@ async function openSession({
   session.close = async () => {
     await stop(session.backend);
     await stop(session.ai);
+    try {
+      // Before the folder goes: afterwards nothing says which voices were ours.
+      onVoiceLabels?.(session.voiceLabels());
+    } catch {
+      // No database was written, so no voice was registered.
+    }
     rmSync(directory, { recursive: true, force: true });
     const media = resolve(BACKEND_DIR, mediaRoot);
     if (media.startsWith(resolve(BACKEND_DIR, '.data') + sep)) {
@@ -718,6 +766,77 @@ const SCENARIOS = {
     },
   },
 
+  wipe: {
+    title:
+      'the AI service comes back without its jobs and audio, as after a restart on a host without a disk',
+    async run() {
+      const session = await openSession({
+        audioBaseUrl: `https://${HTTPS_AUDIO_HOST}/v1`,
+        audioHosts: HTTPS_AUDIO_HOST,
+        // Slow enough that the job is still being made when the service goes.
+        aiEnv: { JOB_SUBMIT_WAIT_MS: '0', MOCK_SYNTHESIS_DELAY_MS: '1500' },
+      });
+      try {
+        const { api } = session;
+        const created = await session.createJob();
+        report(
+          created.status === 202,
+          'create the story job',
+          `status ${created.status}, state ${created.body?.state}`,
+        );
+        await sleep(500);
+        await session.stopAi();
+        session.wipeAi();
+        await session.startAi();
+        report(
+          true,
+          'restart the AI service with its job records and audio gone',
+        );
+
+        const lost = await session.followJob(
+          await api('GET', `/story-jobs/${created.body.id}`),
+        );
+        report(
+          lost.status === 200 && linksOf(lost).length === 0,
+          'the backend hands out no link of the job that was lost',
+          summarize(lost),
+        );
+        note(`the lost job, as the app reads it: ${summarize(lost)}`);
+
+        // What the app does next: it asks for the same story again, with the
+        // same cast and voice and a new key.
+        const second = await session.createJob();
+        const made = await session.followJob(second);
+        report(
+          second.status === 202 && second.body?.id !== created.body.id,
+          'asking for the story again starts a new job, not the lost one',
+          `status ${second.status}, ${second.body?.id === created.body.id ? 'the same job id came back' : 'a new job id'}, state ${second.body?.state}`,
+        );
+        report(
+          made.body?.state === 'completed' && made.body?.audioReady === true,
+          'the new job completes',
+          `${summarize(made)}; ${sentencesOf(made)}`,
+        );
+        let played = 0;
+        for (const link of linksOf(made)) {
+          const audio = await session.play(link);
+          if (audio.status === 200 && audio.wav) played += 1;
+        }
+        report(played === 4, 'every link returns a WAV file', `${played}/4`);
+
+        const result = await api('DELETE', `/voices/${session.voiceId}`);
+        report(
+          result.status === 200,
+          'delete the voice',
+          `status ${result.status}, state ${result.body?.state}`,
+        );
+        await session.deleteAccount();
+      } finally {
+        await session.close();
+      }
+    },
+  },
+
   local: {
     title: 'an audio address the backend would refuse: local http (QA Q34)',
     async run() {
@@ -950,8 +1069,11 @@ const SCENARIOS = {
         );
         const lines = session.jobLines();
         report(
-          lines.at(-1)?.startsWith('4 sentences, 0 generated, 4 from cache') ===
-            true,
+          lines
+            .at(-1)
+            ?.startsWith(
+              '4 sentences, 0 generated (0 characters), 4 from cache',
+            ) === true,
           'the AI service reads nothing again: every sentence comes from its cache',
           lines.at(-1) ?? 'no job line',
         );
@@ -1035,6 +1157,10 @@ const SCENARIOS = {
       }
 
       let session;
+      // The names of this run's voices at ElevenLabs, known once the session
+      // closes. The deployed server uses the same account, and a voice someone
+      // registers there while this runs is not ours to delete.
+      const mine = new Set();
       try {
         session = await openSession({
           audioBaseUrl: `https://${HTTPS_AUDIO_HOST}/v1`,
@@ -1042,6 +1168,7 @@ const SCENARIOS = {
           aiEnv: { VOICE_PROVIDER: 'elevenlabs', ELEVENLABS_API_KEY: apiKey },
           sample,
           patience: 5,
+          onVoiceLabels: (labels) => labels.forEach((label) => mine.add(label)),
         });
         const { api } = session;
         const status = await session.aiStatus();
@@ -1151,9 +1278,18 @@ const SCENARIOS = {
         }
         // Whatever the servers did, no voice of this run may stay behind.
         let after = await elevenLabsAccount(apiKey);
-        const left = (after?.cloned ?? []).filter(
+        const appeared = (after?.cloned ?? []).filter(
           (id) => !before.cloned.includes(id),
         );
+        const left = appeared.filter((id) =>
+          mine.has(after.clonedNames.get(id)),
+        );
+        const others = appeared.length - left.length;
+        if (others > 0) {
+          note(
+            `${others} voice(s) appeared at ElevenLabs during the run under another name and were left alone: another server uses this account`,
+          );
+        }
         for (const id of left) {
           await fetch(`${ELEVENLABS}/v1/voices/${id}`, {
             method: 'DELETE',

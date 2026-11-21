@@ -221,6 +221,28 @@ const sentenceStates = (sentences) =>
 note(
   `backend ${API}, audio host ${AI_HOST}${rehearsal ? ', rehearsal: the mock provider is expected' : ''}`,
 );
+/**
+ * What the AI service says, without a key, about its own voices: true for the
+ * mock's tones. Null from a build that does not say yet, or when it gives no
+ * answer.
+ */
+async function aiSimulated() {
+  try {
+    const response = await fetch(`https://${AI_HOST}/v1/health`, {
+      signal: AbortSignal.timeout(90000),
+    });
+    const body = await response.json();
+    return typeof body?.simulated === 'boolean' ? body.simulated : null;
+  } catch {
+    return null;
+  }
+}
+const simulated = await aiSimulated();
+note(
+  simulated === null
+    ? 'the AI service does not say whether its voices are placeholders (an older build, or no answer)'
+    : `the AI service says its voices are ${simulated ? 'placeholder tones: the mock provider' : 'real'}`,
+);
 const before = await providerAccount();
 note(
   before
@@ -237,6 +259,17 @@ let jobId = null;
 let links = [];
 let registered = false;
 try {
+  // Known before an account or a voice is made, where the service says so.
+  if (rehearsal && simulated === false) {
+    throw new Error(
+      'the hosted AI service says its voices are real (GET /v1/health), so nothing was registered or generated; put it in the rehearsal settings first (docs/deployment.md)',
+    );
+  }
+  if (!rehearsal && simulated === true) {
+    throw new Error(
+      'the hosted AI service says its voices are placeholder tones (GET /v1/health): it is in the rehearsal settings. Run with --rehearsal, or put it back first (docs/deployment.md)',
+    );
+  }
   let result = await api('POST', '/auth/register', {
     email: `ai-hosted-check-${run.toLowerCase()}@example.test`,
     password,
