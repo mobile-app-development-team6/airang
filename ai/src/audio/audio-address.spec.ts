@@ -2,8 +2,41 @@ import { describe, expect, it } from 'vitest';
 import {
   audioAddressProblem,
   audioLinkHost,
+  audioPathProblem,
   parseAudioHosts,
 } from './audio-address.js';
+
+describe('audioPathProblem', () => {
+  it.each([
+    'https://ai.example.test/v1',
+    'https://ai.example.test/v1/',
+    'http://localhost:4000/v1',
+    'https://proxy.example.test/airang/v1',
+  ])('finds nothing wrong with %s', (address) => {
+    expect(audioPathProblem(address)).toBeNull();
+  });
+
+  it.each([
+    ['https://ai.example.test', 'https://ai.example.test/v1'],
+    ['https://ai.example.test/', 'https://ai.example.test/v1'],
+    ['http://127.0.0.1:4877', 'http://127.0.0.1:4877/v1'],
+    ['https://ai.example.test/v2', 'https://ai.example.test/v2/v1'],
+    ['https://ai.example.test/v1/audio', 'https://ai.example.test/v1/audio/v1'],
+    ['https://ai.example.test/xv1', 'https://ai.example.test/xv1/v1'],
+  ])('says what %s is missing', (address, suggestion) => {
+    const problem = audioPathProblem(address);
+    expect(problem).toContain('does not end with /v1');
+    expect(problem).toContain('404');
+    expect(problem).toContain(`Set AUDIO_PUBLIC_BASE_URL to ${suggestion}.`);
+  });
+
+  it('comes first among the problems of an address', () => {
+    // An https address on the right host and port passed every other check.
+    expect(
+      audioAddressProblem('https://ai.example.test', ['ai.example.test']),
+    ).toContain('does not end with /v1');
+  });
+});
 
 describe('audioAddressProblem', () => {
   it('finds nothing wrong with an https address on the default port', () => {

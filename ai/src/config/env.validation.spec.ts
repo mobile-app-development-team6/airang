@@ -627,3 +627,116 @@ describe('MOCK_FAIL_TEXT', () => {
     ).toThrow('MOCK_FAIL_TEXT must be at most 200 characters');
   });
 });
+
+describe('whole-number settings', () => {
+  it('treats an empty line of an env file as not set', () => {
+    // TTS_RETRY_BASE_MS= used to become 0: retries that do not wait.
+    expect(
+      validateEnvironment({
+        AI_SERVICE_KEY: KEY,
+        PORT: '',
+        TTS_RETRY_BASE_MS: '',
+        AUDIO_URL_TTL_SECONDS: ' ',
+        KEEP_AWAKE_MINUTES: '',
+      }),
+    ).toMatchObject({
+      PORT: 4000,
+      TTS_RETRY_BASE_MS: 1000,
+      AUDIO_URL_TTL_SECONDS: 300,
+      KEEP_AWAKE_MINUTES: 0,
+    });
+  });
+
+  it('still reads an explicit zero', () => {
+    expect(
+      validateEnvironment({ AI_SERVICE_KEY: KEY, TTS_RETRY_BASE_MS: '0' }),
+    ).toMatchObject({ TTS_RETRY_BASE_MS: 0 });
+  });
+
+  it.each(['0x40', '1e2', '64.0', '6_4', '+64', 'sixty'])(
+    'rejects AUDIO_URL_TTL_SECONDS=%s, which is not plain digits',
+    (value) => {
+      expect(() =>
+        validateEnvironment({
+          AI_SERVICE_KEY: KEY,
+          AUDIO_URL_TTL_SECONDS: value,
+        }),
+      ).toThrow('AUDIO_URL_TTL_SECONDS must be an integer between 30 and 3600');
+    },
+  );
+
+  it('reads the ElevenLabs time limit the same way', () => {
+    const elevenLabs = {
+      AI_SERVICE_KEY: KEY,
+      VOICE_PROVIDER: 'elevenlabs',
+      ELEVENLABS_API_KEY: 'k'.repeat(32),
+    };
+    expect(
+      validateEnvironment({ ...elevenLabs, ELEVENLABS_TIMEOUT_MS: '' }),
+    ).toMatchObject({ ELEVENLABS_TIMEOUT_MS: 30000 });
+    expect(() =>
+      validateEnvironment({ ...elevenLabs, ELEVENLABS_TIMEOUT_MS: '3e4' }),
+    ).toThrow('ELEVENLABS_TIMEOUT_MS');
+  });
+});
+
+describe('the path of AUDIO_PUBLIC_BASE_URL', () => {
+  it.each(['https://ai.example.test', 'https://ai.example.test/audio'])(
+    'refuses to start with %s, whose links would all answer 404',
+    (value) => {
+      expect(() =>
+        validateEnvironment({
+          AI_SERVICE_KEY: KEY,
+          AUDIO_PUBLIC_BASE_URL: value,
+        }),
+      ).toThrow('does not end with /v1');
+    },
+  );
+
+  it('refuses it also where local links are allowed', () => {
+    expect(() =>
+      validateEnvironment({
+        AI_SERVICE_KEY: KEY,
+        ALLOW_LOCAL_AUDIO_LINKS: 'true',
+        AUDIO_PUBLIC_BASE_URL: 'http://127.0.0.1:4877',
+      }),
+    ).toThrow('Set AUDIO_PUBLIC_BASE_URL to http://127.0.0.1:4877/v1.');
+  });
+
+  it('takes a trailing slash and a path in front', () => {
+    expect(
+      validateEnvironment({
+        AI_SERVICE_KEY: KEY,
+        AUDIO_PUBLIC_BASE_URL: 'https://proxy.example.test/airang/v1/',
+      }),
+    ).toMatchObject({
+      AUDIO_PUBLIC_BASE_URL: 'https://proxy.example.test/airang/v1/',
+    });
+  });
+});
+
+describe('VOICE_RECORDS_DURABLE', () => {
+  it('is on unless the host says otherwise', () => {
+    expect(validateEnvironment({ AI_SERVICE_KEY: KEY })).toMatchObject({
+      VOICE_RECORDS_DURABLE: true,
+    });
+  });
+
+  it('is read as a boolean', () => {
+    expect(
+      validateEnvironment({
+        AI_SERVICE_KEY: KEY,
+        VOICE_RECORDS_DURABLE: 'false',
+      }),
+    ).toMatchObject({ VOICE_RECORDS_DURABLE: false });
+  });
+
+  it.each(['no', '0', ''])('rejects %j', (value) => {
+    expect(() =>
+      validateEnvironment({
+        AI_SERVICE_KEY: KEY,
+        VOICE_RECORDS_DURABLE: value,
+      }),
+    ).toThrow('VOICE_RECORDS_DURABLE must be true or false');
+  });
+});

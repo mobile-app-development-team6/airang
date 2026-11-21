@@ -1,3 +1,4 @@
+import { audioPathProblem } from '../audio/audio-address.js';
 import {
   OPENAI_DEFAULT_BASE_URL,
   OPENAI_DEFAULT_MODEL,
@@ -34,6 +35,20 @@ function isVendorOrigin(baseUrl: unknown, nodeEnv: unknown): boolean {
   );
 }
 
+/**
+ * A whole number written in plain digits. An env file line such as
+ * `TTS_RETRY_BASE_MS=` leaves an empty value, which means "not set": Number('')
+ * is 0, and a retry that does not wait is not what an empty line asks for.
+ * Number() also reads 0x40 and 1e3, which nobody means in a settings file.
+ */
+function wholeNumber(value: unknown, fallback: number): number {
+  if (value === undefined || value === null) return fallback;
+  if (typeof value === 'number') return value;
+  const text = String(value).trim();
+  if (text === '') return fallback;
+  return /^-?\d{1,15}$/.test(text) ? Number(text) : Number.NaN;
+}
+
 export const SERVICE_KEY_MIN_LENGTH = 16;
 export const SERVICE_KEY_MIN_LENGTH_PRODUCTION = 32;
 export const SERVICE_KEY_MAX_LENGTH = 256;
@@ -47,7 +62,7 @@ export function validateEnvironment(env: Environment): Environment {
     throw new Error('NODE_ENV must be development, test, or production');
   }
 
-  const port = Number(env.PORT ?? 4000);
+  const port = wholeNumber(env.PORT, 4000);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error('PORT must be an integer between 1 and 65535');
   }
@@ -112,8 +127,9 @@ export function validateEnvironment(env: Environment): Environment {
         'ELEVENLABS_BASE_URL must be an https origin without a path, such as https://api.elevenlabs.io',
       );
     }
-    const timeoutMs = Number(
-      env.ELEVENLABS_TIMEOUT_MS ?? elevenLabs.ELEVENLABS_TIMEOUT_MS,
+    const timeoutMs = wholeNumber(
+      env.ELEVENLABS_TIMEOUT_MS,
+      elevenLabs.ELEVENLABS_TIMEOUT_MS,
     );
     if (
       !Number.isInteger(timeoutMs) ||
@@ -197,7 +213,7 @@ export function validateEnvironment(env: Environment): Environment {
     min: number,
     max: number,
   ) => {
-    const value = Number(env[name] ?? fallback);
+    const value = wholeNumber(env[name], fallback);
     if (!Number.isInteger(value) || value < min || value > max) {
       throw new Error(`${name} must be an integer between ${min} and ${max}`);
     }
@@ -246,6 +262,10 @@ export function validateEnvironment(env: Environment): Environment {
   if (nodeEnv === 'production' && parsedAudioBaseUrl.protocol !== 'https:') {
     throw new Error('AUDIO_PUBLIC_BASE_URL must use https in production');
   }
+  // Refused at the start, whatever else is allowed: with the wrong path a
+  // story is made in full and not one of its links can be opened.
+  const pathProblem = audioPathProblem(audioBaseUrl);
+  if (pathProblem) throw new Error(pathProblem);
   // Story jobs are refused while the backend would refuse their links
   // (src/audio/audio-address.ts). This turns that off, for using the service
   // without the backend.
@@ -255,6 +275,15 @@ export function validateEnvironment(env: Environment): Environment {
   }
   if (allowLocalAudioLinks === 'true' && nodeEnv === 'production') {
     throw new Error('ALLOW_LOCAL_AUDIO_LINKS is not allowed in production');
+  }
+  // false on a host that starts with an empty database every time. A voice
+  // that is not on record may then still exist at the provider this service
+  // normally runs with, so the mock and the disabled provider, which cannot
+  // be asked, answer "cannot tell" (503) and not "no such voice" (404).
+  // scripts/start-hosted.mjs sets it on Render.
+  const voiceRecordsDurable = env.VOICE_RECORDS_DURABLE ?? 'true';
+  if (voiceRecordsDurable !== 'true' && voiceRecordsDurable !== 'false') {
+    throw new Error('VOICE_RECORDS_DURABLE must be true or false');
   }
   // 0 is off. A free host stops a service after 15 minutes without a request,
   // so anything longer would not keep it awake.
@@ -304,5 +333,6 @@ export function validateEnvironment(env: Environment): Environment {
     VOICE_SAMPLE_MIN_SECONDS: sampleMinSeconds,
     VOICE_SAMPLE_MAX_SECONDS: sampleMaxSeconds,
     VOICE_REGISTER_WAIT_MS: registerWaitMs,
+    VOICE_RECORDS_DURABLE: voiceRecordsDurable === 'true',
   };
 }

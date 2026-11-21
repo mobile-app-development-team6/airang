@@ -5,6 +5,23 @@
  * sentence has been made and, with a real provider, paid for.
  */
 
+/**
+ * Audio is served at /v1/audio/<file> and nowhere else, so the public address
+ * has to end with /v1. Without it every sentence is made and every link
+ * answers 404, and none of the other checks notices: the host, the scheme and
+ * the port are all as the backend wants them.
+ */
+export function audioPathProblem(audioBaseUrl: string): string | null {
+  const url = new URL(audioBaseUrl);
+  const path = url.pathname.replace(/\/+$/, '');
+  if (path === '/v1' || path.endsWith('/v1')) return null;
+  return (
+    `AUDIO_PUBLIC_BASE_URL is ${url.origin}${path}, which does not end with /v1. ` +
+    'Audio is served under /v1/audio, so every link made from this address would answer 404. ' +
+    `Set AUDIO_PUBLIC_BASE_URL to ${url.origin}${path}/v1.`
+  );
+}
+
 /** The host that every audio link of this service carries. */
 export function audioLinkHost(audioBaseUrl: string): string {
   return new URL(audioBaseUrl).hostname;
@@ -21,6 +38,8 @@ export function audioAddressProblem(
   audioBaseUrl: string,
   backendAudioHosts?: readonly string[],
 ): string | null {
+  const pathProblem = audioPathProblem(audioBaseUrl);
+  if (pathProblem) return pathProblem;
   const url = new URL(audioBaseUrl);
   if (url.protocol !== 'https:') {
     return (

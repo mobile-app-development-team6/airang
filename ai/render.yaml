@@ -27,6 +27,8 @@ services:
       # Typed into the Render dashboard, never committed.
       - key: ELEVENLABS_API_KEY
         sync: false
+      # VOICE_RECORDS_DURABLE is left out too: scripts/start-hosted.mjs sets it
+      # to false on Render, where the disk is empty on every start.
       # KEEP_AWAKE_MINUTES is left out on purpose: staying awake uses the
       # workspace's free hours all month, so the account owner turns it on in
       # the dashboard. See docs/deployment.md.
