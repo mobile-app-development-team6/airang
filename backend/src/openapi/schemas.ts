@@ -426,9 +426,15 @@ export const responseSchemas: Record<string, SchemaObject> = {
   ),
   UserSettings: object(
     {
-      notificationsEnabled: boolean('알림 설정', true),
-      weeklyReportEnabled: boolean('주간 리포트 알림 설정', true),
-      locale: choice('언어', ['ko', 'en']),
+      notificationsEnabled: boolean(
+        '알림 수신 선호값; 푸시 전달은 미제공',
+        true,
+      ),
+      weeklyReportEnabled: boolean(
+        '주간 리포트 수신 선호값; 정기 발송은 미제공',
+        true,
+      ),
+      locale: choice('저장된 언어 선호값; 앱 UI 번역과 별개', ['ko', 'en']),
     },
     '사용자 설정',
   ),

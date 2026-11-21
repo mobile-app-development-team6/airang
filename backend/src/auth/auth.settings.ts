@@ -8,6 +8,9 @@ export interface PolicyDocument {
   required: boolean;
 }
 export function authSettings(env: Record<string, unknown>) {
+  const requirePolicies = env.AUTH_REQUIRE_POLICY_DOCUMENTS ?? 'false';
+  if (!['true', 'false'].includes(requirePolicies as string))
+    throw new Error('AUTH_REQUIRE_POLICY_DOCUMENTS must be true or false');
   if (
     env.GOOGLE_CLIENT_IDS !== undefined &&
     typeof env.GOOGLE_CLIENT_IDS !== 'string'
@@ -109,6 +112,6 @@ export function authSettings(env: Record<string, unknown>) {
     googleClientIds,
     mailEnabled: provider === 'resend',
     policies,
-    registrationEnabled: true,
+    registrationEnabled: requirePolicies !== 'true' || policies.length > 0,
   };
 }

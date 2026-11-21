@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import type { DataSource, EntityManager } from 'typeorm';
 import { describe, expect, it, vi } from 'vitest';
 import { PoliciesService } from './policies.service.js';
+import { authSettings } from './auth.settings.js';
 
 describe('policy-free class project registration', () => {
   const service = new PoliciesService(
@@ -28,5 +29,33 @@ describe('policy-free class project registration', () => {
       ]),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(query).not.toHaveBeenCalled();
+  });
+});
+describe('explicit public registration policy', () => {
+  it('blocks new registration when public mode lacks documents, without changing class-project defaults', () => {
+    const service = new PoliciesService(
+      {} as DataSource,
+      new ConfigService({
+        NODE_ENV: 'production',
+        AUTH_REQUIRE_POLICY_DOCUMENTS: 'true',
+        AUTH_POLICY_DOCUMENTS: '',
+      }),
+    );
+    expect(service.options()).toMatchObject({
+      registrationEnabled: false,
+      policies: [],
+    });
+    expect(() => service.requireRegistration()).toThrow(
+      'Registration requires published terms and privacy documents',
+    );
+    expect(authSettings({ NODE_ENV: 'production' }).registrationEnabled).toBe(
+      true,
+    );
+    expect(() =>
+      authSettings({ AUTH_REQUIRE_POLICY_DOCUMENTS: 'yes' }),
+    ).toThrow();
+    expect(() =>
+      authSettings({ AUTH_REQUIRE_POLICY_DOCUMENTS: true }),
+    ).toThrow();
   });
 });

@@ -86,6 +86,7 @@ export class AuthService {
     };
   }
   async register(input: RegisterDto): Promise<TokenResponse> {
+    this.policies.requireRegistration();
     const hash = await hashPassword(input.password);
     try {
       return await this.db.transaction(async (manager) => {
@@ -232,6 +233,7 @@ export class AuthService {
           [claims.subject],
         );
         if (!user) {
+          this.policies.requireRegistration();
           const existing = await m.query(
             'SELECT id FROM users WHERE email=$1',
             [claims.email],

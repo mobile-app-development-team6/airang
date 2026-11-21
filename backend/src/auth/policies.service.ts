@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Inject,
   Injectable,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectDataSource } from '@nestjs/typeorm';
@@ -26,6 +27,7 @@ export class PoliciesService {
           'MAIL_FROM',
           'PASSWORD_RESET_URL',
           'AUTH_POLICY_DOCUMENTS',
+          'AUTH_REQUIRE_POLICY_DOCUMENTS',
         ].map((k) => [k, config.get(k)]),
       ),
     );
@@ -38,6 +40,13 @@ export class PoliciesService {
       registrationEnabled: this.settings.registrationEnabled,
       policies: this.settings.policies,
     };
+  }
+  requireRegistration() {
+    if (!this.settings.registrationEnabled)
+      throw new ServiceUnavailableException({
+        code: 'POLICY_NOT_CONFIGURED',
+        message: 'Registration requires published terms and privacy documents',
+      });
   }
   async record(
     m: EntityManager,
