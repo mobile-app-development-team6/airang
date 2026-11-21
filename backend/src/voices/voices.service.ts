@@ -22,6 +22,12 @@ const missing = () =>
   });
 const metadata =
   'id,owner_id AS "ownerId",state,error_code AS "errorCode",adapter_mode AS "adapterMode",generation,created_at AS "createdAt",updated_at AS "updatedAt"';
+/**
+ * Longer than a registration call takes with the default AI timeouts. A call
+ * that is still running after this keeps its token, so its late answer is
+ * applied over the failure; a retry sends the same upstream request key.
+ */
+const STALE_REGISTRATION_SECONDS = 120;
 @Injectable()
 export class VoicesService {
   readonly mode: string;
@@ -183,6 +189,13 @@ export class VoicesService {
   }
   async get(id: string, userId: string) {
     const row = await this.authorized(id, userId);
+    // A registration whose request died with the server never reports back.
+    // Without this it stays "registering" for good and cannot be retried.
+    if (row.state === 'registering' && !row.revoked_at)
+      await this.db.query(
+        `UPDATE voice_profiles SET state='failed',error_code='TIMEOUT',updated_at=now() WHERE id=$1 AND state='registering' AND revoked_at IS NULL AND registration_token=$2 AND updated_at<now()-interval '${STALE_REGISTRATION_SECONDS} seconds'`,
+        [id, row.registration_token],
+      );
     if (['pending', 'ready'].includes(row.state) && !row.revoked_at) {
       if (row.adapter_mode !== this.mode)
         await this.db.query(
@@ -220,7 +233,8 @@ export class VoicesService {
       });
     const token = randomUUID();
     const claimed = await this.db.query(
-      "WITH changed AS (UPDATE voice_profiles SET state='registering',registration_token=$1,error_code=NULL,updated_at=now() WHERE id=$2 AND state='failed' AND revoked_at IS NULL AND adapter_mode=$3 AND EXISTS(SELECT 1 FROM media WHERE id=voice_profiles.sample_media_id AND state='ready') RETURNING id) SELECT * FROM changed",
+      // A sample the AI service judged unusable gives the same answer again.
+      "WITH changed AS (UPDATE voice_profiles SET state='registering',registration_token=$1,error_code=NULL,updated_at=now() WHERE id=$2 AND state='failed' AND revoked_at IS NULL AND adapter_mode=$3 AND coalesce(error_code,'') NOT IN ('SAMPLE_TOO_SHORT','SAMPLE_NOT_SPEECH') AND EXISTS(SELECT 1 FROM media WHERE id=voice_profiles.sample_media_id AND state='ready') RETURNING id) SELECT * FROM changed",
       [token, id, this.mode],
     );
     if (!claimed.length)
@@ -285,10 +299,22 @@ export class VoicesService {
             idempotencyKey: id,
           });
       }
-      await this.db.query(
-        "UPDATE voice_profiles SET state='deleted',error_code=NULL,deletion_token=NULL,updated_at=now() WHERE id=$1 AND deletion_token=$2",
-        [id, token],
-      );
+      // The recording was uploaded to make this voice and nothing else reads
+      // it, so it goes with the voice. Marking it in the same transaction
+      // hides it at once; the file itself is removed below or by the sweep.
+      const sample = await this.db.transaction(async (manager) => {
+        const [deleted] = await manager.query(
+          "WITH changed AS (UPDATE voice_profiles SET state='deleted',error_code=NULL,deletion_token=NULL,updated_at=now() WHERE id=$1 AND deletion_token=$2 RETURNING sample_media_id) SELECT * FROM changed",
+          [id, token],
+        );
+        if (!deleted) return null;
+        const [media] = await manager.query(
+          "WITH changed AS (UPDATE media SET state='deleting' WHERE id=$1 AND purpose='voice' AND state='ready' AND NOT EXISTS(SELECT 1 FROM voice_profiles WHERE sample_media_id=$1 AND state<>'deleted') RETURNING id) SELECT * FROM changed",
+          [deleted.sample_media_id],
+        );
+        return (media?.id as string | undefined) ?? null;
+      });
+      if (sample) await this.media.purge([sample]);
     } catch (error) {
       await this.db.query(
         "UPDATE voice_profiles SET state='deletion_failed',error_code=$1,deletion_token=NULL,updated_at=now() WHERE id=$2 AND deletion_token=$3",

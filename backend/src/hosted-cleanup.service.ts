@@ -41,6 +41,7 @@ export class HostedCleanupService
       ['voices', () => this.voices.processPendingDeletions()],
       ['accounts', () => this.accounts.processPending()],
       ['public-media', () => this.media.cleanupPublicCopies()],
+      ['media', () => this.media.processPendingDeletions()],
     ] as const;
     for (const [name, task] of tasks) {
       try {

@@ -24,11 +24,15 @@ it('retries persisted cleanup after provider failure and prevents overlapping ru
     .mockResolvedValue({ remaining: 0 });
   const accountCleanup = vi.fn().mockResolvedValue({ remaining: 0 });
   const mediaCleanup = vi.fn().mockResolvedValue({ remaining: 0 });
+  const fileCleanup = vi.fn().mockResolvedValue({ remaining: 0 });
   const worker = new HostedCleanupService(
     new ConfigService({ HOSTED_CLEANUP_ENABLED: 'true' }),
     { processPending: accountCleanup } as unknown as AccountsService,
     { processPendingDeletions: voiceCleanup } as unknown as VoicesService,
-    { cleanupPublicCopies: mediaCleanup } as unknown as MediaService,
+    {
+      cleanupPublicCopies: mediaCleanup,
+      processPendingDeletions: fileCleanup,
+    } as unknown as MediaService,
   );
   try {
     worker.onApplicationBootstrap();
@@ -40,6 +44,7 @@ it('retries persisted cleanup after provider failure and prevents overlapping ru
     await vi.advanceTimersByTimeAsync(60000);
     expect(accountCleanup).toHaveBeenCalledTimes(2);
     expect(mediaCleanup).toHaveBeenCalledTimes(2);
+    expect(fileCleanup).toHaveBeenCalledTimes(2);
     await vi.advanceTimersByTimeAsync(60000);
     expect(voiceCleanup).toHaveBeenCalledTimes(3);
   } finally {

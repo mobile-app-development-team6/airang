@@ -460,7 +460,7 @@ export const operationContracts: Record<string, OperationContract> = {
   ],
   VoicesController_retry: [
     '음성 등록 재시도',
-    '음성 소유자가 failed 등록을 재시도합니다. 요청 body는 없으며 202로 현재 상태를 반환합니다.',
+    '음성 소유자가 failed 등록을 재시도합니다. 요청 body는 없으며 202로 현재 상태를 반환합니다. errorCode가 SAMPLE_TOO_SHORT 또는 SAMPLE_NOT_SPEECH인 등록은 같은 녹음으로 성공할 수 없으므로 409 VOICE_RETRY_NOT_ALLOWED입니다. 삭제한 뒤 새 녹음으로 등록하세요.',
     'Voice',
     {
       403: 'VOICE_OWNER_REQUIRED: 본인 음성만 등록 재시도 가능',

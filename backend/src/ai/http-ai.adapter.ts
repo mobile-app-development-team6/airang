@@ -107,6 +107,9 @@ export class HttpAiAdapter implements AiAdapter {
           } else await response.body?.cancel();
           if (upstreamCode === 'SAMPLE_TOO_SHORT')
             throw new AiError('SAMPLE_TOO_SHORT');
+          // The recording holds no speech; sending the same sample again cannot work.
+          if (upstreamCode === 'SAMPLE_NOT_SPEECH')
+            throw new AiError('SAMPLE_NOT_SPEECH');
           if (upstreamCode === 'QUOTA_EXCEEDED')
             throw new AiError('QUOTA_EXCEEDED');
           if (response.status === 401 || response.status === 403)

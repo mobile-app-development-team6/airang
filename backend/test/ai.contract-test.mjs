@@ -248,6 +248,22 @@ describe('HTTP adapter with a real local HTTP contract fixture', () => {
       json(response, { code: 'SAMPLE_TOO_SHORT' }, 400),
     );
     await expect(short.registerVoice(voiceRequest)).rejects.toMatchObject({ code: 'SAMPLE_TOO_SHORT' });
+    let calls = 0;
+    const silent = await adapter((_request, response) => {
+      calls++;
+      json(response, { code: 'SAMPLE_NOT_SPEECH' }, 400);
+    });
+    await expect(silent.registerVoice(voiceRequest)).rejects.toMatchObject({
+      code: 'SAMPLE_NOT_SPEECH',
+      retryable: false,
+    });
+    expect(calls).toBe(1);
+    const unknown = await adapter((_request, response) =>
+      json(response, { code: 'SOMETHING_NEW' }, 400),
+    );
+    await expect(unknown.registerVoice(voiceRequest)).rejects.toMatchObject({
+      code: 'INVALID_REQUEST',
+    });
   });
   it('aborts a stalled response and keeps timeout distinct', async () => {
     const client = await adapter(() => {}, { timeoutMs: 20 });
