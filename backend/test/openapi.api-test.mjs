@@ -108,6 +108,21 @@ describe('Swagger frontend integration contracts', () => {
     expect(document.components.schemas.RecommendPlayDto.required).not.toContain(
       'space',
     );
+    for (const name of [
+      'LoginDto',
+      'RegisterDto',
+      'GoogleLinkDto',
+      'ResetPasswordDto',
+      'DeleteAccountDto',
+    ]) {
+      expect(
+        document.components.schemas[name].properties.password,
+      ).toMatchObject({
+        minLength: 8,
+        maxLength: 128,
+        writeOnly: true,
+      });
+    }
   });
   it('provides request examples accepted by the real DTO validators', async () => {
     for (const file of (

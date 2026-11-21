@@ -22,9 +22,9 @@ export class LoginDto {
   @IsEmail()
   @MaxLength(254)
   email: string;
-  @ApiProperty({ minLength: 12, maxLength: 128, writeOnly: true })
+  @ApiProperty({ minLength: 8, maxLength: 128, writeOnly: true })
   @IsString()
-  @Length(12, 128)
+  @Length(8, 128)
   password: string;
 }
 export class RegisterDto extends LoginDto {

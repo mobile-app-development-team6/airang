@@ -53,9 +53,9 @@ export class GoogleLoginDto extends GoogleCredentialDto {
   consents?: PolicyConsentDto[];
 }
 export class GoogleLinkDto extends GoogleCredentialDto {
-  @ApiProperty({ writeOnly: true, minLength: 12, maxLength: 128 })
+  @ApiProperty({ writeOnly: true, minLength: 8, maxLength: 128 })
   @IsString()
-  @Length(12, 128)
+  @Length(8, 128)
   password!: string;
 }
 export class ResetRequestDto {
@@ -72,8 +72,8 @@ export class ResetPasswordDto {
   @IsString()
   @Matches(/^[A-Za-z0-9_-]{43}$/)
   token!: string;
-  @ApiProperty({ writeOnly: true, minLength: 12, maxLength: 128 })
+  @ApiProperty({ writeOnly: true, minLength: 8, maxLength: 128 })
   @IsString()
-  @Length(12, 128)
+  @Length(8, 128)
   password!: string;
 }

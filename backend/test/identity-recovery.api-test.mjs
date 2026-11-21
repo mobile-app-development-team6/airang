@@ -227,14 +227,19 @@ it('consumes reset once, revokes all old sessions and rejects expired tokens', a
       .send({ email: user.email, password: 'test-password-only-123' })
       .expect(200)
   ).body;
+  for (const length of [7, 129]) {
+    await call('post', '/auth/password-reset/confirm')
+      .send({ token, password: 'a'.repeat(length) })
+      .expect(400);
+  }
   const results = await Promise.all([
     call('post', '/auth/password-reset/confirm').send({
       token,
-      password: 'new-password-only-456',
+      password: 'new-pass',
     }),
     call('post', '/auth/password-reset/confirm').send({
       token,
-      password: 'new-password-only-456',
+      password: 'new-pass',
     }),
   ]);
   expect(results.map((r) => r.status).sort()).toEqual([204, 400]);
@@ -246,7 +251,7 @@ it('consumes reset once, revokes all old sessions and rejects expired tokens', a
     .send({ email: user.email, password: 'test-password-only-123' })
     .expect(401);
   await call('post', '/auth/login')
-    .send({ email: user.email, password: 'new-password-only-456' })
+    .send({ email: user.email, password: 'new-pass' })
     .expect(200);
   await c.source.query(
     "UPDATE password_reset_requests SET requested_at=now()-interval '2 minutes'",
@@ -266,6 +271,8 @@ it('serves a reset page without token-bearing query links, third party assets or
   );
   expect(page.headers['referrer-policy']).toBe('no-referrer');
   expect(page.headers['cache-control']).toBe('no-store');
+  expect(page.text.match(/minlength="8" maxlength="128"/g)).toHaveLength(2);
+  expect(page.text).toContain('8~128자');
   expect(page.text).toContain('location.hash');
   expect(page.text).toContain('history.replaceState');
   expect(page.text).toContain('/api/v1/auth/password-reset/confirm');
@@ -274,7 +281,9 @@ it('serves both public legal drafts outside the API without changing authenticat
   for (const kind of ['terms', 'privacy']) {
     const page = await request(c.http).get(`/legal/${kind}`).expect(200);
     expect(page.headers['content-type']).toContain('text/html');
-    expect(page.headers['content-security-policy']).toContain("default-src 'none'");
+    expect(page.headers['content-security-policy']).toContain(
+      "default-src 'none'",
+    );
     expect(page.text).toContain('시행일: 확정 전');
     expect(page.text).toContain('draft-2026-11-19');
   }
