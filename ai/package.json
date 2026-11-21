@@ -21,6 +21,7 @@
     "typecheck": "tsc --noEmit",
     "story:draft": "npm run -s build && node dist/parser/cli.js draft",
     "story:report": "npm run -s build && node dist/parser/cli.js report",
+    "check:audio-address": "npm run -s build && node scripts/check-audio-address.mjs",
     "integration:backend": "npm run build && node scripts/backend-integration.mjs",
     "integration:elevenlabs": "npm run build && node scripts/elevenlabs-check.mjs",
     "integration:hosted": "node scripts/hosted-check.mjs",
