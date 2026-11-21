@@ -576,6 +576,12 @@ export const operationContracts: Record<string, OperationContract> = {
     'image',
     sharing,
   ],
+  ReviewInteractionsController_helpfulState: [
+    '내 후기 도움 반응 조회',
+    '현재 로그인 사용자의 helpful과 공개 helpfulCount를 같은 응답에서 조회합니다. 재로그인·다른 기기에서도 서버에 저장된 선택을 반환합니다. 공개 피드에는 개인 선택을 포함하지 않습니다.',
+    'ReviewHelpfulState',
+    { ...sharing, 429: '후기 상호작용 요청은 분당 60회로 제한됩니다.' },
+  ],
   ReviewInteractionsController_helpful: [
     '후기에 도움돼요 표시',
     '본인 글에는 표시할 수 없습니다. 이미 표시했으면 그대로 유지하며 성공 본문은 없습니다.',

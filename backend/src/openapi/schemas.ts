@@ -366,6 +366,14 @@ export const responseSchemas: Record<string, SchemaObject> = {
     },
     '생성된 초대',
   ),
+  ReviewHelpfulState: object(
+    {
+      reviewId: uuid('공개 후기 UUID'),
+      helpful: boolean('현재 로그인 사용자가 도움돼요를 선택했는지 여부'),
+      helpfulCount: integer('공개 도움돼요 총수', 0),
+    },
+    '내 반응과 공개 총수. 개인 반응은 인증된 조회에서만 반환됩니다.',
+  ),
   AcceptedInvite: object(
     { familyId: uuid('가입한 가족 UUID') },
     '초대 수락 결과',
