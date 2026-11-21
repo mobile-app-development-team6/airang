@@ -18,6 +18,9 @@ const missing = () =>
   });
 const conflict = (code: string) =>
   new ConflictException({ code, message: code });
+/** An invitation is only as good as its issuer: it works while that person is still an owner. */
+const issuedByOwner =
+  "SELECT 1 FROM family_members WHERE family_id=$1 AND user_id=$2 AND role='owner'";
 const inviteStatusColumns = `id,role,expires_at AS "expiresAt",used_at AS "usedAt",revoked_at AS "revokedAt",
   CASE WHEN used_at IS NOT NULL THEN 'used' WHEN revoked_at IS NOT NULL THEN 'revoked' WHEN expires_at<=now() THEN 'expired' ELSE 'active' END AS state`;
 
@@ -105,7 +108,8 @@ export class FamilyService {
       `SELECT f.id AS "familyId",f.name AS "familyName",i.role,i.expires_at AS "expiresAt",
       EXISTS(SELECT 1 FROM family_members m WHERE m.family_id=f.id AND m.user_id=$2) AS "alreadyMember"
       FROM family_invites i JOIN families f ON f.id=i.family_id
-      WHERE i.token_hash=$1 AND i.revoked_at IS NULL AND i.used_at IS NULL AND i.expires_at>now()`,
+      WHERE i.token_hash=$1 AND i.revoked_at IS NULL AND i.used_at IS NULL AND i.expires_at>now()
+      AND EXISTS(SELECT 1 FROM family_members o WHERE o.family_id=i.family_id AND o.user_id=i.created_by AND o.role='owner')`,
       [tokenHash(token), userId],
     );
     if (!row) throw missing();
@@ -155,11 +159,12 @@ export class FamilyService {
         reference.family_id,
       ]);
       const [invite] = (await manager.query(
-        `SELECT i.id,i.family_id,i.used_by,i.used_at,i.revoked_at,i.expires_at,i.role FROM family_invites i WHERE token_hash=$1 FOR UPDATE`,
+        `SELECT i.id,i.family_id,i.created_by,i.used_by,i.used_at,i.revoked_at,i.expires_at,i.role FROM family_invites i WHERE token_hash=$1 FOR UPDATE`,
         [tokenHash(token)],
       )) as {
         id: string;
         family_id: string;
+        created_by: string;
         used_by: string | null;
         used_at: Date | null;
         revoked_at: Date | null;
@@ -175,6 +180,12 @@ export class FamilyService {
         throw conflict('INVITE_USED');
       }
       if (invite.expires_at <= new Date()) throw conflict('INVITE_EXPIRED');
+      // Also covers invitations issued before removal started revoking them.
+      const issuer = await manager.query(issuedByOwner, [
+        invite.family_id,
+        invite.created_by,
+      ]);
+      if (!issuer.length) throw missing();
       const [count] = await manager.query(
         'SELECT count(*)::int AS count FROM family_members WHERE family_id=$1',
         [invite.family_id],
@@ -214,7 +225,9 @@ export class FamilyService {
       await manager.query('SELECT id FROM families WHERE id=$1 FOR UPDATE', [
         familyId,
       ]);
-      await this.requireMember(familyId, userId, true, manager);
+      // Anyone may leave on their own; every other change needs an owner.
+      const leaving = role === null && targetId === userId;
+      await this.requireMember(familyId, userId, !leaving, manager);
       const [target] = await manager.query(
         'SELECT role FROM family_members WHERE family_id=$1 AND user_id=$2',
         [familyId, targetId],
@@ -237,6 +250,26 @@ export class FamilyService {
           'DELETE FROM family_members WHERE family_id=$1 AND user_id=$2',
           [familyId, targetId],
         );
+      // An invitation carries its issuer's authority. Left valid, a removed
+      // or demoted owner could accept their own owner invitation and return.
+      if (role !== 'owner')
+        await manager.query(
+          'UPDATE family_invites SET revoked_at=now() WHERE family_id=$1 AND created_by=$2 AND used_at IS NULL AND revoked_at IS NULL',
+          [familyId, targetId],
+        );
+      if (!role) {
+        // Voice profiles are revoked by a trigger. The sentences this person
+        // read aloud, and the recordings behind them and behind their voice,
+        // must not keep playing either; the files are removed by the sweep.
+        await manager.query(
+          'UPDATE story_recordings SET deleted_at=now() WHERE family_id=$1 AND user_id=$2 AND deleted_at IS NULL',
+          [familyId, targetId],
+        );
+        await manager.query(
+          "UPDATE media SET state='deleting' WHERE family_id=$1 AND uploaded_by=$2 AND purpose IN ('recording','voice') AND state='ready'",
+          [familyId, targetId],
+        );
+      }
     });
   }
 }

@@ -241,19 +241,22 @@ export const operationContracts: Record<string, OperationContract> = {
   ],
   FamilyController_role: [
     '가족 구성원 권한 변경',
-    'owner가 다른 구성원을 owner/member로 변경합니다. 마지막 owner의 권한을 내릴 수 없습니다.',
+    'owner가 다른 구성원을 owner/member로 변경합니다. 마지막 owner의 권한을 내릴 수 없습니다. member로 내리면 그 사람이 발급한 미사용 초대가 취소됩니다.',
     undefined,
     { 403: 'OWNER_REQUIRED', ...version },
   ],
   FamilyController_remove: [
-    '가족 구성원 제거',
-    'owner가 구성원을 제거합니다. 마지막 owner는 제거할 수 없습니다. 제거된 구성원의 음성 사용 권한도 철회됩니다.',
+    '가족 구성원 제거·가족 나가기',
+    'owner가 구성원을 제거합니다. userId가 본인이면 owner가 아니어도 스스로 가족을 나갈 수 있습니다. 마지막 owner는 제거하거나 나갈 수 없습니다(409 LAST_OWNER). 제거되거나 나간 사람의 음성 사용 권한이 철회되고, 발급해 둔 미사용 초대가 취소되며, 문장 녹음과 목소리 등록 녹음은 가족에서 내려가 파일이 삭제됩니다. 활동 기록과 사진은 가족에 남습니다.',
     undefined,
-    { 403: 'OWNER_REQUIRED', ...version },
+    {
+      403: 'OWNER_REQUIRED: 다른 구성원을 제거하려면 owner 권한 필요',
+      ...version,
+    },
   ],
   InviteController_accept: [
     '가족 초대 수락',
-    '로그인 후 받은 초대 token을 보냅니다. 만료·취소·다른 사용자에게 사용된 초대는 수락할 수 없습니다.',
+    '로그인 후 받은 초대 token을 보냅니다. 만료·취소·다른 사용자에게 사용된 초대는 수락할 수 없습니다. 발급한 사람이 더 이상 그 가족의 owner가 아닌 초대도 404입니다.',
     'AcceptedInvite',
     conflict,
   ],
@@ -338,7 +341,7 @@ export const operationContracts: Record<string, OperationContract> = {
   ],
   MediaController_remove: [
     '파일 삭제',
-    '업로드한 사용자 또는 가족 owner가 삭제합니다. 관련 음성 권한과 동화 합성 결과가 무효화될 수 있습니다.',
+    '업로드한 사용자 또는 가족 owner가 삭제합니다. 업로드한 사용자는 가족을 나간 뒤에도 자기 파일을 삭제할 수 있습니다. 관련 음성 권한과 동화 합성 결과가 무효화될 수 있습니다.',
     undefined,
     { 503: '파일 물리 삭제 실패; 접근 차단 후 재처리 필요' },
   ],
@@ -529,7 +532,7 @@ export const operationContracts: Record<string, OperationContract> = {
   ],
   StoryPlaybackController_remove: [
     '내 녹음 연결 삭제',
-    '본인이 등록한 문장 녹음 연결을 삭제합니다. 성공 응답 본문은 없습니다.',
+    '본인이 등록한 문장 녹음 연결을 삭제합니다. 가족을 나간 뒤에도 본인 녹음은 삭제할 수 있습니다. 성공 응답 본문은 없습니다.',
   ],
   AccountsController_remove: [
     '회원 탈퇴',

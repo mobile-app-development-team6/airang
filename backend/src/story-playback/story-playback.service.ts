@@ -244,8 +244,9 @@ export class StoryPlaybackService {
         'SELECT * FROM story_recordings WHERE id=$1 FOR UPDATE',
         [id],
       );
+      // Only the person who recorded it, and still after leaving the family:
+      // nobody else can take their voice out of it for them.
       if (!row || row.user_id !== u) throw missing();
-      await this.families.requireMember(row.family_id, u, false, m);
       await m.query(
         'UPDATE story_recordings SET deleted_at=coalesce(deleted_at,now()) WHERE id=$1',
         [id],
