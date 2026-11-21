@@ -9,9 +9,21 @@
 //   node scripts/hosted-check.mjs --sample <file.wav> --spend
 //       Also casts the shortest published story with that voice, generates it,
 //       and plays every link. Spends characters on that ElevenLabs account.
+//   node scripts/hosted-check.mjs --sample <file.wav> --rehearsal
+//       For a hosted AI service that was put in the rehearsal settings of
+//       docs/deployment.md: the mock provider, one sentence made to fail, and
+//       short-lived links. Generates the story, expects it to end `partial`
+//       with the first sentence failed, plays the rest, waits for the links to
+//       expire, and prepares the story again the way the app does. Spends no
+//       characters: it stops before generating when the voice turns up on the
+//       ElevenLabs account, which needs ELEVENLABS_API_KEY. Without the key it
+//       refuses to run unless --spend says a paid story is acceptable.
 //   --seconds <n>          how much of the recording to upload (default 65;
 //                          the backend takes 60-120 seconds of PCM WAV)
 //   --max-characters <n>   refuse a story longer than this (default 120)
+//   --max-wait <n>         the longest expiry, in seconds, a rehearsal waits
+//                          for (default 330, at most 600: the sign-in of the
+//                          walk lasts 15 minutes)
 //
 // HOSTED_BACKEND_URL and HOSTED_AI_HOST point it at other servers. When
 // ELEVENLABS_API_KEY is in ai/.env or the environment, the account is looked
@@ -33,7 +45,9 @@ const option = (name) => {
 const samplePath = option('--sample');
 const keepSeconds = Number(option('--seconds') ?? 65);
 const maxCharacters = Number(option('--max-characters') ?? 120);
+const maxWaitSeconds = Number(option('--max-wait') ?? 330);
 const spend = args.includes('--spend');
+const rehearsal = args.includes('--rehearsal');
 if (!samplePath || !existsSync(samplePath)) {
   console.error(
     'Give the recording to register: --sample <file.wav> (PCM WAV, 60 seconds or longer).',
@@ -42,6 +56,10 @@ if (!samplePath || !existsSync(samplePath)) {
 }
 if (!(keepSeconds > 0) || !(maxCharacters > 0)) {
   console.error('--seconds and --max-characters take a positive number.');
+  process.exit(1);
+}
+if (!(maxWaitSeconds > 0) || maxWaitSeconds > 600) {
+  console.error('--max-wait takes a number of seconds from 1 to 600.');
   process.exit(1);
 }
 
@@ -63,6 +81,13 @@ const API = (
 ).replace(/\/+$/, '');
 const AI_HOST = readSetting('HOSTED_AI_HOST') ?? 'airang-ai.onrender.com';
 const providerKey = readSetting('ELEVENLABS_API_KEY');
+if (rehearsal && !providerKey && !spend) {
+  console.error(
+    'A rehearsal generates a story, and only the ElevenLabs account shows whether the hosted service would be paid for it. ' +
+      'Put ELEVENLABS_API_KEY in ai/.env, or add --spend to generate without looking.',
+  );
+  process.exit(1);
+}
 
 const run = new Date().toISOString().replace(/[:.]/g, '-');
 const outDir = join(AI_DIR, '.data', 'hosted-check', run);
@@ -151,7 +176,51 @@ async function api(method, path, body) {
   }
 }
 
-note(`backend ${API}, audio host ${AI_HOST}`);
+/** Asks for the job until no sentence is pending. */
+async function follow(created, askedAt) {
+  let job = created;
+  const seen = [];
+  let firstLinkMs = null;
+  let doneMs = null;
+  for (let attempt = 0; attempt < 120; attempt += 1) {
+    const all = job.body?.sentences ?? [];
+    const ready = all.filter((sentence) => sentence.audioUrl).length;
+    const text = `${job.body?.state} ${ready}/${all.length}`;
+    if (seen.at(-1) !== text) seen.push(text);
+    if (ready > 0) firstLinkMs ??= Date.now() - askedAt;
+    doneMs = Date.now() - askedAt;
+    const pending = all.some((sentence) => sentence.state === 'pending');
+    const waiting = ['queued', 'running'].includes(job.body?.state);
+    if (job.status >= 300 || job.body?.state === 'failed') break;
+    if (!pending && !waiting) break;
+    await sleep(1000);
+    job = await api('GET', `/story-jobs/${created.body.id}`);
+  }
+  return { job, seen, firstLinkMs, doneMs };
+}
+
+/** Fetches a link the way the phone does: no key, no backend in between. */
+async function play(link) {
+  const response = await fetch(link, { signal: AbortSignal.timeout(60_000) });
+  const bytes = Buffer.from(await response.arrayBuffer());
+  const wav =
+    response.headers.get('content-type') === 'audio/wav' &&
+    bytes.subarray(0, 4).toString() === 'RIFF';
+  return { status: response.status, wav, bytes };
+}
+
+/** "1 failed INVALID_TEXT, 2 completed, …": what the app gets per sentence. */
+const sentenceStates = (sentences) =>
+  sentences
+    .map(
+      (sentence, index) =>
+        `${index + 1} ${sentence.state}${sentence.errorCode ? ` ${sentence.errorCode}` : ''}`,
+    )
+    .join(', ');
+
+note(
+  `backend ${API}, audio host ${AI_HOST}${rehearsal ? ', rehearsal: the mock provider is expected' : ''}`,
+);
 const before = await providerAccount();
 note(
   before
@@ -293,12 +362,26 @@ try {
   if (voice.body?.state !== 'ready') throw new Error('voice not ready');
 
   const held = await providerAccount();
-  if (held)
+  if (held && !rehearsal)
     report(
       held.names.length === before.names.length + 1,
       'the provider account holds one more voice',
       `personal: ${withoutIds(held.names)}`,
     );
+  if (held && rehearsal) {
+    // The mock provider keeps a voice to itself. One that turned up on the
+    // account means the service is on ElevenLabs and a story would be paid for.
+    const reached = held.names.length > before.names.length;
+    report(
+      !reached,
+      'the voice did not reach ElevenLabs: the hosted AI service runs the mock provider',
+      `personal: ${withoutIds(held.names)}`,
+    );
+    if (reached)
+      throw new Error(
+        'the hosted AI service is on ElevenLabs, so nothing was generated; put it in the rehearsal settings first (docs/deployment.md)',
+      );
+  }
 
   const again = await api('GET', `/voices/${voiceId}`);
   report(
@@ -307,7 +390,7 @@ try {
     `status ${again.status}, state ${again.body?.state}, ${again.ms} ms`,
   );
 
-  if (!spend) {
+  if (!spend && !rehearsal) {
     note('no story is generated without --spend');
   } else {
     if (!story)
@@ -331,12 +414,11 @@ try {
     );
     if (result.status !== 200) throw new Error('casting failed');
 
+    const jobsPath = `/families/${session.familyId}/stories/${story.id}/jobs`;
     const askedAt = Date.now();
-    const created = await api(
-      'POST',
-      `/families/${session.familyId}/stories/${story.id}/jobs`,
-      { idempotencyKey: randomUUID() },
-    );
+    const created = await api('POST', jobsPath, {
+      idempotencyKey: randomUUID(),
+    });
     jobId = created.body?.id ?? null;
     report(
       created.status === 202,
@@ -345,62 +427,64 @@ try {
     );
     if (created.status !== 202) throw new Error('job failed to start');
 
-    let job = created;
-    const seen = [];
-    let firstLinkMs = null;
-    let doneMs = null;
-    for (let attempt = 0; attempt < 120; attempt += 1) {
-      const all = job.body?.sentences ?? [];
-      const ready = all.filter((sentence) => sentence.audioUrl).length;
-      const text = `${job.body?.state} ${ready}/${all.length}`;
-      if (seen.at(-1) !== text) seen.push(text);
-      if (ready > 0) firstLinkMs ??= Date.now() - askedAt;
-      doneMs = Date.now() - askedAt;
-      const pending = all.some((sentence) => sentence.state === 'pending');
-      const waiting = ['queued', 'running'].includes(job.body?.state);
-      if (job.status >= 300 || job.body?.state === 'failed') break;
-      if (!pending && !waiting) break;
-      await sleep(1000);
-      job = await api('GET', `/story-jobs/${jobId}`);
-    }
+    const { job, seen, firstLinkMs, doneMs } = await follow(created, askedAt);
     const sentences = job.body?.sentences ?? [];
     links = sentences
       .filter((sentence) => sentence.audioUrl)
       .map((sentence) => sentence.audioUrl);
-    report(
-      job.body?.state === 'completed' &&
-        job.body?.audioReady === true &&
-        links.length === sentences.length &&
-        links.length > 0,
-      'the story job completes with a link for every sentence',
-      `${seen.join(' -> ')}; audioReady ${job.body?.audioReady}, errorCode ${job.body?.errorCode}, first link after ${firstLinkMs} ms, done after ${doneMs} ms`,
-    );
+    // Counted from 1, as the app shows it: "2 / 4 문장".
+    const firstPlayable =
+      sentences.findIndex((sentence) => sentence.audioUrl) + 1;
+    if (!rehearsal) {
+      report(
+        job.body?.state === 'completed' &&
+          job.body?.audioReady === true &&
+          links.length === sentences.length &&
+          links.length > 0,
+        'the story job completes with a link for every sentence',
+        `${seen.join(' -> ')}; audioReady ${job.body?.audioReady}, errorCode ${job.body?.errorCode}, first link after ${firstLinkMs} ms, done after ${doneMs} ms`,
+      );
+    } else {
+      const failed = sentences.filter(
+        (sentence) => sentence.state === 'failed',
+      );
+      report(
+        job.body?.state === 'partial' &&
+          failed.length > 0 &&
+          links.length > 0 &&
+          failed.length + links.length === sentences.length,
+        'the story job ends partial: a sentence failed and the others have links',
+        `${seen.join(' -> ')}; ${sentenceStates(sentences)}; errorCode ${job.body?.errorCode}, done after ${doneMs} ms`,
+      );
+      report(
+        sentences[0]?.state === 'failed' && firstPlayable > 1,
+        'the first sentence has no audio and a later one can be played',
+        firstPlayable > 0
+          ? `the first sentence with audio is ${firstPlayable} of ${sentences.length}`
+          : 'no sentence has audio',
+      );
+    }
 
     const first = links[0] ? new URL(links[0]) : null;
     report(
-      first?.protocol === 'https:' && first.hostname === AI_HOST,
+      first?.protocol === 'https:' &&
+        first.hostname === AI_HOST &&
+        first.port === '',
       'the links point at the hosted AI service over https',
       first
         ? `${first.origin}${first.pathname.replace(/[0-9a-f]{64}/, '<file>')}`
         : 'no link',
     );
 
-    // The phone plays these links directly: no key, no backend in between.
     let played = 0;
     const lengths = [];
     for (const [index, link] of links.entries()) {
-      const response = await fetch(link, {
-        signal: AbortSignal.timeout(60_000),
-      });
-      const bytes = Buffer.from(await response.arrayBuffer());
-      const wav =
-        response.headers.get('content-type') === 'audio/wav' &&
-        bytes.subarray(0, 4).toString() === 'RIFF';
-      if (response.status === 200 && wav) {
+      const clip = await play(link);
+      if (clip.status === 200 && clip.wav) {
         played += 1;
-        writeFileSync(join(outDir, `${index + 1}.wav`), bytes);
+        writeFileSync(join(outDir, `${index + 1}.wav`), clip.bytes);
         lengths.push(
-          `${((bytes.length - 44) / bytes.readUInt32LE(28)).toFixed(1)}s`,
+          `${((clip.bytes.length - 44) / clip.bytes.readUInt32LE(28)).toFixed(1)}s`,
         );
       }
     }
@@ -410,6 +494,111 @@ try {
       `${played}/${links.length}, lengths ${lengths.join(' ')}`,
     );
     note(`clips saved in ${outDir}`);
+
+    if (rehearsal) {
+      // What the app goes through when the links run out while someone listens.
+      const expiresAt = Date.parse(job.body?.expiresAt ?? '');
+      const lifetime = Math.round(
+        (expiresAt - Date.parse(job.body?.createdAt ?? '')) / 1000,
+      );
+      report(
+        expiresAt > Date.now(),
+        'the job says when its links expire',
+        `expiresAt ${job.body?.expiresAt}, ${lifetime} s after the job was created`,
+      );
+      const waitMs = expiresAt - Date.now();
+      if (!(waitMs <= maxWaitSeconds * 1000)) {
+        report(
+          false,
+          'the links expire soon enough to wait for',
+          `${Math.round(waitMs / 1000)} s from now; --max-wait is ${maxWaitSeconds}`,
+        );
+      } else {
+        note(
+          `waiting ${Math.ceil(Math.max(0, waitMs) / 1000)} s for the links to expire`,
+        );
+        await sleep(Math.max(0, waitMs) + 2000);
+        // This machine's clock and the server's may be a few seconds apart.
+        let expired = await api('GET', `/story-jobs/${jobId}`);
+        for (
+          let attempt = 0;
+          attempt < 30 && expired.body?.state !== 'invalidated';
+          attempt += 1
+        ) {
+          await sleep(1000);
+          expired = await api('GET', `/story-jobs/${jobId}`);
+        }
+        report(
+          expired.body?.state === 'invalidated' &&
+            expired.body?.errorCode === 'CACHE_EXPIRED' &&
+            (expired.body?.sentences ?? []).every(
+              (sentence) => !sentence.audioUrl,
+            ),
+          'after the expiry the backend withdraws the job and its links',
+          `state ${expired.body?.state}, errorCode ${expired.body?.errorCode}`,
+        );
+
+        const old = await play(links[0]);
+        if (old.status === 200) {
+          // Not a fault: the backend's own lifetime is the shorter of the two.
+          note(
+            'the AI service still serves the old link: its AUDIO_URL_TTL_SECONDS is longer than the lifetime the backend gave the job',
+          );
+        } else {
+          report(
+            old.status === 403,
+            'the AI service refuses the expired link',
+            `status ${old.status}`,
+          );
+        }
+
+        const retried = await api('POST', `/story-jobs/${jobId}/retry`, {
+          idempotencyKey: randomUUID(),
+        });
+        report(
+          retried.status === 409,
+          'retrying the expired job is refused: a new job has to be asked for',
+          `status ${retried.status}, code ${retried.body?.code}`,
+        );
+
+        const againAt = Date.now();
+        const recreated = await api('POST', jobsPath, {
+          idempotencyKey: randomUUID(),
+        });
+        report(
+          recreated.status === 202 && recreated.body?.id !== jobId,
+          'a request with a new key makes a new job',
+          `status ${recreated.status}, state ${recreated.body?.state}, ${recreated.ms} ms${recreated.status === 202 ? '' : `, ${short(recreated.body)}`}`,
+        );
+        if (recreated.status !== 202) throw new Error('no new job');
+        const oldLinks = links;
+        jobId = recreated.body.id;
+        const second = await follow(recreated, againAt);
+        const renewed = second.job.body?.sentences ?? [];
+        links = renewed
+          .filter((sentence) => sentence.audioUrl)
+          .map((sentence) => sentence.audioUrl);
+        report(
+          second.job.body?.state === 'partial' &&
+            sentenceStates(renewed) === sentenceStates(sentences) &&
+            renewed.every(
+              (sentence, index) =>
+                sentence.sentenceId === sentences[index].sentenceId,
+            ),
+          'the new job has audio for the same sentences',
+          `${second.seen.join(' -> ')}; ${sentenceStates(renewed)}; done after ${second.doneMs} ms`,
+        );
+        const again = renewed[firstPlayable - 1]?.audioUrl;
+        const replay = again ? await play(again) : null;
+        report(
+          replay?.status === 200 && replay.wav && !oldLinks.includes(again),
+          'the sentence that was playing can be heard again from its new link',
+          again
+            ? `sentence ${firstPlayable}, status ${replay.status}, expires ${second.job.body?.expiresAt}`
+            : 'no link for that sentence',
+        );
+      }
+    }
   }
 } catch (error) {
   report(false, 'the walk stopped', error.message);
@@ -474,6 +663,8 @@ try {
     note(
       `elevenlabs after: used ${after.used} / ${after.limit} (this run so far: ${spent})`,
     );
+    if (rehearsal)
+      report(spent === 0, 'the rehearsal spent no characters', `${spent}`);
   }
   const failed = results.filter((one) => !one.ok);
   console.log(`\n${results.length - failed.length}/${results.length} passed`);
