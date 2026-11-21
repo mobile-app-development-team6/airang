@@ -22,6 +22,18 @@ export class ReviewInteractionsService {
     @Inject(SharingService) private readonly sharing: SharingService,
     @Inject(MediaService) private readonly media: MediaService,
   ) {}
+  async helpfulState(id: string, userId: string) {
+    this.community.requireEnabled();
+    const [row] = await this.community.db.query(
+      `SELECT r.id AS "reviewId",
+       EXISTS(SELECT 1 FROM review_helpful h WHERE h.review_id=r.id AND h.user_id=$2) AS helpful,
+       (SELECT count(*)::int FROM review_helpful h WHERE h.review_id=r.id) AS "helpfulCount"
+       FROM public_reviews r WHERE r.id=$1 AND ${visibleReviewSql}`,
+      [id, userId],
+    );
+    if (!row) throw reviewMissing();
+    return row;
+  }
   async helpful(id: string, u: string) {
     this.community.requireEnabled();
     await this.community.db.transaction(async (m) => {

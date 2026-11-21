@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   HttpCode,
+  Header,
   Inject,
   Param,
   ParseUUIDPipe,
@@ -32,6 +33,14 @@ export class ReviewInteractionsController {
     @Inject(ReviewInteractionsService)
     private readonly service: ReviewInteractionsService,
   ) {}
+  @Get('reviews/:id/helpful')
+  @Header('Cache-Control', 'private, no-store')
+  helpfulState(
+    @CurrentPrincipal() p: Principal,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.service.helpfulState(id, p.user.id);
+  }
   @Put('reviews/:id/helpful') @HttpCode(204) helpful(
     @CurrentPrincipal() p: Principal,
     @Param('id', ParseUUIDPipe) id: string,
