@@ -76,8 +76,13 @@ export async function createApiContext(prefix = 'api', options = {}) {
     const module = await builder.compile();
     app = module.createNestApplication();
     const swagger = configureApi(app);
-    await app.init();
+    // One listening socket for the whole file. Left unbound, supertest binds a
+    // new ephemeral port for every request, and a busy machine then fails
+    // unrelated tests with ENOBUFS or ECONNRESET.
+    await app.listen(0, '127.0.0.1');
     const http = app.getHttpServer();
+    // Outlive the client's idle sockets, so a reused one is never half closed.
+    http.keepAliveTimeout = 60000;
     return {
       app,
       http,

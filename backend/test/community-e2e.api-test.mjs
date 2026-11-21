@@ -18,7 +18,7 @@ describe('complete community flow over a live TCP API with real PostgreSQL and f
   };
   beforeAll(async () => {
     ctx = await communityContext('communitye2e');
-    await ctx.app.listen(0, '127.0.0.1');
+    // The shared context already listens on a loopback port.
     base = `http://127.0.0.1:${ctx.http.address().port}`;
     photo = await ctx.upload();
     moderator = await ctx.user('moderator');
