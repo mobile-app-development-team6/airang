@@ -31,8 +31,10 @@ import com.airang.app.domain.activityDurationLabel
 import com.airang.app.domain.Screen
 import com.airang.app.ui.*
 import kotlinx.coroutines.delay
+import java.time.Instant
 import java.time.LocalDate
 import java.time.Period
+import java.time.format.DateTimeFormatter
 
 @Composable internal fun HostedPlayScreens(flow: HostedPlayFlow, state: AccountUi, vm: HostedAccountModel, tabs: @Composable (Screen) -> Unit) {
     val desk = vm.desk ?: return
@@ -107,7 +109,7 @@ import java.time.Period
                             }
                             Screen.COMPLETE -> flow.saved?.let { r ->
                                 CompletionArt()
-                                CompletedRecord(r.display(), "기본 이야기 · 가족 기록에 저장했어요.", !busy) { flow.openRecord(r.id) }
+                                CompletedRecord(r.display(), "기본 이야기 · 가족 기록에 저장했어요.", !busy, korea) { flow.openRecord(r.id) }
                                 BedtimeStoryLink(false, shelf)
                                 PrimaryButton("활동 기록 목록", flow::records, enabled = !busy, secondary = true)
                             }
@@ -220,7 +222,8 @@ private fun ServerPlay.suggestion(): PlaySuggestion {
 
 @Composable private fun HostedReflection(flow: HostedPlayFlow, d: HostedPlayDraft, child: String, author: String, enabled: Boolean) {
     val measured = if (d.editedMinutes == null) activityDurationLabel(d.seconds.toLong()) else null
-    ReflectionContent(child, author, d.title, "play", "오늘", d.reaction, d.minutesInput, d.memo, enabled,
+    val dateLabel = Instant.parse(d.finishedAt).atZone(korea).format(DateTimeFormatter.ofPattern("yyyy.MM.dd"))
+    ReflectionContent(child, author, d.title, "play", dateLabel, d.reaction, d.minutesInput, d.memo, enabled,
         { flow.reflect(it, d.memo) }, flow::minutes, { flow.reflect(d.reaction, it) },
         if (measured != null) "타이머로 잰 시간은 ${measured}입니다. 분 단위로 수정할 수 있어요."
         else "수정한 시간으로 저장해요.", measuredDuration = measured)

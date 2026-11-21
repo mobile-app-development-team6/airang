@@ -10,6 +10,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.airang.app.domain.PlayDraft
 import com.airang.app.ui.*
@@ -79,21 +81,34 @@ import java.time.LocalDate
     if (error) PrimaryButton("사진 다시 불러오기", { retry++ }, secondary = true)
 }
 
+internal fun memoryDurationSeconds(minutes: String, seconds: String): Int? {
+    val wholeMinutes = minutes.ifEmpty { "0" }.toIntOrNull() ?: return null
+    val extraSeconds = seconds.ifEmpty { "0" }.toIntOrNull() ?: return null
+    if (wholeMinutes !in 0..1440 || extraSeconds !in 0..59) return null
+    return (wholeMinutes * 60 + extraSeconds).takeIf { it in 1..86400 }
+}
+
 @Composable internal fun RecordEditor(f: FamilyWorkspace, busy: Boolean, error: String?) {
     val row = f.record.takeIf { f.editing }
     var title by rememberSaveable { mutableStateOf(row?.getString("title").orEmpty()) }
     var child by rememberSaveable { mutableStateOf(f.family.children.firstOrNull()?.id.orEmpty()) }
-    var seconds by rememberSaveable { mutableStateOf((row?.getInt("durationSeconds") ?: 60).toString()) }
+    val initialDuration = row?.getInt("durationSeconds") ?: 60
+    var minutes by rememberSaveable { mutableStateOf((initialDuration / 60).toString()) }
+    var extraSeconds by rememberSaveable {
+        mutableStateOf((initialDuration % 60).takeIf { it != 0 }?.toString().orEmpty())
+    }
+    val duration = memoryDurationSeconds(minutes, extraSeconds)
     var reaction by rememberSaveable { mutableStateOf(row?.getString("reaction").orEmpty()) }
     var memo by rememberSaveable { mutableStateOf(row?.getString("memo").orEmpty()) }
     var photos by rememberSaveable { mutableStateOf(ArrayList(row?.ids("photoMediaIds").orEmpty())) }
     var files by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     val draft = rememberSaveable { requestKey() }
     val context = androidx.compose.ui.platform.LocalContext.current
-    val initialDay = rememberSaveable { row?.let { java.time.Instant.parse(it.getString("happenedAt")).atZone(korea).toLocalDate() }?.toString() ?: LocalDate.now(korea).toString() }
+    val today = LocalDate.now(korea)
+    val initialDay = rememberSaveable {
+        row?.let { java.time.Instant.parse(it.getString("happenedAt")).atZone(korea).toLocalDate() } ?: today
+    }
     var day by rememberSaveable { mutableStateOf(initialDay) }
-    val date = runCatching { LocalDate.parse(day) }.getOrNull()
-    val validDate = date != null && (row != null || date <= LocalDate.now(korea))
     var photoError by rememberSaveable { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null && uri.toString() !in files && photos.size + files.size < 5) {
@@ -105,27 +120,33 @@ import java.time.LocalDate
         }
     }
     val dirty = title != row?.getString("title").orEmpty() || day != initialDay ||
-        seconds != (row?.getInt("durationSeconds") ?: 60).toString() || reaction != row?.getString("reaction").orEmpty() ||
+        duration != initialDuration || reaction != row?.getString("reaction").orEmpty() ||
         memo != row?.getString("memo").orEmpty() || files.isNotEmpty() || photos != row?.ids("photoMediaIds").orEmpty() ||
         (row == null && child != f.family.children.firstOrNull()?.id.orEmpty())
     MemoryForm(dirty, busy, f::back, save = {
         PrimaryButton("기억 저장하기", {
-            val data = json("durationSeconds" to seconds.toInt(), "reaction" to reaction, "memo" to memo)
+            val data = json("durationSeconds" to requireNotNull(duration), "reaction" to reaction, "memo" to memo)
             if (row == null) data.put("childId", child).put("title", title.trim())
-                .put("happenedAt", requireNotNull(date).atStartOfDay(korea).toInstant().toString())
+                .put("happenedAt", day.atStartOfDay(korea).toInstant().toString())
             f.save(data, photos, files, draft)
-        }, enabled = !busy && dirty && validDate && seconds.toIntOrNull() in 1..86400 && reaction in PlayDraft.reactions &&
+        }, enabled = !busy && dirty && duration != null && (row != null || day <= today) && reaction in PlayDraft.reactions &&
             (row != null || (child.isNotEmpty() && title.isNotBlank())), loading = busy)
     }, fields = {
         AirangField("제목", title, { title = it.take(120) }, "가족에게 보여줄 짧은 제목", singleLine = true, enabled = !busy && row == null)
-        AirangField("날짜", day, { day = it.take(10) }, if (validDate) "YYYY-MM-DD" else "오늘까지의 날짜를 입력해주세요.",
-            error = !validDate, singleLine = true, enabled = !busy && row == null)
+        ActivityDateField("날짜", day, today, enabled = !busy && row == null, onDate = { day = it },
+            modifier = Modifier.testTag("memory_date"))
+        if (row != null) AText("제목과 날짜는 처음 저장한 기록의 정보로 유지돼요.", 12, color = AirangColors.Secondary)
         AirangField("기억할 이야기", memo, { memo = it.take(200) }, "${memo.length} / 200자", placeholder = "오늘 아이와 어떤 시간을 보냈나요?", enabled = !busy)
         if (row == null) {
             AText("함께한 아이", 14, true)
             f.family.children.forEach { PrimaryButton(it.name, { child = it.id }, enabled = !busy, secondary = child != it.id) }
         }
-        AirangField("함께한 시간(초)", seconds, { seconds = it.filter(Char::isDigit).take(5) }, "1~86400초", enabled = !busy)
+        AirangField("함께한 시간(분)", minutes, { minutes = it.filter(Char::isDigit).take(4) }, "하루(1440분)까지 입력할 수 있어요.",
+            numeric = true, enabled = !busy)
+        AirangField("추가 시간(초)", extraSeconds, { extraSeconds = it.filter(Char::isDigit).take(2) },
+            if (duration == null) "전체 시간이 1초 이상 24시간 이하가 되도록 분과 초(0~59)를 확인해주세요."
+            else "필요하면 1~59초를 더할 수 있어요.",
+            error = duration == null, singleLine = true, keyboardType = KeyboardType.Number, enabled = !busy)
         Choices(PlayDraft.reactions, reaction, if (busy) null else { value -> reaction = value }, "아이 반응")
     }, photos = {
         photos.forEachIndexed { index, id ->
@@ -134,7 +155,10 @@ import java.time.LocalDate
         }
         files.forEachIndexed { index, uri ->
             LocalPhoto(uri)
-            PrimaryButton("선택한 사진 ${index + 1} 제외", { files = ArrayList(files - uri) }, enabled = !busy, secondary = true)
+            PrimaryButton("선택한 사진 ${index + 1} 제외", {
+                f.forgetUploadedPhoto(uri)
+                files = ArrayList(files - uri)
+            }, enabled = !busy, secondary = true)
         }
         PrimaryButton("사진 추가 · 선택", { picker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) },
             enabled = !busy && photos.size + files.size < 5, secondary = true)

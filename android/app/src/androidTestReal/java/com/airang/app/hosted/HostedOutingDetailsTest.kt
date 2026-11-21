@@ -1,6 +1,11 @@
 package com.airang.app.hosted
 
 import android.graphics.Bitmap
+import android.widget.DatePicker
+import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.action.ViewActions
+import androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom
+import androidx.test.espresso.matcher.ViewMatchers.withId
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
@@ -15,6 +20,10 @@ import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import java.io.IOException
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.TimeZone
 
 class HostedOutingDetailsTest {
     @get:Rule val compose = createComposeRule()
@@ -131,6 +140,34 @@ class HostedOutingDetailsTest {
         shot("SH-02")
         compose.onNodeWithText("선택한 사진 속 모든 인물의 공개 동의를 확인했습니다.").assertDoesNotExist()
         assertFalse(published)
+    }
+
+    @Test fun visitUsesSeoulDayForPickerLimitAndSavedDateOutsideKorea() {
+        val now = Instant.now()
+        val today = now.atZone(korea).toLocalDate()
+        val deviceZone = listOf(ZoneId.of("Etc/GMT+12"), ZoneId.of("Pacific/Kiritimati"))
+            .first { now.atZone(it).toLocalDate() != today }
+        val previousZone = TimeZone.getDefault()
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone(deviceZone))
+            f.outings.detail("p")
+            host()
+            click("다녀왔어요 · 기록 남기기")
+            compose.onNode(hasAnyAncestor(hasTestTag("outing_date")) and hasClickAction()).performScrollTo().performClick()
+            onView(isAssignableFrom(DatePicker::class.java)).check { view, error ->
+                if (error != null) throw error
+                val picker = view as DatePicker
+                assertEquals(today, LocalDate.of(picker.year, picker.month + 1, picker.dayOfMonth))
+                assertEquals(today, Instant.ofEpochMilli(picker.maxDate).atZone(deviceZone).toLocalDate())
+            }
+            onView(withId(android.R.id.button1)).perform(ViewActions.click())
+            field("방문 시간(분)", "12")
+            click("즐거워요")
+            click("가족 기록에 저장")
+            assertEquals(today.atStartOfDay(korea).toInstant().toString(), posts.single().getString("happenedAt"))
+        } finally {
+            TimeZone.setDefault(previousZone)
+        }
     }
 
     @Test fun selectedImageRequiresBothExplicitConsents() {

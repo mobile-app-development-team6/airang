@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
 import java.security.MessageDigest
 import java.time.LocalDate
 import java.time.ZoneId
@@ -29,6 +30,11 @@ internal class FamilyWorkspace(val context: Context, val family: FamilyDetails, 
     var record by mutableStateOf<JSONObject?>(null)
     var editing by mutableStateOf(false)
     private val pending = context.getSharedPreferences("family-writes", Context.MODE_PRIVATE)
+
+    private var uploadDraft: String? = null
+    private val uploadedPhotos = mutableMapOf<String, String>()
+
+    fun forgetUploadedPhoto(uri: String) { uploadedPhotos.remove(uri) }
 
     suspend fun get(path: String) = JSONObject(api.request("GET", path))
     suspend fun create(path: String, fields: JSONObject): JSONObject {
@@ -62,15 +68,32 @@ internal class FamilyWorkspace(val context: Context, val family: FamilyDetails, 
         record = get("$familyPath/activities/$id")
         if (edit && record!!.getString("authorId") == user) editor(true) else screen = "detail"
     }
-    fun editor(edit: Boolean) { editing = edit; screen = "editor" }
+    fun editor(edit: Boolean) {
+        uploadedPhotos.clear()
+        editing = edit
+        screen = "editor"
+    }
     fun save(body: JSONObject, photos: List<String>, files: List<String>, draft: String) = request {
-        val uploaded = files.map { uploadPhoto(Uri.parse(it), draft) }
-        val payload = JSONObject(body.toString()).put("photoMediaIds", JSONArray(photos + uploaded))
+        if (uploadDraft != draft) {
+            uploadedPhotos.clear()
+            uploadDraft = draft
+        }
+        uploadedPhotos.keys.retainAll(files.toSet())
+        val uploaded = files.mapIndexed { index, uri ->
+            uploadedPhotos[uri] ?: try {
+                uploadPhoto(Uri.parse(uri), draft).also { uploadedPhotos[uri] = it }
+            } catch (e: Exception) {
+                throw e.forSelectedPhoto(index + 1)
+            }
+        }
+        val photoIds = (photos + uploaded).distinct()
+        val payload = JSONObject(body.toString()).put("photoMediaIds", JSONArray(photoIds))
         record = if (editing) {
             val current = checkNotNull(record)
             payload.put("version", current.getInt("version"))
             JSONObject(api.request("PATCH", "$familyPath/activities/${current.getString("id")}", payload))
         } else create("$familyPath/activities", payload.put("kind", "memory"))
+        uploadedPhotos.clear()
         screen = "detail"
     }
     suspend fun uploadPhoto(uri: Uri, draft: String): String {
@@ -86,7 +109,10 @@ internal class FamilyWorkspace(val context: Context, val family: FamilyDetails, 
     }
     fun back() {
         when (screen) {
-            "editor" -> if (editing) screen = "detail" else close()
+            "editor" -> {
+                uploadedPhotos.clear()
+                if (editing) screen = "detail" else close()
+            }
             "places" -> if (outings.browsingReviewArea) screen = "public" else outings.conditions()
             "community", "familyFavorites" -> outings.conditions()
             "place" -> if (outings.placeFromFavorite) close() else screen = "places"
@@ -102,18 +128,44 @@ internal class FamilyWorkspace(val context: Context, val family: FamilyDetails, 
 }
 private fun digest(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
+internal class PhotoAttachmentError(val feedback: String, cause: Throwable? = null) :
+    IllegalArgumentException(feedback, cause)
+
+private const val unreadablePhoto = "파일을 읽을 수 없어요. 사진을 다시 선택해 주세요."
+private const val oversizedPhoto = "용량이 10MB를 넘어요. 더 작은 사진으로 교체해 주세요."
+private const val unsupportedPhoto = "읽을 수 있는 JPG, PNG 또는 WebP 사진으로 교체해 주세요."
+
+private fun Exception.forSelectedPhoto(number: Int): Exception {
+    val advice = when {
+        this is PhotoAttachmentError -> feedback
+        this is IOException -> "연결을 확인한 뒤 다시 저장해 주세요."
+        this is ApiError && status == 429 -> "요청이 많아요. 잠시 뒤 다시 저장해 주세요."
+        this is ApiError && status == 413 -> oversizedPhoto
+        this is ApiError && code == "INVALID_MEDIA" -> unsupportedPhoto
+        else -> return this
+    }
+    return PhotoAttachmentError("선택한 사진 ${number}번을 첨부하지 못했어요. $advice", this)
+}
+
 internal fun readPhoto(context: Context, uri: Uri): ByteArray {
-    require(uri.scheme == "content")
+    if (uri.scheme != "content") throw PhotoAttachmentError(unreadablePhoto)
     val limit = 10 * 1024 * 1024
     val data = java.io.ByteArrayOutputStream()
-    context.contentResolver.openInputStream(uri)!!.use { stream ->
-        val chunk = ByteArray(8192)
-        while (true) {
-            val n = stream.read(chunk)
-            if (n < 0) break
-            require(data.size() + n <= limit) { "Image too large" }
-            data.write(chunk, 0, n)
+    try {
+        val input = context.contentResolver.openInputStream(uri) ?: throw PhotoAttachmentError(unreadablePhoto)
+        input.use { stream ->
+            val chunk = ByteArray(8192)
+            while (true) {
+                val n = stream.read(chunk)
+                if (n < 0) break
+                if (data.size() + n > limit) throw PhotoAttachmentError(oversizedPhoto)
+                data.write(chunk, 0, n)
+            }
         }
+    } catch (e: IOException) {
+        throw PhotoAttachmentError(unreadablePhoto, e)
+    } catch (e: SecurityException) {
+        throw PhotoAttachmentError(unreadablePhoto, e)
     }
     return data.toByteArray().also { photoType(it) }
 }
@@ -122,5 +174,5 @@ internal fun photoType(bytes: ByteArray): String {
     if (bytes.size >= 3 && bytes[0] == 0xff.toByte() && bytes[1] == 0xd8.toByte() && bytes[2] == 0xff.toByte()) return "image/jpeg"
     if (bytes.size >= 8 && bytes.take(8).toByteArray().contentEquals(byteArrayOf(-119,80,78,71,13,10,26,10))) return "image/png"
     if (bytes.size >= 12 && String(bytes, 0, 4) == "RIFF" && String(bytes, 8, 4) == "WEBP") return "image/webp"
-    throw IllegalArgumentException("Unsupported image")
+    throw PhotoAttachmentError(unsupportedPhoto)
 }

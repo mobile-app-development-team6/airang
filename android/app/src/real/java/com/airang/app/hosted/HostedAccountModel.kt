@@ -300,6 +300,7 @@ internal class HostedAccountModel(
 }
 
 private fun errorText(e: Exception): String {
+    if (e is PhotoAttachmentError) return e.feedback
     if (e is java.io.IOException) return "서버에 연결하지 못했어요. 잠시 뒤 다시 시도해주세요."
     if (e !is ApiError) return "데이터를 불러오거나 저장하지 못했어요. 다시 시도해주세요."
     return when (e.code) {
