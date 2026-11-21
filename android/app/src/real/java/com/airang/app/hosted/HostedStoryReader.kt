@@ -90,13 +90,15 @@ private sealed interface Narration {
     if (index < book.lines.lastIndex)
         PrimaryButton("다음 문장", { player.stop(); f.position(book.lines[index + 1].position) }, enabled = !busy)
     else {
-        Choices(PlayDraft.reactions, f.reaction, { if (!busy) f.reaction = it }, "아이의 반응")
-        AirangField("완독 메모", f.memo, { f.memo = it.take(200) }, "${f.memo.length} / 200자", enabled = !busy)
+        Choices(PlayDraft.reactions, f.reaction, { if (!busy) f.editReflection(newReaction = it) }, "아이의 반응")
+        AirangField("완독 메모", f.memo, { f.editReflection(newMemo = it) }, "${f.memo.length} / 200자", enabled = !busy)
         PrimaryButton("완독 기록 저장", f::complete, enabled = !busy && f.reaction in PlayDraft.reactions)
     }
     PrimaryButton("보호자 읽기 설정", { player.stop(); settingsPrompt = true }, secondary = true, enabled = !busy)
     if (settingsPrompt) ConfirmDialog("보호자 읽기 설정", "보호자가 읽기 속도와 화면 이동 방식을 설정해주세요.", "보호자예요",
         { settingsPrompt = false; f.page = StoryPage.SETTINGS }, { settingsPrompt = false })
     key(line.id) { CaptureForm(f, f.recordingTarget(line.id), busy, player, failed) }
-    ConfirmStory("처음부터 새로 읽기", "이번 진행을 닫고 첫 문장부터 시작할까요?", busy, f::restart)
+    val restartPrompt = if (f.reaction.isNotEmpty() || f.memo.isNotEmpty())
+        "입력한 완독 메모와 반응을 지우고 첫 문장부터 새로 읽을까요?" else "이번 진행을 닫고 첫 문장부터 시작할까요?"
+    ConfirmStory("처음부터 새로 읽기", restartPrompt, busy, f::restart)
 }

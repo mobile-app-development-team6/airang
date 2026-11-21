@@ -21,6 +21,8 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
     val server: StoryServer, val request: (suspend () -> Unit) -> Unit, val close: () -> Unit) {
     private val prefs = context.getSharedPreferences("server-story/$user/${family.family.id}".replace('/', '_'), Context.MODE_PRIVATE)
     val voiceSetting = DeviceVoiceSetting(context, user)
+    val captures = StoryCaptureStore(context, user, family.family.id)
+    val recorder = StoryRecorder(captures)
     private val sampleFile = File(context.noBackupFilesDir, "story-upload-$user-${family.family.id}.wav")
     var page by mutableStateOf(StoryPage.SHELF)
     var books by mutableStateOf<List<BookRow>?>(null)
@@ -54,7 +56,21 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
     var child by mutableStateOf(family.children.firstOrNull()?.id)
     var reading by mutableStateOf<Reading?>(null)
     var reaction by mutableStateOf("")
+        private set
     var memo by mutableStateOf("")
+        private set
+
+    fun editReflection(newReaction: String = reaction, newMemo: String = memo) {
+        val session = reading ?: return
+        reaction = newReaction
+        memo = newMemo.take(200)
+        val slot = "reflection/${session.id}"
+        prefs.edit {
+            if (reaction.isEmpty() && memo.isEmpty()) remove(slot)
+            else putString(slot, json("reaction" to reaction, "memo" to memo).toString())
+        }
+    }
+
     var target by mutableStateOf(prefs.getString("uploadTarget", null))
         private set
     private var started: Long? = null
@@ -153,16 +169,21 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
         statusNotice = null
     }
     private val sessionSlot get() = "reading/${book!!.row.id}/$child"
-    fun restart() { foreground(false); forget(sessionSlot); start() }
+    fun restart() {
+        foreground(false)
+        reading?.let { forget("reflection/${it.id}") }
+        forget(sessionSlot)
+        start()
+    }
     fun start() = request {
         val r = server.start(book!!.row.id, checkNotNull(child), key(sessionSlot))
         reading = r
         extraMs = 0
         started = null
-        reaction = ""
-        memo = ""
-        page = if (r.completed) StoryPage.COMPLETE else StoryPage.READING
-        if (r.completed) forget(sessionSlot)
+        val reflection = prefs.getString("reflection/${r.id}", null)?.let(::JSONObject)
+        reaction = reflection?.optString("reaction").orEmpty()
+        memo = reflection?.optString("memo").orEmpty()
+        if (r.completed) finishReading(r.id) else page = StoryPage.READING
     }
     fun foreground(active: Boolean) {
         if (active && started == null && page == StoryPage.READING) started = SystemClock.elapsedRealtime()
@@ -202,7 +223,7 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
                 reading = current
                 extraMs = 0
                 if (started != null) started = SystemClock.elapsedRealtime()
-                if (current.completed) { page = StoryPage.COMPLETE; forget(sessionSlot) }
+                if (current.completed) finishReading(current.id)
             }
             throw e
         }
@@ -217,8 +238,14 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
             if (progress.seconds == 0) throw ApiError(400, "READ_TOO_SHORT")
             reading = server.complete(current.id, reaction, memo)
         } else reading = current
+        finishReading(current.id)
+    }
+
+    private fun finishReading(id: String) {
         foreground(false)
-        forget(sessionSlot)
+        prefs.edit { remove(sessionSlot); remove("reflection/$id") }
+        reaction = ""
+        memo = ""
         page = StoryPage.COMPLETE
     }
     fun prepare(retry: Boolean = false) = request { submitJob(retry) }
@@ -312,8 +339,11 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
             if (!longEnough) throw ApiError(400, "SAMPLE_TOO_SHORT")
         }
         if (target == null) {
-            withContext(Dispatchers.IO) { sampleFile.writeBytes(checkNotNull(bytes)) }
-            prefs.edit { putString("uploadTarget", destination) }
+            withContext(Dispatchers.IO) {
+                sampleFile.writeBytes(checkNotNull(bytes))
+                check(prefs.edit().putString("uploadTarget", destination).commit())
+                captures.discard(destination)
+            }
             target = destination
         }
         val media = obtainMedia(destination)
@@ -331,6 +361,7 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
         return media
     }
     private fun clearUpload() {
+        target?.let(captures::discard)
         prefs.edit { remove("media"); remove("uploadKey"); remove("linkKey"); remove("uploadTarget") }
         sampleFile.delete()
         target = null

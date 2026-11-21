@@ -167,13 +167,13 @@ import java.time.ZoneId
     when {
         form == "newFamily" || form == "join" -> {
             val join = form == "join"
-            var value by remember { mutableStateOf("") }
+            val value = s.familyInput
             ConnectArtwork()
-            AirangField(if (join) "초대 토큰" else "가족 이름", value, { value = it.take(80); if (join) vm.clearInvitePreview() },
+            AirangField(if (join) "초대 토큰" else "가족 이름", value, vm::editFamilyInput,
                 if (join) "영문 대소문자를 그대로 입력해요." else "최대 80자", singleLine = true, enabled = enabled)
-            PrimaryButton(if (join) "초대 확인" else "가족 만들기", { if (join) vm.previewInvite(value) else vm.family(value) },
+            PrimaryButton(if (join) "초대 확인" else "가족 만들기", { if (join) vm.previewInvite() else vm.family(value) },
                 enabled = enabled && (if (join) Regex("[A-Za-z0-9_-]{43}").matches(value.trim()) else value.isNotBlank()), loading = s.busy)
-            if (join) vm.invitePreview?.let { preview ->
+            if (join) s.invitePreview?.let { preview ->
                 WhiteCard {
                     AText(preview.getString("familyName"),20,true)
                     AText("참여 권한 · " + if (preview.getString("role") == "owner") "가족 관리자" else "가족 구성원")

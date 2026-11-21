@@ -20,6 +20,10 @@ internal fun elapsedLabel(seconds: Long) = "${seconds / 60}ë¶„ ${seconds % 60}ì´
 
 internal class FamilyWorkspace(val context: Context, val family: FamilyDetails, val user: String,
     val api: HostedApi, val my: MyServices, val request: (suspend () -> Unit) -> Unit, val close: () -> Unit) {
+    val drafts = FamilyRecordDrafts(context, user, family.family.id)
+    var entry by mutableStateOf<FamilyEntryDraft?>(null)
+        private set
+    private var resumedFromList = false
     val outings = OutingWorkspace(this)
     val sharedPlaces = MyServices(api,request,family.family.id)
     val familyPath = "families/${family.family.id}"
@@ -69,10 +73,100 @@ internal class FamilyWorkspace(val context: Context, val family: FamilyDetails, 
         if (edit && record!!.getString("authorId") == user) editor(true) else screen = "detail"
     }
     fun editor(edit: Boolean) {
-        uploadedPhotos.clear()
-        editing = edit
-        screen = "editor"
+        val row = record.takeIf { edit }
+        val duration = row?.optInt("durationSeconds", 60) ?: 60
+        val day = row?.textOrNull("happenedAt")?.let { java.time.Instant.parse(it).atZone(korea).toLocalDate() } ?: LocalDate.now(korea)
+        val fields = FamilyEntryFields(row?.optString("childId") ?: family.children.firstOrNull()?.id.orEmpty(),
+            day.toString(), row?.optString("title").orEmpty(), (duration / 60).toString(),
+            (duration % 60).takeIf { it > 0 }?.toString().orEmpty(), row?.optString("reaction").orEmpty(),
+            row?.optString("memo").orEmpty(), photos = row?.ids("photoMediaIds").orEmpty())
+        val slot = row?.let { "edit/" + it.getString("id") } ?: "memory"
+        openEntry(drafts.saved[slot] ?: FamilyEntryDraft(slot, fields, originalRecord = row?.toString()), false)
     }
+
+    fun startVisit(place: JSONObject?, child: String) {
+        val fields = FamilyEntryFields(child, LocalDate.now(korea).toString(), place?.optString("title").orEmpty(),
+            area = place?.textOrNull("neighborhood").orEmpty())
+        val slot = "visit/" + (place?.getString("id") ?: "manual")
+        openEntry(drafts.saved[slot] ?: FamilyEntryDraft(slot, fields, originalPlace = place?.toString()), false)
+    }
+
+    fun resumeEntry(slot: String) { drafts.saved[slot]?.let { openEntry(it, true) } }
+
+    private fun openEntry(draft: FamilyEntryDraft, resumed: Boolean) {
+        val original = draft.originalRecord?.let(::JSONObject)
+        if (original?.textOrNull("authorId")?.let { it != user } == true ||
+            original?.textOrNull("familyId")?.let { it != family.family.id } == true) return
+        entry = draft
+        resumedFromList = resumed
+        uploadDraft = draft.key
+        uploadedPhotos.clear()
+        uploadedPhotos.putAll(draft.uploads)
+        editing = original != null
+        if (draft.isVisit) {
+            outings.child = draft.fields.child
+            outings.place = draft.originalPlace?.let(::JSONObject)
+            screen = "visit"
+        } else {
+            record = original
+            screen = "editor"
+        }
+    }
+
+    fun changeEntry(selected: Set<String> = emptySet(), change: (FamilyEntryFields) -> FamilyEntryFields) {
+        val current = entry ?: return
+        if (current.pendingCreate != null) return
+        val fields = change(current.fields)
+        if (fields == current.fields) return
+        val next = current.copy(fields = fields, uploads = current.uploads.filterKeys { it in fields.files })
+        drafts.write(next, selected)
+        entry = next
+        if (next.isVisit) outings.child = fields.child
+        uploadedPhotos.keys.retainAll(fields.files.toSet())
+    }
+
+    private fun rememberUpload(key: String, uri: String, id: String) {
+        val current = entry ?: return
+        if (current.key != key || uri !in current.fields.files) return
+        val next = current.copy(uploads = current.uploads + (uri to id))
+        drafts.write(next)
+        entry = next
+    }
+
+    suspend fun createEntry(path: String, fields: JSONObject, draftKey: String): JSONObject {
+        val current = entry?.takeIf { it.key == draftKey } ?: return create(path, fields)
+        // Freeze the first POST before sending it. A lost response, including process death,
+        // must replay the same body and key even if the server already created the activity.
+        val frozen = current.pendingCreate ?: fields.toString().also { body ->
+            val waiting = current.copy(pendingCreate = body)
+            drafts.write(waiting)
+            entry = waiting
+        }
+        try {
+            return JSONObject(api.request("POST", path, JSONObject(frozen).put("idempotencyKey", draftKey)))
+        } catch (e: ApiError) {
+            if (e.status in 400..499 && e.status != 408 && e.code != "IDEMPOTENCY_CONFLICT") {
+                val restored = current.copy(pendingCreate = null)
+                drafts.write(restored)
+                entry = restored
+            }
+            throw e
+        }
+    }
+
+    fun finishEntry() {
+        entry?.let { drafts.clear(it.slot, it.key) }
+        entry = null
+        uploadedPhotos.clear()
+    }
+
+    fun reloadEditedRecord() = request {
+        val updated = get("$familyPath/activities/" + checkNotNull(record).getString("id"))
+        finishEntry()
+        record = updated
+        screen = "detail"
+    }
+
     fun save(body: JSONObject, photos: List<String>, files: List<String>, draft: String) = request {
         if (uploadDraft != draft) {
             uploadedPhotos.clear()
@@ -81,7 +175,10 @@ internal class FamilyWorkspace(val context: Context, val family: FamilyDetails, 
         uploadedPhotos.keys.retainAll(files.toSet())
         val uploaded = files.mapIndexed { index, uri ->
             uploadedPhotos[uri] ?: try {
-                uploadPhoto(Uri.parse(uri), draft).also { uploadedPhotos[uri] = it }
+                uploadPhoto(Uri.parse(uri), draft).also {
+                    uploadedPhotos[uri] = it
+                    rememberUpload(draft, uri, it)
+                }
             } catch (e: Exception) {
                 throw e.forSelectedPhoto(index + 1)
             }
@@ -92,10 +189,16 @@ internal class FamilyWorkspace(val context: Context, val family: FamilyDetails, 
             val current = checkNotNull(record)
             payload.put("version", current.getInt("version"))
             JSONObject(api.request("PATCH", "$familyPath/activities/${current.getString("id")}", payload))
-        } else create("$familyPath/activities", payload.put("kind", "memory"))
-        uploadedPhotos.clear()
+        } else createEntry("$familyPath/activities", payload.put("kind", "memory"), draft)
+        finishEntry()
         screen = "detail"
     }
+
+    suspend fun visitPhoto(uri: String, key: String): String {
+        val cached = entry?.takeIf { it.key == key }?.uploads?.get(uri)
+        return cached ?: uploadPhoto(Uri.parse(uri), key).also { rememberUpload(key, uri, it) }
+    }
+
     suspend fun uploadPhoto(uri: Uri, draft: String): String {
         val bytes = withContext(Dispatchers.IO) { readPhoto(context, uri) }
         val key = java.util.UUID.nameUUIDFromBytes(("$draft/" + digest(bytes)).toByteArray()).toString()
@@ -110,13 +213,16 @@ internal class FamilyWorkspace(val context: Context, val family: FamilyDetails, 
     fun back() {
         when (screen) {
             "editor" -> {
-                uploadedPhotos.clear()
-                if (editing) screen = "detail" else close()
+                finishEntry()
+                if (editing && !resumedFromList) screen = "detail" else close()
             }
             "places" -> if (outings.browsingReviewArea) screen = "public" else outings.conditions()
             "community", "familyFavorites" -> outings.conditions()
             "place" -> if (outings.placeFromFavorite) close() else screen = "places"
-            "visit" -> screen = if (outings.place == null) "outingConditions" else "place"
+            "visit" -> {
+                finishEntry()
+                if (resumedFromList) close() else screen = if (outings.place == null) "outingConditions" else "place"
+            }
             "draft" -> screen = outings.draftOrigin
             "reviewEdit" -> screen = "preview"
             "preview" -> if (outings.previewOrigin == "mine") outings.mine() else screen = outings.previewOrigin

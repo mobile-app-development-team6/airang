@@ -50,6 +50,7 @@ import java.time.LocalDate
                         } else {
                             HomeIntro(name)
                             FamilyPrerequisites(family, vm, enabled)
+                            if (desk != null) FamilyDraftButtons(desk, enabled) { slot -> vm.openDesk { it.resumeEntry(slot) } }
                             HomePlayCard(onPlay)
                             HomeShortcuts(onPlay, onStories, onOutings, if (enabled && family != null) ({ vm.openPlay(true) }) else null)
                             if (desk != null) {
