@@ -59,6 +59,8 @@ class FakeElevenLabs {
   }> = [];
   /** How many of the next clips come back far longer than their text. */
   oversized = 0;
+  /** How many of the next clips stop after a few milliseconds. */
+  cutShort = 0;
   /** Voices made so far. An id is never given twice, also after a deletion. */
   private made = 0;
   private readonly server: Server;
@@ -192,6 +194,10 @@ class FakeElevenLabs {
       if (this.oversized > 0) {
         this.oversized -= 1;
         samples = Math.round(OVERSIZED_SECONDS * SAMPLE_RATE);
+      }
+      if (this.cutShort > 0) {
+        this.cutShort -= 1;
+        samples = 200;
       }
       res.writeHead(200, { 'Content-Type': 'audio/mpeg' });
       return res.end(Buffer.alloc(samples * 2));
@@ -427,6 +433,30 @@ describe('ElevenLabs provider behind the routes (e2e)', () => {
     // The first try and three more, each one paid for.
     expect(vendor.of('POST', '/v1/text-to-speech/')).toHaveLength(before + 4);
     expect(vendor.oversized).toBe(0);
+  });
+
+  it('asks again when a clip stops after a few milliseconds', async () => {
+    const before = vendor.of('POST', '/v1/text-to-speech/').length;
+    vendor.cutShort = 1;
+    const text = '생쥐가 그물을 갉기 시작했어요.';
+    const body = await job('job-short', [text]);
+    // Eight milliseconds used to be stored and handed out as the sentence.
+    expect(body.sentences[0]).toMatchObject({
+      status: 'completed',
+      durationMs: text.length * MS_PER_CHARACTER,
+    });
+    expect(vendor.of('POST', '/v1/text-to-speech/')).toHaveLength(before + 2);
+  });
+
+  it('gives up on a sentence whose clip keeps coming back cut short', async () => {
+    vendor.cutShort = 4;
+    const body = await job('job-short-2', ['고마워, 작은 친구야.']);
+    expect(body.sentences[0]).toMatchObject({
+      status: 'failed',
+      errorCode: 'UNAVAILABLE',
+    });
+    expect(body.sentences[0].audioUrl).toBeUndefined();
+    expect(vendor.cutShort).toBe(0);
   });
 
   it('stops at once when the plan has no credits left', async () => {

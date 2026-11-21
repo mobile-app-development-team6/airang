@@ -2,6 +2,7 @@ import { readWavInfo, toneWav } from '../audio/wav.js';
 import {
   ElevenLabsVoiceProvider,
   maxClipMs,
+  minClipMs,
   RETRY_AFTER_MAX_MS,
   retryAfterMsOf,
   toProviderError,
@@ -956,5 +957,65 @@ describe('toProviderError and a refusal that names the model', () => {
     expect(
       toProviderError('synthesize', 401, { status: 'model_not_found' }).code,
     ).toBe('AUTH_FAILED');
+  });
+});
+
+describe('ElevenLabsVoiceProvider.synthesize and a clip too short for its sentence', () => {
+  const seconds = (value: number) => pcm(Math.round(value * 24000));
+  const TEXT = '옛날 옛날에 호랑이가 살았어요.';
+
+  it('is refused, and may be asked for again', async () => {
+    // 200 samples: what a connection that was cut leaves, or a broken clip.
+    const { provider, logs } = setup([audio(pcm(200))]);
+    expect(await codeOf(read(provider))).toMatchObject({
+      code: 'UNAVAILABLE',
+      retryable: true,
+    });
+    expect(logs).toEqual([
+      'elevenlabs synthesize failed: clip is 8 ms for 17 characters -> UNAVAILABLE',
+    ]);
+    expect(logs.join()).not.toContain('호랑이');
+  });
+
+  it('refuses text that was sent with status 200 where audio should be', async () => {
+    // An even number of bytes used to be read as samples: a millisecond of noise.
+    const page = Buffer.from(
+      JSON.stringify({ detail: 'temporarily unavailable' }),
+    );
+    expect(page.length % 2).toBe(0);
+    const { provider } = setup([new Response(new Uint8Array(page))]);
+    expect((await codeOf(read(provider))).code).toBe('UNAVAILABLE');
+  });
+
+  it('starts at 25 characters a second and never under 150 ms', async () => {
+    expect(minClipMs(TEXT.length)).toBe(680);
+    expect(minClipMs(1)).toBe(150);
+    expect(minClipMs(3)).toBe(150);
+    expect(minClipMs(4)).toBe(160);
+
+    const at = setup([audio(seconds(0.68))]);
+    expect((await read(at.provider)).durationMs).toBe(680);
+    const under = setup([audio(seconds(0.679))]);
+    expect((await codeOf(read(under.provider))).code).toBe('UNAVAILABLE');
+  });
+
+  it('asks for more when the sentence is read slowly, and less when fast', async () => {
+    expect(minClipMs(17, 0.8)).toBe(850);
+    expect(minClipMs(17, 1.2)).toBe(567);
+    const slow = setup([audio(seconds(0.7))]);
+    expect((await codeOf(read(slow.provider, 0.8))).code).toBe('UNAVAILABLE');
+    const normal = setup([audio(seconds(0.7))]);
+    expect((await read(normal.provider)).durationMs).toBe(700);
+  });
+
+  it('lets through what the real service sent', async () => {
+    // 1.7 to 3.5 seconds for sentences of 13 to 24 characters (docs/elevenlabs.md).
+    for (const [characters, length] of [
+      [13, 1.7],
+      [24, 3.5],
+      [15, 1.9],
+    ] as const) {
+      expect(length * 1000).toBeGreaterThan(minClipMs(characters) * 2);
+    }
   });
 });
