@@ -118,7 +118,7 @@ import com.airang.app.domain.*
 }
 
 @OptIn(ExperimentalFoundationApi::class)
-@Composable internal fun HomeAppBar(mode: String, profile: String, enabled: Boolean = true,
+@Composable internal fun HomeAppBar(mode: String?, profile: String, enabled: Boolean = true,
     onProfile: () -> Unit, onBell: () -> Unit, bellLabel: String = "알림", onDebug: (() -> Unit)? = null) {
     val stacked = LocalDensity.current.fontScale > 1.2f || profile.length > 16
     val brand: @Composable (Modifier) -> Unit = { modifier ->
@@ -126,7 +126,7 @@ import com.airang.app.domain.*
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SvgAsset("hm01_icon_heart", 22.dp)
             AText("AIRANG", 20, true)
-            AText(mode, 10, color = AirangColors.Muted)
+            if (mode != null) AText(mode, 10, color = AirangColors.Muted)
         }
     }
     val actions: @Composable RowScope.() -> Unit = {
@@ -161,7 +161,7 @@ import com.airang.app.domain.*
     val prefix = when (active) { Screen.HOME -> "hm01"; Screen.TOGETHER -> "hm02"; else -> "rc01" }
     val tabs = listOf(Triple(Screen.HOME, "홈", "home"), Triple(Screen.TOGETHER, "함께하기", "play"),
         Triple(Screen.RECORDS, "기록", "record"), Triple(Screen.MY, "마이", "user"))
-    Row(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 24.dp, vertical = 8.dp)) {
+    Row(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 8.dp, vertical = 8.dp)) {
         tabs.forEach { (destination, label, icon) ->
             Column(Modifier.weight(1f).heightIn(min = 48.dp).clickable(enabled = enabled, role = Role.Tab) { navigate(destination) }
                 .semantics { selected = active == destination }.testTag("tab_$label").padding(vertical = 2.dp),
@@ -172,7 +172,7 @@ import com.airang.app.domain.*
                     else -> "${prefix}_icon_$icon"
                 }
                 SvgAsset(asset, 22.dp)
-                AText(label, 10, active == destination, if (active == destination) AirangColors.Primary else AirangColors.Muted)
+                AText(label, 12, active == destination, if (active == destination) AirangColors.Primary else AirangColors.Muted, align = TextAlign.Center)
             }
         }
     }

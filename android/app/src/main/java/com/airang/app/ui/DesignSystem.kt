@@ -39,19 +39,19 @@ object AirangSpacing {
 }
 
 object AirangColors {
-    val Primary = Color(0xFF7C60D9)
+    val Primary = Color(0xFF6A4CBF)
     val Ink = Color(0xFF252331)
     val Secondary = Color(0xFF625D70)
-    val Muted = Color(0xFF85818F)
+    val Muted = Color(0xFF65616F)
     val Canvas = Color(0xFFF7F7FA)
     val Soft = Color(0xFFF0EBFD)
     val Line = Color(0xFFEEECF3)
     val Peach = Color(0xFFFFF0E7)
     val Mint = Color(0xFFEAF6F0)
-    val Green = Color(0xFF4E9A82)
+    val Green = Color(0xFF336C58)
     val Background = Brush.linearGradient(listOf(Color(0xFFF4F0FB), Canvas))
     val Feature = Brush.linearGradient(listOf(Color(0xFFEAE0FD), Color(0xFFF7EDF8)))
-    val Button = Brush.linearGradient(listOf(Color(0xFF8766DB), Color(0xFF7150C7)))
+    val Button = Brush.linearGradient(listOf(Color(0xFF7757C9), Color(0xFF7150C7)))
 }
 
 private val Noto = FontFamily(

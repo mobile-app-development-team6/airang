@@ -19,6 +19,16 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.activity.compose.LocalActivity
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalContext
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.content.ActivityNotFoundException
+import android.os.PersistableBundle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import java.time.Instant
+import kotlinx.coroutines.delay
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.airang.app.domain.IdentityRules
 import com.airang.app.domain.IdentityScreen
@@ -52,7 +62,7 @@ import java.time.ZoneId
     }
     if (s.signedIn && identityScreen != null && s.data != null && !s.needsLoad) {
         key(form, family?.family?.id) {
-            IdentityFrame(identityScreen, "실제 서버", !s.busy, vm::backFromAccount) {
+            IdentityFrame(identityScreen, null, !s.busy, vm::backFromAccount) {
                 s.error?.let { Notice("확인해주세요", it) }
                 SignedIn(s, s.data!!, vm)
             }
@@ -113,7 +123,6 @@ import java.time.ZoneId
                 SvgAsset("hm01_icon_heart", 22.dp)
                 Spacer(Modifier.width(8.dp))
                 AText("AIRANG", 20, true, modifier = Modifier.weight(1f))
-                AText("실제 서버", 12, color = AirangColors.Primary)
             }
             key(s.signedIn, s.form, s.data?.selected?.family?.id, if (s.form == "desk") vm.desk?.screen else null) {
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -122,7 +131,7 @@ import java.time.ZoneId
                     when {
                         s.deletion != null -> DeletionStatus(vm, s)
                         s.needsLoad -> {
-                            Intro("내 정보를 확인하고 있어요", "서버의 계정과 가족 정보를 불러옵니다.")
+                            Intro("내 정보를 확인하고 있어요", "계정과 가족 정보를 불러오고 있어요.")
                             if (s.busy) SkeletonRows() else PrimaryButton("다시 불러오기", vm::reload)
                             if (s.signedIn && !s.busy) LogoutButton(vm)
                         }
@@ -189,7 +198,9 @@ import java.time.ZoneId
             vm.consentHistory.orEmpty().forEach { r -> WhiteCard { AText("${r.getString("policyId")} · ${r.getString("version")}",16,true);AText(if(r.getBoolean("accepted")) "동의" else "동의하지 않음");AText(r.getString("recordedAt"),12) } }
             if(vm.consentHistory?.isEmpty()==true)AText("저장된 동의 내역이 없어요. 과거 동의를 임의로 생성하지 않아요.")
             val docs=s.options?.optJSONArray("policies")?.rows().orEmpty()
-            var selected by rememberSaveable { mutableStateOf(listOf<String>()) }
+            val documents = docs.map { it.getString("id") to it.getString("version") }
+            val existing = acceptedPolicyIds(docs, vm.consentHistory.orEmpty())
+            var selected by rememberSaveable(data.me.id, documents, existing) { mutableStateOf(existing) }
             PolicyChoices(docs,selected,enabled){id->selected=if(id in selected)selected-id else selected+id}
             if(docs.isNotEmpty()) PrimaryButton("현재 문서 동의 저장",{vm.saveConsents(org.json.JSONArray(docs.map{json("policyId" to it.getString("id"),"version" to it.getString("version"),"accepted" to (it.getString("id") in selected))}))},enabled=enabled&&docs.filter{it.getBoolean("required")}.all{it.getString("id") in selected})
         }
@@ -237,7 +248,7 @@ import java.time.ZoneId
             }
             PrimaryButton("새 가족 만들기", { vm.form("newFamily") }, enabled = enabled, secondary = true)
             PrimaryButton("초대로 가족 참여", { vm.form("join") }, enabled = enabled, secondary = true)
-            PrimaryButton("서버에서 새로고침", vm::reload, enabled = enabled, secondary = true)
+            PrimaryButton("가족 정보 새로고침", vm::reload, enabled = enabled, secondary = true)
         }
     }
     if (form != null) PrimaryButton("돌아가기", back, enabled = enabled, secondary = true)
@@ -264,6 +275,15 @@ import java.time.ZoneId
     })
 }
 
+internal fun acceptedPolicyIds(documents: List<org.json.JSONObject>, history: List<org.json.JSONObject>): List<String> {
+    // GET users/me/consents returns chronological history, including repeated decisions for the same version.
+    val latest = history.associateBy { it.getString("policyId") to it.getString("version") }
+    return documents.mapNotNull { doc ->
+        val id = doc.getString("id")
+        id.takeIf { latest[id to doc.getString("version")]?.getBoolean("accepted") == true }
+    }
+}
+
 @Composable internal fun PolicyChoices(documents:List<org.json.JSONObject>,selected:List<String>,enabled:Boolean,toggle:(String)->Unit){
     val uri=LocalUriHandler.current
     documents.forEach { d ->
@@ -278,9 +298,10 @@ import java.time.ZoneId
     var weekly by rememberSaveable { mutableStateOf(current.weekly) }
     var locale by rememberSaveable { mutableStateOf(current.locale) }
     WhiteCard {
-        Toggle("알림 수신", notifications, enabled) { notifications = it }
-        Toggle("주간 리포트 수신", weekly, enabled) { weekly = it }
-        AText("계정 기본 언어", 14, true)
+        Toggle("알림 수신 희망", notifications, enabled) { notifications = it }
+        Toggle("주간 리포트 수신 희망", weekly, enabled) { weekly = it }
+        AText("알림과 리포트는 수신 희망 여부를 저장해요. 앱 화면은 한국어로 제공해요.", 12)
+        AText("선호 언어", 14, true)
         Choices(listOf("한국어", "영어"), if (locale == "ko") "한국어" else "영어", { if (enabled) locale = if (it == "한국어") "ko" else "en" })
     }
     val next = Settings(notifications, weekly, locale)
@@ -311,17 +332,65 @@ import java.time.ZoneId
 @Composable private fun FamilyInvite(f: FamilyDetails, vm: HostedAccountModel, enabled: Boolean) {
     FamilyInviteIntro()
     var inviteRole by rememberSaveable { mutableStateOf("가족 구성원") }
+    val role = if (inviteRole == "가족 관리자") "owner" else "member"
     val invite = f.invite
+    Choices(listOf("가족 구성원", "가족 관리자"), inviteRole, { if (enabled) inviteRole = it })
+    if (role == "owner") Notice("관리자 초대예요", "새 초대로 참여하면 구성원 초대·제외와 권한 변경을 할 수 있어요.")
     if (invite == null) {
-        Choices(listOf("가족 구성원","가족 관리자"),inviteRole,{if(enabled)inviteRole=it})
-        if (inviteRole == "가족 관리자") Notice("관리 권한도 함께 초대해요", "가족 관리자에게는 구성원 초대·제외와 권한 변경 권한이 있어요. 호칭과는 별개예요.")
-        PrimaryButton("초대 발급", {vm.invite(if(inviteRole == "가족 관리자") "owner" else "member")}, enabled = enabled)
+        PrimaryButton("초대 발급", { vm.invite(role) }, enabled = enabled)
+        return
     }
-    else WhiteCard {
+
+    val context = LocalContext.current
+    val expiry = Instant.parse(invite.expiry)
+    var now by remember(invite.id) { mutableStateOf(Instant.now()) }
+    var shareable by remember(invite.id) { mutableStateOf<Boolean?>(null) }
+    var feedback by remember(invite.id) { mutableStateOf("") }
+    var statusCheck by remember(invite.id) { mutableIntStateOf(0) }
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+    LaunchedEffect(invite.id, lifecycle, statusCheck) {
+        if (lifecycle != Lifecycle.State.RESUMED) return@LaunchedEffect
+        now = Instant.now()
+        if (invite.token != null && expiry > now && shareable != false) {
+            shareable = try { vm.canShareInvite(invite.token) }
+            catch (_: java.io.IOException) { null }
+            catch (_: ApiError) { null }
+        }
+        while (expiry > now) {
+            delay(minOf(60_000L, (expiry.toEpochMilli() - System.currentTimeMillis()).coerceAtLeast(1L)))
+            now = Instant.now()
+        }
+    }
+    WhiteCard {
         AText("가족 초대", 16, true)
-        invite.token?.let { token -> SelectionContainer { AText(token) } }
-        AText(if (invite.token == null) "초대 토큰은 발급할 때만 확인할 수 있어요." else "길게 눌러 토큰을 복사한 뒤 가족에게 전달해주세요.", 12)
-        AText("만료 시각 · ${invite.expiry}", 12)
+        val token = invite.token
+        when {
+            expiry <= now -> AText("초대가 만료됐어요. 새 초대를 발급해주세요.")
+            shareable == false -> AText("이미 사용했거나 취소된 초대예요. 새 초대를 발급해주세요.")
+            else -> {
+                val minutes = (expiry.toEpochMilli() - now.toEpochMilli() + 59_999) / 60_000
+                AText("만료까지 ${minutes / 60}시간 ${minutes % 60}분", 12)
+                if (token == null) AText("토큰은 발급 직후에만 보여요. 다시 전달하려면 새 초대를 발급해주세요.")
+                else {
+                    SelectionContainer { AText(token) }
+                    PrimaryButton("초대 토큰 복사", {
+                        val clip = ClipData.newPlainText("AIRANG 가족 초대", token)
+                        clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+                        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+                        feedback = "초대 토큰을 복사했어요."
+                    }, enabled = enabled, secondary = true)
+                    PrimaryButton("초대 공유", {
+                        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, token)
+                        try { context.startActivity(Intent.createChooser(send, "가족 초대 공유")) }
+                        catch (_: ActivityNotFoundException) { feedback = "공유할 앱을 찾지 못했어요. 토큰을 복사해서 전달해주세요." }
+                    }, enabled = enabled, secondary = true)
+                    if (shareable == null) AText("초대 사용 여부는 연결 후 다시 확인할 수 있어요.", 12)
+                    PrimaryButton("초대 상태 확인", { statusCheck++ }, enabled = enabled, secondary = true)
+                    if (feedback.isNotBlank()) AText(feedback, 12)
+                }
+            }
+        }
+        ConfirmAction("새 초대 발급", "기존 초대를 취소하고 ${inviteRole} 권한으로 다시 발급할까요?", enabled) { vm.replaceInvite(role) }
         ConfirmAction("초대 취소", "이 초대를 취소할까요?", enabled, vm::revoke)
     }
 }
@@ -365,7 +434,7 @@ import java.time.ZoneId
 @Composable private fun ConfirmAction(label: String, question: String, enabled: Boolean, action: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     PrimaryButton(label, { open = true }, secondary = true, enabled = enabled)
-    if (open) ConfirmDialog(question, "확인하면 변경 사항을 서버에 반영해요.", label, { open = false; action() }, { open = false })
+    if (open) ConfirmDialog(question, if (label == "로그아웃") "다음 이용 시 다시 로그인해야 해요." else "확인하면 변경 사항을 적용해요.", label, { open = false; action() }, { open = false })
 }
 
 @Composable internal fun LogoutButton(vm: HostedAccountModel) {

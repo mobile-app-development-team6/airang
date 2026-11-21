@@ -25,7 +25,7 @@ import java.time.YearMonth
 import java.time.ZoneId
 
 
-@Composable internal fun IdentityFrame(screen: IdentityScreen, mode: String, enabled: Boolean, onBack: () -> Unit,
+@Composable internal fun IdentityFrame(screen: IdentityScreen, mode: String?, enabled: Boolean, onBack: () -> Unit,
     onDebug: (() -> Unit)? = null, footer: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 600.dp).fillMaxSize().background(AirangColors.Canvas).testTag("screen_${screen.specId}")) {
@@ -34,7 +34,7 @@ import java.time.ZoneId
                     SvgAsset("pl01_icon_back", 24.dp, description = "뒤로")
                 }
                 AText(screen.title, 18, true, modifier = Modifier.weight(1f).then(if (onDebug == null) Modifier else Modifier.combinedClickable(onClick = {}, onLongClick = onDebug)))
-                AText(mode, 10, color = AirangColors.Muted, modifier = Modifier.padding(end = 12.dp))
+                if (mode != null) AText(mode, 10, color = AirangColors.Muted, modifier = Modifier.padding(end = 12.dp))
             }
             RevealViewport(Modifier.weight(1f).fillMaxWidth().background(AirangColors.Background)) {
                 key(screen) {

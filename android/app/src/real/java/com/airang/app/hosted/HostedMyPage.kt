@@ -62,7 +62,7 @@ import com.airang.app.ui.*
             if (permissionError) Notice("권한 설정", "기기 설정에서 AIRANG의 앱 권한을 확인해주세요.")
             WhiteCard(padding = 0.dp) { MyRow("계정 탈퇴", "›", !busy) { vm.form("withdraw") } }
             LogoutButton(vm)
-            AText("AIRANG · 버전 ${BuildConfig.VERSION_NAME} · 실제 서버", 12, color = AirangColors.Muted)
+            AText("AIRANG · 버전 ${BuildConfig.VERSION_NAME}", 12, color = AirangColors.Muted)
             AccountFeedback(vm)
         }
         "withdraw" -> Withdraw(vm, busy)

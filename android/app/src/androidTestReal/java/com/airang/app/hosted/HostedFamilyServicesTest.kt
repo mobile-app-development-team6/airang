@@ -270,7 +270,7 @@ class HostedFamilyServicesTest {
                 click("삭제 상태 확인")
                 waitFor("계정 삭제 완료")
                 click("로그인으로")
-                waitFor("이메일로 시작하기")
+                waitFor("이메일로 로그인")
                 assertNull(vault.deletion())
             }
         } finally {
@@ -339,7 +339,7 @@ class HostedFamilyServicesTest {
                 ai.performScrollTo().performClick()
                 assertFalse(DeviceVoiceSetting(context, family.user).enabled)
                 val before = runBlocking { owner.repo.load().me.settings }
-                compose.onNode(hasText("알림 수신") and isToggleable()).performScrollTo().performClick()
+                compose.onNode(hasText("알림 수신 희망") and isToggleable()).performScrollTo().performClick()
                 tapEnabled("설정 저장")
                 compose.waitUntil(60_000) {
                     compose.onAllNodes(hasText("설정 저장") and isNotEnabled()).fetchSemanticsNodes().isNotEmpty() &&

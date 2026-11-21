@@ -29,7 +29,7 @@ import java.time.LocalDate
     Box(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 600.dp).fillMaxSize().background(AirangColors.Canvas).testTag("screen_${screen.specId}")) {
             if (screen == Screen.HOME) {
-                HomeAppBar("실제 서버", family?.family?.name ?: "가족 연결", enabled,
+                HomeAppBar(null, family?.family?.name ?: "가족 연결", enabled,
                     onProfile = { vm.form("household") }, onBell = { vm.form("settings") }, bellLabel = "알림 설정")
             } else {
                 Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 20.dp), contentAlignment = Alignment.CenterStart) {

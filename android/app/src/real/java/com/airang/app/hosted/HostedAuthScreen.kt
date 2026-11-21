@@ -27,20 +27,27 @@ import org.json.JSONArray
     val activity = checkNotNull(LocalActivity.current)
     val googleOnly = s.form == "googleConsent"
     val enabled = !s.busy
-    val back = { vm.form(if (screen == IdentityScreen.SIGNUP || screen == IdentityScreen.RESET) "login" else null) }
+    var signupFromLogin by rememberSaveable { mutableStateOf(false) }
+    val backToLogin = screen == IdentityScreen.RESET || (screen == IdentityScreen.SIGNUP && !googleOnly && signupFromLogin)
+    val back = { vm.form(if (backToLogin) "login" else null) }
+    fun openSignup() {
+        signupFromLogin = screen == IdentityScreen.LOGIN
+        vm.form("signup")
+    }
     BackHandler(screen != IdentityScreen.START) { back() }
     var email by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
     var password by remember(s.form) { mutableStateOf("") }
     var confirmation by remember(s.form) { mutableStateOf("") }
     var adult by rememberSaveable(s.form) { mutableStateOf(false) }
-    var accepted by rememberSaveable(s.form) { mutableStateOf(listOf<String>()) }
-    var until by rememberSaveable { mutableLongStateOf(0L) }
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val documents = s.options?.optJSONArray("policies")?.rows().orEmpty()
+    val versions = documents.map { it.getString("id") to it.getString("version") }
+    var accepted by rememberSaveable(s.form, versions) { mutableStateOf(listOf<String>()) }
+    val until = s.resetAllowedAt
+    var now by remember(until) { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(until) {
         while (now < until) { delay(1000); now = System.currentTimeMillis() }
     }
-    val documents = s.options?.optJSONArray("policies")?.rows().orEmpty()
     val policiesReady = documents.all { !it.getBoolean("required") || it.getString("id") in accepted }
     fun consents() = JSONArray(documents.map {
         json("policyId" to it.getString("id"), "version" to it.getString("version"), "accepted" to (it.getString("id") in accepted))
@@ -52,7 +59,7 @@ import org.json.JSONArray
     val signupReady = registration && adult && policiesReady
     val googleEnabled = s.options?.optBoolean("googleEnabled") == true
     val footerLabel = when (screen) {
-        IdentityScreen.START -> "이메일로 시작하기"
+        IdentityScreen.START -> "이메일로 로그인"
         IdentityScreen.RESET -> if (now < until) "${(until - now + 999) / 1000}초 후 다시 요청" else "재설정 메일 보내기"
         IdentityScreen.SIGNUP -> if (googleOnly) "동의하고 시작하기" else "계정 만들기"
         else -> "로그인"
@@ -73,17 +80,14 @@ import org.json.JSONArray
         !adult || !policiesReady -> "보호자 확인과 필수 동의를 완료해주세요."
         else -> null
     }
-    IdentityFrame(screen, "실제 서버", enabled, back, footer = {
-        Column(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 24.dp, vertical = 16.dp)) {
+    IdentityFrame(screen, null, enabled, back, footer = {
+        if (screen != IdentityScreen.START) Column(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 24.dp, vertical = 16.dp)) {
             val feedback = s.error.takeIf { s.googleError == null } ?: signupHint
             feedback?.let { AText(it, 12, modifier = Modifier.padding(bottom = 6.dp)) }
             PrimaryButton(footerLabel, {
                 when (screen) {
                     IdentityScreen.START -> vm.form("login")
-                    IdentityScreen.RESET -> {
-                        now = System.currentTimeMillis(); until = now + 60000
-                        vm.requestReset(email)
-                    }
+                    IdentityScreen.RESET -> vm.requestReset(email)
                     IdentityScreen.SIGNUP -> if (googleOnly) vm.completeGoogleSignup(consents())
                         else vm.authenticate(email, password, name, consents())
                     else -> vm.authenticate(email, password, null)
@@ -92,7 +96,25 @@ import org.json.JSONArray
         }
     }) {
         when (screen) {
-            IdentityScreen.START -> WelcomeArtwork()
+            IdentityScreen.START -> {
+                PrimaryButton("Google로 계속하기", { vm.google(activity) }, enabled = enabled && googleEnabled,
+                    secondary = true, loading = s.googleBusy)
+                PrimaryButton("이메일로 로그인", { vm.form("login") }, enabled = enabled)
+                TextButton(onClick = ::openSignup, enabled = enabled && registration) {
+                    AText("회원가입", 14, color = AirangColors.Primary)
+                }
+                if (s.options == null) {
+                    Notice("로그인 방법을 확인하지 못했어요", "기존 이메일 계정으로 로그인하거나 연결 후 다시 확인해주세요.")
+                    PrimaryButton("로그인 방법 다시 확인", vm::reload, enabled = enabled, secondary = true)
+                } else {
+                    if (!googleEnabled) AText("이메일로 로그인할 수 있어요.", 14)
+                    if (!registration) AText("지금은 기존 계정으로 로그인할 수 있어요.", 14)
+                }
+                s.error?.takeIf { s.googleError == null }?.let { Notice("확인해주세요", it) }
+                s.message?.let { Notice("안내", it) }
+                GoogleNotice(s)
+                WelcomeArtwork()
+            }
             IdentityScreen.RESET -> {
                 ResetArtwork()
                 IdentityEmail("가입한 이메일", email, { email = it.take(254) }, "이메일 주소를 확인해주세요.", enabled, "이메일")
@@ -109,25 +131,22 @@ import org.json.JSONArray
                 if (signup) {
                     Consent("성인 보호자입니다. (필수)", adult, enabled, "consent_adult", { adult = !adult })
                     PolicyChoices(documents, accepted, enabled) { id -> accepted = if (id in accepted) accepted - id else accepted + id }
-                    if (!registration) Notice("가입을 준비 중이에요", "서버에서 신규 가입을 사용할 수 없어요.")
+                    if (!registration) Notice("가입을 준비 중이에요", "현재는 기존 계정으로 로그인할 수 있어요.")
                 }
             }
         }
-        if (screen != IdentityScreen.RESET && !googleOnly) {
-            PrimaryButton("Google로 계속하기", { vm.google(activity, consents = if (signup) consents() else null) },
-                enabled = enabled && googleEnabled && (!signup || signupReady), secondary = true, loading = s.googleBusy)
-            if (!googleEnabled) Notice("Google 로그인을 사용할 수 없어요", "서버 설정을 확인해주세요.")
-        }
         when (screen) {
-            IdentityScreen.START -> TextButton(onClick = { vm.form("login") }, enabled = enabled) { AText("이미 계정이 있나요?  이메일 로그인", 12, color = AirangColors.Primary) }
+            IdentityScreen.START -> Unit
             IdentityScreen.LOGIN -> {
                 PrimaryButton("비밀번호를 잊으셨나요?", { vm.form("reset") }, enabled = enabled, secondary = true)
-                PrimaryButton("회원가입", { vm.form("signup") }, enabled = enabled, secondary = true)
+                PrimaryButton("회원가입", ::openSignup, enabled = enabled && registration, secondary = true)
             }
-            else -> PrimaryButton("로그인으로 돌아가기", back, enabled = enabled, secondary = true)
+            else -> PrimaryButton(if (backToLogin) "로그인으로 돌아가기" else "시작 화면으로", back, enabled = enabled, secondary = true)
         }
-        s.message?.let { Notice("안내", it) }
-        GoogleNotice(s)
+        if (screen != IdentityScreen.START) {
+            s.message?.let { Notice("안내", it) }
+            GoogleNotice(s)
+        }
     }
 }
 
