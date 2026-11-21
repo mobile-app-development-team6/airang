@@ -105,6 +105,24 @@ class HostedOutingDetailsTest {
         }
     }
 
+    @Test fun sharingAsksBeforeDiscardingOnlyAfterInput() {
+        f.screen = "outingSaved"
+        f.record = json("id" to "visit", "title" to "공원", "photoMediaIds" to JSONArray())
+        host()
+        click("공유할 내용 고르기")
+        compose.onNodeWithTag("outing_back").performClick()
+        assertEquals("outingSaved", f.screen)
+        click("공유할 내용 고르기")
+        field("outing_public_body", "그늘이 많아요")
+        compose.onNodeWithTag("outing_back").performClick()
+        click("계속 작성하기")
+        compose.onNodeWithTag("outing_public_body").assertTextEquals("그늘이 많아요")
+        compose.onNodeWithTag("outing_back").performClick()
+        click("저장하지 않고 나가기")
+        assertEquals("outingSaved", f.screen)
+        assertTrue(posts.isEmpty())
+    }
+
     @Test fun visitRetryAndSharePreviewKeepPrivateInputsSeparate() {
         f.outings.detail("p")
         host()

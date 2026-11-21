@@ -7,6 +7,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -15,7 +17,8 @@ internal data class GoogleFeedback(val message: String, val canAddAccount: Boole
 
 internal data class AccountUi(val signedIn: Boolean = false, val busy: Boolean = false, val needsLoad: Boolean = true,
     val data: AccountData? = null, val error: String? = null, val form: String? = null, val deletion: String? = null,val options:org.json.JSONObject?=null,val message:String?=null,
-    val googleBusy: Boolean = false, val googleError: GoogleFeedback? = null)
+    val googleBusy: Boolean = false, val googleError: GoogleFeedback? = null,
+    val familyInput: String = "", val invitePreview: org.json.JSONObject? = null)
 
 internal class HostedAccountModel(
     app: Application,
@@ -31,13 +34,13 @@ internal class HostedAccountModel(
     private val mutable = MutableStateFlow(AccountUi())
     val state = mutable.asStateFlow()
     private var selected: String? = null
-    var invitePreview by androidx.compose.runtime.mutableStateOf<org.json.JSONObject?>(null)
-        private set
-    private var previewToken: String? = null
     var consentHistory by androidx.compose.runtime.mutableStateOf<List<org.json.JSONObject>?>(null)
         private set
     val my = MyServices(api, ::run)
-    init { reload() }
+    init {
+        viewModelScope.launch(Dispatchers.IO) { DraftPhotoGrants.reconcile(app) }
+        reload()
+    }
 
     private fun run(action: suspend () -> Unit) {
         if (mutable.value.busy) return
@@ -48,9 +51,7 @@ internal class HostedAccountModel(
             catch (e: Exception) {
                 if(e is ApiError && e.code=="POLICY_CONSENT_REQUIRED" && !state.value.signedIn) mutable.value=state.value.copy(form="signup")
                 if (e is ApiError && e.code == "SESSION_EXPIRED") {
-                    selected = null
-                    repository.forgetInviteToken()
-                    mutable.value = AccountUi(needsLoad = false, options = state.value.options)
+                    leaveSession()
                 }
                 val message = errorText(e)
                 mutable.value = mutable.value.copy(error = message,
@@ -110,11 +111,19 @@ internal class HostedAccountModel(
     }
     fun logout() = run {
         api.logout()
-        my.clear()
+        leaveSession()
+    }
+
+    private suspend fun leaveSession() {
+        val user = state.value.data?.me?.id
         desk = null
-        repository.forgetInviteToken()
+        storyFlow = null
+        playFlow = null
         selected = null
-        mutable.value = AccountUi(needsLoad = false,options=state.value.options)
+        repository.forgetInviteToken()
+        my.clear()
+        mutable.value = AccountUi(needsLoad = false, busy = true, options = state.value.options)
+        if (user != null) withContext(Dispatchers.IO) { StoryCaptureStore.clearUser(getApplication(), user) }
     }
     fun withdraw(password: String) = run { finishWithdrawal(json("password" to password,"confirm" to true)) }
     private suspend fun finishWithdrawal(credentials:org.json.JSONObject) {
@@ -260,20 +269,35 @@ internal class HostedAccountModel(
         if (value == "profile") profileOrigin = if (origin == "settings") "settings" else "my"
         if (value?.startsWith("child/") == true || value?.startsWith("supply/") == true) editorOrigin = origin
         pendingGoogleSignup = null
-        clearInvitePreview()
-        mutable.value = state.value.copy(form = value, error = null, googleError = null, message = null)
+        mutable.value = state.value.copy(form = value, error = null, googleError = null, message = null,
+            familyInput = "", invitePreview = null)
     }
     fun select(id: String) = run { selected = id; read() }
     private fun update(returnTo: String? = null, action: suspend (AccountData) -> Unit) = run {
         val data = checkNotNull(state.value.data)
         action(data)
-        mutable.value = state.value.copy(form = returnTo)
+        mutable.value = state.value.copy(form = returnTo, familyInput = "", invitePreview = null)
         read()
     }
     fun family(name: String) = update("setupChild") { selected = repository.createFamily(it.me.id, name) }
-    fun previewInvite(token: String) = run { invitePreview = null; previewToken = null; val result = repository.preview(token); invitePreview = result; previewToken = token.trim() }
-    fun clearInvitePreview() { invitePreview = null; previewToken = null }
-    fun acceptPreview() = update { selected = repository.join(checkNotNull(previewToken)); clearInvitePreview() }
+    fun editFamilyInput(value: String) {
+        val current = state.value
+        if (!current.busy) mutable.value = current.copy(familyInput = value.take(80), invitePreview = null)
+    }
+
+    fun previewInvite() = run {
+        val token = state.value.familyInput.trim()
+        mutable.value = state.value.copy(invitePreview = null)
+        val result = repository.preview(token)
+        mutable.value = state.value.copy(invitePreview = result)
+    }
+
+    fun acceptPreview() {
+        val current = state.value
+        if (current.form == "join" && current.invitePreview != null) {
+            update { selected = repository.join(current.familyInput.trim()) }
+        }
+    }
     fun join(token: String) = update { selected = repository.join(token) }
     fun invite(role: String = "member") = update("invite") { repository.invite(it.me.id, it.selected!!.family.id, role) }
     fun revoke() = update("invite") { val f = it.selected!!; repository.revoke(it.me.id, f.family.id, f.invite!!.id) }

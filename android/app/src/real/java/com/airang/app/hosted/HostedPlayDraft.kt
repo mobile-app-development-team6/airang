@@ -19,7 +19,7 @@ internal data class HostedPlayDraft(val child: String, val content: String, val 
 }
 
 // The key and frozen payload must survive a lost response and a process restart together.
-internal class HostedPlayDraftStore(context: Context, user: String, family: String) {
+internal class HostedPlayDraftStore(private val context: Context, user: String, family: String) {
     private val prefs = context.getSharedPreferences("hosted-play-drafts", Context.MODE_PRIVATE)
     private val slot = "$user/$family"
     val boot = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0)
@@ -32,18 +32,25 @@ internal class HostedPlayDraftStore(context: Context, user: String, family: Stri
             row.getString("key"), row.getString("finishedAt"), row.getString("reaction"), row.getString("memo"),
             row.getBoolean("submitted"), row.optInt("plannedMinutes").takeIf { it > 0 }, row.ids("steps"),
             row.optInt("step"), if (row.isNull("editedMinutes")) null else row.getString("editedMinutes"),
-            row.optString("photoUri"), row.optString("photoMediaId"))
+            row.localPhotoUri(), row.optString("photoMediaId"))
     }
 
-    fun save(d: HostedPlayDraft, durable: Boolean = false) {
+    fun save(d: HostedPlayDraft, durable: Boolean = false, pickedPhoto: String? = null) {
         val row = json("child" to d.child, "content" to d.content, "title" to d.title, "key" to d.key,
             "elapsed" to d.timer.accumulatedMs, "since" to (d.timer.runningSinceMs ?: JSONObject.NULL),
             "boot" to d.timer.bootCount, "finishedAt" to d.finishedAt, "reaction" to d.reaction,
             "memo" to d.memo, "submitted" to d.submitted, "plannedMinutes" to (d.plannedMinutes ?: JSONObject.NULL),
             "steps" to JSONArray(d.steps), "step" to d.step, "editedMinutes" to (d.editedMinutes ?: JSONObject.NULL),
             "photoUri" to d.photoUri, "photoMediaId" to d.photoMediaId)
-        if (durable) check(prefs.edit().putString(slot, row.toString()).commit())
-        else prefs.edit { putString(slot, row.toString()) }
+        val previous = prefs.getString(slot, null)?.let { JSONObject(it).localPhotoUri() }.orEmpty()
+        val editor = prefs.edit().putString(slot, row.toString())
+        if (pickedPhoto != null || previous != row.localPhotoUri()) {
+            DraftPhotoGrants.update(context, setOfNotNull(pickedPhoto)) { check(editor.commit()) }
+        } else if (durable) {
+            check(editor.commit())
+        } else {
+            editor.apply()
+        }
     }
 
     fun filters(family: FamilyDetails): PlayFilters {
@@ -63,5 +70,19 @@ internal class HostedPlayDraftStore(context: Context, user: String, family: Stri
         prefs.edit { putString("$slot/conditions", row.toString()) }
     }
 
-    fun clear() = prefs.edit { remove(slot) }
+    fun clear() = DraftPhotoGrants.update(context) { check(prefs.edit().remove(slot).commit()) }
+
+    companion object {
+        // Read every account and family, including rows written before grant cleanup existed.
+        fun referencedPhotos(context: Context): Set<String> {
+            val rows = context.getSharedPreferences("hosted-play-drafts", Context.MODE_PRIVATE).all
+            return rows.values.filterIsInstance<String>().mapNotNullTo(mutableSetOf()) { raw ->
+                runCatching { JSONObject(raw).localPhotoUri() }.getOrNull()?.takeIf { it.isNotEmpty() }
+            }
+        }
+    }
 }
+
+// A confirmed upload is sufficient for both activity retries and displaying the photo.
+private fun JSONObject.localPhotoUri(): String =
+    if (optString("photoMediaId").isEmpty()) optString("photoUri") else ""

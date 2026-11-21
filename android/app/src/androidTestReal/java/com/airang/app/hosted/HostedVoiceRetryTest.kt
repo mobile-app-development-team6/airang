@@ -8,9 +8,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import com.airang.app.ui.AirangTheme
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.After
@@ -68,8 +70,81 @@ class HostedVoiceRetryTest {
     }
 
     @After fun cleanup() {
+        StoryCaptureStore.clearUser(context, user)
         context.deleteSharedPreferences(prefsName)
         draft.delete()
+    }
+
+    @Test fun aStoppedTakeIsSavedEvenIfItsFormLeavesBeforeTheRecorderReturns() {
+        val captures = reopen().captures
+        val bytes = StoryWav.encode(ByteArray(StoryWav.rate * 2))
+        val finish = CompletableDeferred<Unit>()
+        val recorder = StoryRecorder(captures) { stopping ->
+            finish.await()
+            assertTrue(stopping())
+            bytes
+        }
+        compose.runOnUiThread {
+            recorder.start("book/line")
+            recorder.stop()
+            recorder.leave("book/line")
+            finish.complete(Unit)
+        }
+        compose.waitUntil(5_000) { recorder.destination == null }
+        val result = runBlocking { reopen().captures.read("book/line") }
+        assertArrayEquals(bytes, result!!.bytes)
+        assertNull(runBlocking { captures.read("book/other") })
+        assertNull(runBlocking { StoryCaptureStore(context, user, "other-family").read("book/line") })
+        assertNull(runBlocking { StoryCaptureStore(context, "other-user", "family").read("book/line") })
+
+        val interrupted = StoryRecorder(captures) { kotlinx.coroutines.awaitCancellation() }
+        compose.runOnUiThread { interrupted.start("book/other"); interrupted.leave("book/other") }
+        compose.waitUntil(5_000) { interrupted.destination == null }
+        assertNull(runBlocking { captures.read("book/other") })
+    }
+
+    @Test fun preRegistrationAudioAndItsConsentsSurviveRecreationAndAreCleanedAfterRegistration() {
+        val flow = reopen()
+        val wav = StoryWav.encode(ByteArray(minute * 2))
+        runBlocking { flow.captures.save("voice", wav, fromFile = false) }
+        flow.showVoices()
+        val my = MyServices(api, request = { error("Unexpected favorites request") })
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            AirangTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) { HostedStoryScreens(flow, false, my) }
+            }
+        }
+        fun waitForDraft() = compose.waitUntil(5_000) {
+            compose.onAllNodesWithText("내 녹음 미리 듣기").fetchSemanticsNodes().isNotEmpty()
+        }
+        waitForDraft()
+        compose.onNodeWithText("목소리 등록").assertIsNotEnabled()
+        compose.onNodeWithText("제 목소리 등록에 동의합니다.").performScrollTo().performClick()
+        compose.onNodeWithText("가족 동화에 제 목소리를 사용하는 데 동의합니다.").performScrollTo().performClick()
+        restoration.emulateSavedInstanceStateRestore()
+        waitForDraft()
+        compose.onNodeWithText("목소리 등록").assertIsEnabled().performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(1, calls.count { it == "upload voice" })
+        assertNull(runBlocking { flow.captures.read("voice") })
+        assertFalse(draft.exists())
+    }
+
+    @Test fun clearingAudioDraftsIsScopedAndInvalidatesLateWrites() = runBlocking {
+        val wav = StoryWav.encode(ByteArray(StoryWav.rate * 2))
+        val first = reopen().captures
+        val second = StoryCaptureStore(context, user, "other-family")
+        first.save("book/line", wav, false)
+        first.save("book/another", wav, false)
+        second.save("voice", wav, false)
+        first.discard("book/line")
+        assertNull(first.read("book/line"))
+        assertNotNull(first.read("book/another"))
+        StoryCaptureStore.clearUser(context, user)
+        assertNull(first.read("book/another"))
+        assertNull(second.read("voice"))
+        assertTrue(runCatching { first.save("book/line", wav, false) }.exceptionOrNull() is kotlinx.coroutines.CancellationException)
     }
 
     @Test fun shortNewSampleDoesNotCreatePendingUpload() {

@@ -70,6 +70,45 @@ class HostedStoryRecoveryTest {
         }
     }
 
+    @Test fun completionInputsFollowTheReadingSessionAcrossBackReopenAndCompletion() {
+        var sessionId = "first"
+        var finished = false
+        val api = api(Transport { method, path, body, _ ->
+            when {
+                method == "POST" && path.endsWith("/reading-sessions") -> Unit
+                method == "PUT" && path == "reading-sessions/$sessionId/progress" -> Unit
+                method == "GET" && path == "reading-sessions/$sessionId" -> Unit
+                method == "POST" && path == "reading-sessions/$sessionId/completions" -> {
+                    assertEquals("즐거워요", body!!.getString("reaction"))
+                    assertEquals("마지막 장을 좋아했어요", body.getString("memo"))
+                    finished = true
+                }
+                else -> error("Unexpected request: $method $path")
+            }
+            json("id" to sessionId, "position" to 2, "elapsedSeconds" to 60, "version" to 1).apply {
+                if (finished) put("activityId", "saved")
+            }.toString()
+        })
+        fun reopen() = flow(api).apply {
+            book = Book(BookRow("book", "동화", ""), emptyList(), emptyList())
+            start()
+        }
+        val first = reopen()
+        first.editReflection("즐거워요", "마지막 장을 좋아했어요")
+        first.back()
+        sessionId = "second"
+        val other = reopen()
+        assertEquals("", other.memo)
+        assertEquals("", other.reaction)
+        sessionId = "first"
+        val restored = reopen()
+        assertEquals("마지막 장을 좋아했어요", restored.memo)
+        assertEquals("즐거워요", restored.reaction)
+        restored.complete()
+        assertEquals(StoryPage.COMPLETE, restored.page)
+        assertFalse(prefs.contains("reflection/first"))
+    }
+
     @Test fun missingJobClearsOnlyThatBookAndTransientFailurePreservesIt() {
         var missing = false
         val flow = flow(api(Transport { method, path, _, _ ->

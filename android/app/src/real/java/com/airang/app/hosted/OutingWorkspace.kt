@@ -3,7 +3,6 @@ package com.airang.app.hosted
 import android.content.Context
 import android.net.Uri
 import androidx.core.content.edit
-import androidx.core.net.toUri
 import java.time.LocalDate
 import com.airang.app.domain.OutingConditions
 import androidx.compose.runtime.*
@@ -162,8 +161,7 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
         f.screen = "place"
     }
     fun visit(catalog: Boolean) {
-        if (!catalog) place = null
-        f.screen = "visit"
+        f.startVisit(place.takeIf { catalog }, child)
     }
     fun saveVisit(title: String, seconds: Int, reaction: String, memo: String, area: String,
         visitedOn: LocalDate? = null, photoUri: String = "", photoKey: String = "") = f.request {
@@ -171,8 +169,9 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
         place?.let { body.put("contentId", it.getString("id")) } ?: body.put("title", title.trim())
         if (area.isNotBlank()) body.put("neighborhood", area.trim())
         visitedOn?.let { body.put("happenedAt", it.atStartOfDay(korea).toInstant().toString()) }
-        if (photoUri.isNotEmpty()) body.put("photoMediaIds", JSONArray().put(f.uploadPhoto(photoUri.toUri(), photoKey)))
-        f.record = f.create("${f.familyPath}/outings", body)
+        if (photoUri.isNotEmpty()) body.put("photoMediaIds", JSONArray().put(f.visitPhoto(photoUri, photoKey)))
+        f.record = f.createEntry("${f.familyPath}/outings", body, photoKey)
+        f.finishEntry()
         f.screen = "outingSaved"
     }
     private fun feedQuery(area: String, age: String) = buildString {

@@ -1,6 +1,5 @@
 package com.airang.app.hosted
 
-import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -13,7 +12,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.airang.app.domain.OutingScreen
 import com.airang.app.domain.PlayDraft
@@ -132,55 +130,47 @@ internal val outingDetailRoutes = mapOf("place" to OutingScreen.PLACE, "visit" t
 
 @Composable private fun HostedVisit(f: FamilyWorkspace, busy: Boolean, error: String?) {
     val o = f.outings
-    val place = o.place
-    val originalTitle = place?.getString("title").orEmpty()
-    val originalArea = place?.textOrNull("neighborhood").orEmpty()
+    val draft = f.entry ?: return
+    val fields = draft.fields
+    val editable = !busy && draft.pendingCreate == null
     val today = LocalDate.now(korea)
-    var title by rememberSaveable { mutableStateOf(originalTitle) }
-    var area by rememberSaveable { mutableStateOf(originalArea) }
-    var day by rememberSaveable { mutableStateOf(today.toString()) }
-    var minutes by rememberSaveable { mutableStateOf("") }
-    var reaction by rememberSaveable { mutableStateOf("") }
-    var memo by rememberSaveable { mutableStateOf("") }
-    var photo by rememberSaveable { mutableStateOf("") }
-    var photoError by rememberSaveable { mutableStateOf(false) }
-    var discard by rememberSaveable { mutableStateOf(false) }
-    val photoKey = rememberSaveable { requestKey() }
-    val resolver = LocalContext.current.contentResolver
+    val photo = fields.files.firstOrNull().orEmpty()
+    var photoError by rememberSaveable(draft.key) { mutableStateOf(false) }
+    var discard by rememberSaveable(draft.key) { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
+        if (editable && uri != null) {
             try {
-                resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                photo = uri.toString()
+                f.changeEntry(setOf(uri.toString())) { it.copy(files = listOf(uri.toString())) }
                 photoError = false
             } catch (_: SecurityException) { photoError = true }
         }
     }
-    val back = {
-        if (title != originalTitle || area != originalArea || day != today.toString() || reaction.isNotEmpty() ||
-            memo.isNotEmpty() || photo.isNotEmpty() || minutes.isNotEmpty()) discard = true else f.back()
-    }
+    val back = { if (draft.dirty) discard = true else f.back() }
     OutingDetailFrame(OutingScreen.MEMORY, busy, error, back, footer = {
-        val valid = !busy && o.child.isNotEmpty() && title.isNotBlank() && LocalDate.parse(day) <= today &&
-            minutes.toIntOrNull() in 1..1440 && reaction in PlayDraft.reactions
+        val valid = !busy && (draft.pendingCreate != null || (f.family.children.any { it.id == fields.child } && fields.title.isNotBlank() && LocalDate.parse(fields.day) <= today &&
+            fields.minutes.toIntOrNull() in 1..1440 && fields.reaction in PlayDraft.reactions))
         OutingFooter("가족 기록에 저장", valid) {
-            o.saveVisit(title.trim(), minutes.toInt() * 60, reaction, memo, area.trim(), LocalDate.parse(day), photo, photoKey)
+            o.saveVisit(fields.title.trim(), fields.minutes.toInt() * 60, fields.reaction, fields.memo, fields.area.trim(),
+                LocalDate.parse(fields.day), photo, draft.key)
         }
     }) {
-        VisitContent(originalTitle.ifBlank { "나들이 방문 기록" }, day, { day = it }, PlayDraft.reactions, reaction, { reaction = it },
-            memo, { memo = it }, !busy, latestDate = today, fields = {
-                if (place == null) AirangField("방문 장소", title, { title = it.take(120) }, "", enabled = !busy)
-                AirangField("방문 동네", area, { area = it.take(80) }, "선택", enabled = !busy)
-                if (f.family.children.size > 1) f.family.children.forEach { c ->
-                    PrimaryButton(c.name, { o.child = c.id }, enabled = !busy, secondary = o.child != c.id)
+        if (!busy && draft.pendingCreate != null) Notice("저장 결과를 확인할 수 없어요", "가족 기록에 저장을 다시 눌러 결과를 확인해 주세요.")
+        VisitContent(draft.initial.title.ifBlank { "나들이 방문 기록" }, fields.day,
+            { date -> f.changeEntry { it.copy(day = date) } }, PlayDraft.reactions, fields.reaction,
+            { reaction -> f.changeEntry { it.copy(reaction = reaction) } }, fields.memo,
+            { text -> f.changeEntry { it.copy(memo = text) } }, editable, latestDate = today, fields = {
+                if (o.place == null) AirangField("방문 장소", fields.title, { text -> f.changeEntry { it.copy(title = text.take(120)) } }, "", enabled = editable)
+                AirangField("방문 동네", fields.area, { text -> f.changeEntry { it.copy(area = text.take(80)) } }, "선택", enabled = editable)
+                if (f.family.children.size > 1 || f.family.children.none { it.id == fields.child }) f.family.children.forEach { c ->
+                    PrimaryButton(c.name, { f.changeEntry { it.copy(child = c.id) } }, enabled = editable, secondary = fields.child != c.id)
                 }
-                AirangField("방문 시간(분)", minutes, { minutes = it.filter(Char::isDigit).take(4) }, "1~1440분", numeric = true, enabled = !busy)
+                AirangField("방문 시간(분)", fields.minutes, { text -> f.changeEntry { it.copy(minutes = text.filter(Char::isDigit).take(4)) } }, "1~1440분", numeric = true, enabled = editable)
             }, photo = {
                 PrimaryButton("사진 추가 · 선택", {
                     try { picker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) }
                     catch (_: android.content.ActivityNotFoundException) { photoError = true }
-                }, enabled = !busy, secondary = true)
-                if (photo.isNotEmpty()) { LocalPhoto(photo); PrimaryButton("가족 사진 제거", { photo = "" }, enabled = !busy, secondary = true) }
+                }, enabled = editable, secondary = true)
+                if (photo.isNotEmpty()) { LocalPhoto(photo); PrimaryButton("가족 사진 제거", { f.changeEntry { it.copy(files = emptyList()) } }, enabled = editable, secondary = true) }
                 if (photoError) AText("사진을 열 수 없어요. 다른 사진을 고르거나 사진 없이 저장할 수 있어요.")
             })
     }
@@ -204,7 +194,12 @@ private fun reviewAuthor(r: JSONObject) = listOfNotNull(r.textOrNull("authorAlia
     var body by rememberSaveable { mutableStateOf("") }
     var area by rememberSaveable { mutableStateOf("") }
     var photos by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
-    OutingDetailFrame(OutingScreen.PREVIEW, busy, error, f::back, footer = {
+    var discard by rememberSaveable { mutableStateOf(false) }
+    val back = {
+        if (title.isNotEmpty() || body.isNotEmpty() || area.isNotEmpty() || photos.isNotEmpty()) discard = true
+        else f.back()
+    }
+    OutingDetailFrame(OutingScreen.PREVIEW, busy, error, back, footer = {
         OutingFooter("공개 미리보기", !busy && title.isNotBlank() && body.isNotBlank() && area.isNotBlank()) {
             f.outings.previewDraft(title, body, area, photos)
         }
@@ -220,6 +215,8 @@ private fun reviewAuthor(r: JSONObject) = listOfNotNull(r.textOrNull("authorAlia
             }
         }
     }
+    if (discard) ConfirmDialog("작성 중인 공개 후기를 나갈까요?", "입력한 문안과 사진 선택을 지워요.", "저장하지 않고 나가기",
+        { discard = false; f.back() }, { discard = false }, "계속 작성하기")
 }
 
 @Composable private fun HostedReviewPreview(f: FamilyWorkspace, busy: Boolean, canPublish: Boolean, consent: Boolean,

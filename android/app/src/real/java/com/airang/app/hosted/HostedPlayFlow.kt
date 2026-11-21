@@ -76,8 +76,8 @@ internal class HostedPlayFlow(
         play = null
         play = repo.detail(id)
     }
-    private fun persist(value: HostedPlayDraft) {
-        store.save(value)
+    private fun persist(value: HostedPlayDraft, pickedPhoto: String? = null) {
+        store.save(value, pickedPhoto = pickedPhoto)
         draft = value
     }
     fun resumeDraft() {
@@ -114,15 +114,16 @@ internal class HostedPlayFlow(
     fun minutes(value: String) {
         draft?.takeUnless { it.submitted }?.let { persist(it.copy(editedMinutes = value.filter(Char::isDigit).take(4))) }
     }
-    fun photo(uri: String) {
-        draft?.takeUnless { it.submitted }?.let { persist(it.copy(photoUri = uri, photoMediaId = "")) }
+    fun photo(uri: String, fromPicker: Boolean = false) {
+        val current = draft?.takeUnless { it.submitted } ?: return
+        persist(current.copy(photoUri = uri, photoMediaId = ""), uri.takeIf { fromPicker })
     }
     fun submit(uploadPhoto: suspend (String, String) -> String) = request {
         val current = draft ?: return@request
         if (!current.valid) return@request
         val media = if (current.photoUri.isNotEmpty() && current.photoMediaId.isEmpty())
             uploadPhoto(current.photoUri, current.key) else current.photoMediaId
-        val d = current.copy(submitted = true, photoMediaId = media)
+        val d = current.copy(submitted = true, photoUri = "", photoMediaId = media)
         withContext(Dispatchers.IO) { store.save(d, durable = true) }
         draft = d
         try { saved = repo.complete(d) }

@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import java.io.File
 import android.content.Context
 import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import com.airang.app.ui.AirangTheme
@@ -21,11 +22,23 @@ class HostedHomeTabsTest {
     private val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
     private val user = requestKey()
     private val failDashboard = AtomicBoolean(false)
+    private val restoration = StateRestorationTester(compose)
+    private val acceptedTokens = java.util.concurrent.CopyOnWriteArrayList<String>()
 
     private fun launch(noFamily: Boolean = false) {
         val session = MemorySessions().apply { save(Tokens("a", "r", Long.MAX_VALUE)) }
-        val api = HostedApi(Transport { _, path, _, _ ->
+        val api = HostedApi(Transport { _, path, body, _ ->
             when (path) {
+                "invites/preview" -> {
+                    val owner = body!!.getString("token").startsWith("a")
+                    json("familyName" to if (owner) "구름 가족" else "별 가족",
+                        "role" to if (owner) "owner" else "member",
+                        "expiresAt" to "2027-01-01T00:00:00Z", "alreadyMember" to false).toString()
+                }
+                "invites/accept" -> {
+                    acceptedTokens += body!!.getString("token")
+                    json("familyId" to "b").toString()
+                }
                 "auth/options" -> "{}"
                 "users/me/profile" -> json("id" to user, "displayName" to "보호자", "email" to "qa@example.test").toString()
                 "users/me/settings" -> """{"notificationsEnabled":false,"weeklyReportEnabled":true,"locale":"ko"}"""
@@ -44,7 +57,7 @@ class HostedHomeTabsTest {
             }
         }, session)
         val vm = compose.runOnUiThread { HostedAccountModel(app, SessionVault(app), api) { _, _, _ -> error("Unexpected sign-in") } }
-        compose.setContent { AirangTheme { HostedAccountApp(vm) } }
+        restoration.setContent { AirangTheme { HostedAccountApp(vm) } }
     }
 
     @After fun cleanup() {
@@ -122,6 +135,31 @@ class HostedHomeTabsTest {
         }
     }
 
+    @Test fun previewAndTypedTokenStayTogetherAcrossRecreationAndOnlyReviewedInviteIsAccepted() {
+        val first = "a".repeat(43)
+        val second = "b".repeat(43)
+        launch(noFamily = true)
+        waitFor("우리 가족과 함께하는 오늘")
+        compose.onNodeWithTag("tab_함께하기").performClick()
+        click("초대로 가족 참여")
+        val token = compose.onNodeWithTag("초대 토큰")
+        token.performScrollTo().performTextReplacement(first)
+        click("초대 확인")
+        waitFor("참여 권한 · 가족 관리자")
+        restoration.emulateSavedInstanceStateRestore()
+        token.assertTextEquals(first)
+        compose.onNodeWithText("구름 가족").assertExists()
+
+        token.performScrollTo().performTextReplacement(second)
+        compose.onNodeWithText("확인하고 가족에 참여").assertDoesNotExist()
+        click("초대 확인")
+        waitFor("참여 권한 · 가족 구성원")
+        compose.onNodeWithText("별 가족").assertExists()
+        click("확인하고 가족에 참여")
+        compose.waitUntil(5_000) { acceptedTokens.isNotEmpty() }
+        org.junit.Assert.assertEquals(listOf(second), acceptedTokens.toList())
+    }
+
     @Test fun newAccountCanReachFamilySetupWithoutSampleData() {
         launch(noFamily = true)
         waitFor("우리 가족과 함께하는 오늘")
@@ -131,5 +169,9 @@ class HostedHomeTabsTest {
         waitFor("가족을 연결해주세요")
         click("새 가족 만들기")
         waitFor("가족 이름")
+        val name = compose.onNodeWithTag("가족 이름")
+        name.performScrollTo().performTextReplacement("우리 가족")
+        restoration.emulateSavedInstanceStateRestore()
+        name.assertTextEquals("우리 가족")
     }
 }

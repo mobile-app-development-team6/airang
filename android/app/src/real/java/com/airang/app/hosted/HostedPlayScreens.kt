@@ -1,6 +1,5 @@
 package com.airang.app.hosted
 
-import android.content.Intent
 import androidx.core.net.toUri
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
@@ -20,7 +19,6 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -105,7 +103,7 @@ import java.time.format.DateTimeFormatter
                             Screen.TIMER -> if (d != null) HostedTimer(flow, d)
                             Screen.REFLECTION -> if (d != null) {
                                 val name = flow.family.children.find { it.id == d.child }?.name ?: "아이"
-                                HostedReflection(flow, d, name, me.name, !busy && !d.submitted)
+                                HostedReflection(flow, desk, d, name, me.name, !busy && !d.submitted)
                             }
                             Screen.COMPLETE -> flow.saved?.let { r ->
                                 CompletionArt()
@@ -113,7 +111,10 @@ import java.time.format.DateTimeFormatter
                                 BedtimeStoryLink(false, shelf)
                                 PrimaryButton("활동 기록 목록", flow::records, enabled = !busy, secondary = true)
                             }
-                            Screen.RECORDS -> HostedRecords(flow, busy, state.error, { vm.openPlay(false) }, addMemory, report)
+                            Screen.RECORDS -> {
+                                FamilyDraftButtons(desk, !busy) { slot -> vm.openDesk { it.resumeEntry(slot) } }
+                                HostedRecords(flow, busy, state.error, { vm.openPlay(false) }, addMemory, report)
+                            }
                             Screen.RECORD_DETAIL -> flow.record?.let { r ->
                                 HostedRecordDetail(r, desk, busy, { vm.editPlayRecord(r.id) }, flow::deleteRecord)
                                 if (r.kind == "outing" && r.authorId == me.id)
@@ -220,30 +221,29 @@ private fun ServerPlay.suggestion(): PlaySuggestion {
     TimerContent(d.title, d.plannedMinutes, elapsed / 1000, d.timer.running, d.steps, d.step, flow::step, flow::toggle)
 }
 
-@Composable private fun HostedReflection(flow: HostedPlayFlow, d: HostedPlayDraft, child: String, author: String, enabled: Boolean) {
+@Composable private fun HostedReflection(flow: HostedPlayFlow, desk: FamilyWorkspace, d: HostedPlayDraft, child: String, author: String, enabled: Boolean) {
     val measured = if (d.editedMinutes == null) activityDurationLabel(d.seconds.toLong()) else null
     val dateLabel = Instant.parse(d.finishedAt).atZone(korea).format(DateTimeFormatter.ofPattern("yyyy.MM.dd"))
     ReflectionContent(child, author, d.title, "play", dateLabel, d.reaction, d.minutesInput, d.memo, enabled,
         { flow.reflect(it, d.memo) }, flow::minutes, { flow.reflect(d.reaction, it) },
         if (measured != null) "타이머로 잰 시간은 ${measured}입니다. 분 단위로 수정할 수 있어요."
         else "수정한 시간으로 저장해요.", measuredDuration = measured)
-    val resolver = LocalContext.current.contentResolver
     var unavailable by rememberSaveable { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             unavailable = try {
-                resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                flow.photo(uri.toString())
+                flow.photo(uri.toString(), fromPicker = true)
                 false
             } catch (_: SecurityException) { true }
         }
     }
-    if (d.photoUri.isNotEmpty()) {
-        LocalPhoto(d.photoUri)
+    val hasPhoto = d.photoUri.isNotEmpty() || d.photoMediaId.isNotEmpty()
+    if (hasPhoto) {
+        if (d.photoMediaId.isNotEmpty()) ServerPhoto(d.photoMediaId, desk) else LocalPhoto(d.photoUri)
         PrimaryButton("사진 빼기", { flow.photo("") }, enabled = enabled, secondary = true)
     }
     if (unavailable) Notice("사진을 열 수 없어요", "다른 사진을 선택하거나 사진 없이 저장할 수 있어요.")
-    PrimaryButton(if (d.photoUri.isEmpty()) "사진 추가 · 선택" else "사진 바꾸기",
+    PrimaryButton(if (hasPhoto) "사진 바꾸기" else "사진 추가 · 선택",
         { picker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) }, enabled = enabled, secondary = true)
     if (d.submitted) AText("전송한 내용으로 다시 확인해요. 이미 저장됐다면 같은 기록을 열어요.")
 }

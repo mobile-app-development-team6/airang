@@ -67,7 +67,13 @@ internal suspend fun clearUserFiles(context: Context, user: String) = withContex
     val account = context.getSharedPreferences("hosted-account-ui", Context.MODE_PRIVATE)
     account.edit { account.all.keys.filter { user in it.split('/') }.forEach { remove(it) } }
     val drafts = context.getSharedPreferences("hosted-play-drafts", Context.MODE_PRIVATE)
-    drafts.edit { drafts.all.keys.filter { it.startsWith("$user/") }.forEach { remove(it) } }
+    DraftPhotoGrants.update(context) {
+        val edit = drafts.edit()
+        drafts.all.keys.filter { it.startsWith("$user/") }.forEach(edit::remove)
+        check(edit.commit())
+    }
+    FamilyRecordDrafts.clearUser(context, user)
+    StoryCaptureStore.clearUser(context, user)
     File(context.applicationInfo.dataDir, "shared_prefs").listFiles().orEmpty()
         .filter { it.name.startsWith("server-story_${user}_") && it.extension == "xml" }
         .forEach { context.deleteSharedPreferences(it.nameWithoutExtension) }
