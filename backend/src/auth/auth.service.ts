@@ -33,11 +33,31 @@ export interface Principal {
   user: UserResponse;
   sessionId: string;
 }
+/** A wrong e-mail, password or re-confirmation. Never used for a token. */
 const unauthorized = () =>
   new UnauthorizedException({
     code: 'INVALID_CREDENTIALS',
     message: 'Invalid or expired credentials',
   });
+/**
+ * An access or refresh token that is malformed, expired, revoked or replaced.
+ * Kept apart from INVALID_CREDENTIALS so a client can tell "sign in again"
+ * from "the password you just typed is wrong".
+ */
+const invalidToken = () =>
+  new UnauthorizedException({
+    code: 'INVALID_TOKEN',
+    message: 'Invalid or expired token',
+  });
+/**
+ * How long after a rotation the token it consumed is honoured once more. A
+ * client whose refresh response was lost sends the same token again; without
+ * this it would be treated as a replay and signed out. The cost: a stolen
+ * refresh token replayed within this window of the owner's own refresh gets a
+ * pair too. The pair it replaces stays recorded, so the session is still
+ * revoked as soon as either side presents a replaced token.
+ */
+const REFRESH_REUSE_GRACE_SECONDS = 30;
 export const tokenHash = (token: string) =>
   createHash('sha256').update(token).digest('hex');
 const userResponse = (row: UserRow): UserResponse => ({
@@ -133,14 +153,14 @@ export class AuthService {
     });
   }
   async authenticate(token: string): Promise<Principal> {
-    if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw unauthorized();
+    if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw invalidToken();
     const [row] = (await this.db.query(
       `SELECT s.id AS session_id,u.id,u.email,u.display_name
       FROM auth_sessions s JOIN users u ON u.id=s.user_id
       WHERE s.access_hash=$1 AND s.revoked_at IS NULL AND s.access_expires_at>now() AND s.refresh_expires_at>now()`,
       [tokenHash(token)],
     )) as (UserRow & { session_id: string })[];
-    if (!row) throw unauthorized();
+    if (!row) throw invalidToken();
     return { user: userResponse(row), sessionId: row.session_id };
   }
   async refresh(token: string): Promise<TokenResponse> {
@@ -156,37 +176,67 @@ export class AuthService {
           revoked_at: Date | null;
           refresh_expires_at: Date;
         }[];
-        if (!session) {
+        const rotate = async (sessionId: string, userId: string) => {
+          const tokens = this.tokens();
           await manager.query(
-            `UPDATE auth_sessions SET revoked_at=now() WHERE id IN (SELECT session_id FROM consumed_refresh_tokens WHERE token_hash=$1)`,
+            `UPDATE auth_sessions SET access_hash=$1,refresh_hash=$2,access_expires_at=now()+interval '15 minutes' WHERE id=$3`,
+            [tokens.accessHash, tokens.refreshHash, sessionId],
+          );
+          const [user] = (await manager.query(
+            'SELECT id,email,display_name FROM users WHERE id=$1',
+            [userId],
+          )) as UserRow[];
+          return {
+            accessToken: tokens.accessToken,
+            refreshToken: tokens.refreshToken,
+            expiresIn: 900,
+            user: userResponse(user!),
+          };
+        };
+        if (!session) {
+          const [used] = (await manager.query(
+            'SELECT session_id FROM consumed_refresh_tokens WHERE token_hash=$1',
             [hash],
+          )) as { session_id: string }[];
+          if (!used) return null;
+          const [live] = (await manager.query(
+            'SELECT id,user_id,refresh_hash FROM auth_sessions WHERE id=$1 AND revoked_at IS NULL AND refresh_expires_at>now() FOR UPDATE',
+            [used.session_id],
+          )) as { id: string; user_id: string; refresh_hash: string }[];
+          // Checked under the session lock: only the token of the latest
+          // rotation, and only shortly after it, is a lost response.
+          const [retry] = live
+            ? await manager.query(
+                `SELECT 1 FROM consumed_refresh_tokens c WHERE c.token_hash=$1 AND c.consumed_at>now()-interval '${REFRESH_REUSE_GRACE_SECONDS} seconds'
+                AND c.consumed_at=(SELECT max(consumed_at) FROM consumed_refresh_tokens WHERE session_id=c.session_id)`,
+                [hash],
+              )
+            : [];
+          if (live && retry) {
+            // The pair issued by that rotation never arrived. It is recorded
+            // as long consumed, so presenting it later is a replay at once.
+            await manager.query(
+              "INSERT INTO consumed_refresh_tokens(token_hash,session_id,consumed_at) VALUES ($1,$2,'epoch')",
+              [live.refresh_hash, live.id],
+            );
+            return rotate(live.id, live.user_id);
+          }
+          await manager.query(
+            'UPDATE auth_sessions SET revoked_at=now() WHERE id=$1 AND revoked_at IS NULL',
+            [used.session_id],
           );
           return null; // Commit replay revocation before returning 401.
         }
         if (session.revoked_at || session.refresh_expires_at <= new Date())
           return null;
-        const tokens = this.tokens();
         await manager.query(
           'INSERT INTO consumed_refresh_tokens(token_hash,session_id) VALUES ($1,$2)',
           [hash, session.id],
         );
-        await manager.query(
-          `UPDATE auth_sessions SET access_hash=$1,refresh_hash=$2,access_expires_at=now()+interval '15 minutes' WHERE id=$3`,
-          [tokens.accessHash, tokens.refreshHash, session.id],
-        );
-        const [user] = (await manager.query(
-          'SELECT id,email,display_name FROM users WHERE id=$1',
-          [session.user_id],
-        )) as UserRow[];
-        return {
-          accessToken: tokens.accessToken,
-          refreshToken: tokens.refreshToken,
-          expiresIn: 900,
-          user: userResponse(user!),
-        };
+        return rotate(session.id, session.user_id);
       },
     );
-    if (!result) throw unauthorized();
+    if (!result) throw invalidToken();
     return result;
   }
   async logout(sessionId: string): Promise<void> {
@@ -222,9 +272,17 @@ export class AuthService {
   }
   async googleLogin(input: GoogleLoginDto) {
     const claims = await this.googleIdentity.verify(input.idToken);
-    const unknownPassword = await hashPassword(
-      randomBytes(48).toString('base64url'),
+    // Only a new account needs the placeholder hash. Deriving it costs seconds
+    // on a small host, so a returning user is not made to wait for it. The
+    // caller has already proved the Google identity, so timing reveals nothing
+    // they could not ask for. It stays outside the transaction when possible.
+    const unusedPassword = () =>
+      hashPassword(randomBytes(48).toString('base64url'));
+    const known = await this.db.query(
+      'SELECT 1 FROM google_identities WHERE subject=$1',
+      [claims.subject],
     );
+    let unknownPassword = known.length ? undefined : await unusedPassword();
     try {
       return await this.db.transaction(async (m) => {
         await this.consume(m, input.challengeId, claims);
@@ -243,6 +301,8 @@ export class AuthService {
               code: 'GOOGLE_LINK_REQUIRED',
               message: 'Sign in to the existing account before linking Google',
             });
+          // The identity was unlinked between the check above and this transaction.
+          unknownPassword ??= await unusedPassword();
           [user] = await m.query(
             'INSERT INTO users(email,password_hash,display_name,password_enabled) VALUES($1,$2,$3,false) RETURNING id,email,display_name',
             [claims.email, unknownPassword, claims.name],
@@ -318,7 +378,8 @@ export class AuthService {
       'SELECT password_enabled AS "passwordEnabled",EXISTS(SELECT 1 FROM google_identities WHERE user_id=$1) AS "googleLinked" FROM users WHERE id=$1',
       [userId],
     );
-    if (!row) throw unauthorized();
+    // The account behind this session is gone; no password was checked here.
+    if (!row) throw invalidToken();
     return row;
   }
   async reauthenticate(

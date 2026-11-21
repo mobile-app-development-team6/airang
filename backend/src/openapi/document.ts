@@ -163,7 +163,8 @@ export function documentApi(
             400: 'INVALID_REQUEST 등: 필수 입력 누락·잘못된 타입·허용하지 않은 필드·요청 조건 위반',
           };
       if (authenticated)
-        common[401] = 'AUTH_REQUIRED 등: Bearer 토큰 누락·만료·폐기';
+        common[401] =
+          'AUTH_REQUIRED: Bearer 토큰 누락. INVALID_TOKEN: 형식이 다르거나 만료·폐기·교체된 토큰 (갱신 후에도 같으면 다시 로그인). INVALID_CREDENTIALS는 비밀번호를 확인하는 요청에서만 사용';
       if (path.includes('{') || path.endsWith('/favorites'))
         common[404] =
           '리소스가 없거나 현재 사용자에게 공개되지 않았습니다. 가족 접근 권한이 없는 경우에도 404입니다.';
