@@ -195,9 +195,11 @@ import java.time.format.DateTimeFormatter
             AText("실제 AI 서비스 연결 시 처리 업체·보관 기간을 안내하고 다시 동의를 받아요.", 12, color = AirangColors.Secondary)
         }
         StoryScreen.VOICE_RECORD -> {
-            Intro("평소처럼 읽어주세요", "로컬 데모는 5초 이상, 최대 1분까지 녹음해요.", "조용한 곳에서 자연스럽게")
-            Notice("읽을 문장", "오늘도 함께해서 참 반가워.\n창문 밖에는 따뜻한 햇살이 비치고,\n우리의 작은 이야기가 시작돼.\n지금 이 순간을 오래 기억하고 싶어.")
-            RecordingPanel(s); RecordButton(s, vm, onDenied)
+            Intro("평소처럼 읽어주세요", "아이에게 들려주듯 천천히 읽어 보세요.")
+            VoiceSampleReader(s.recording, "녹음 중 · ${s.meter.durationMs / 1000}초",
+                "로컬 데모에서는 5초 이상 읽으면 돼요. 2분이 되면 자동으로 멈춰요.", !s.busy,
+                if (s.clip != null) "처음부터 다시 녹음" else "녹음 시작", "녹음 끝내기 · 확인",
+                rememberRecordingStart(vm, onDenied), vm::stopRecording)
             if (!s.recording && s.ownVoice.draft != null) PrimaryButton("이전 녹음 확인하기", { vm.show(StoryScreen.REVIEW) }, secondary = true)
             AText("잠시 멈춰야 한다면 녹음을 끝내고 확인해주세요.", 12, color = AirangColors.Secondary)
         }
@@ -297,16 +299,21 @@ private fun voiceStatus(p: VoiceProfile) = when(p.status) {
         AText(if (s.recording) "녹음 중" else if (s.clip != null) "녹음한 길이" else "녹음 준비", 12, color = AirangColors.Secondary)
     }
 }
-@Composable private fun RecordButton(s: StoryState, vm: StoryViewModel, onDenied: () -> Unit) {
+@Composable private fun rememberRecordingStart(vm: StoryViewModel, onDenied: () -> Unit): () -> Unit {
     val context = LocalContext.current
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) vm.startRecording() else onDenied()
     }
-    PrimaryButton(if (s.recording) "녹음 끝내기 · 확인" else if (s.clip != null) "처음부터 다시 녹음" else "녹음 시작", {
-        if (s.recording) vm.stopRecording()
-        else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) vm.startRecording()
+    return {
+        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) vm.startRecording()
         else permission.launch(Manifest.permission.RECORD_AUDIO)
-    }, secondary = true, enabled = !s.busy)
+    }
+}
+
+@Composable private fun RecordButton(s: StoryState, vm: StoryViewModel, onDenied: () -> Unit) {
+    val start = rememberRecordingStart(vm, onDenied)
+    PrimaryButton(if (s.recording) "녹음 끝내기 · 확인" else if (s.clip != null) "처음부터 다시 녹음" else "녹음 시작",
+        if (s.recording) vm::stopRecording else start, secondary = true, enabled = !s.busy)
 }
 
 @Composable private fun MicrophoneRecovery(vm: StoryViewModel, resumeForm: () -> Unit) {

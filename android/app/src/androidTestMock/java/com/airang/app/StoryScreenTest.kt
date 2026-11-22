@@ -20,11 +20,12 @@ import java.io.File
 import java.util.UUID
 
 private class DeviceStoryAudio : StoryAudioEngine {
+    @Volatile var elapsedMs = 6500L
     override var onInterrupted: (() -> Unit)? = null
     var ended: (() -> Unit)? = null
     override fun startRecording() = Unit
-    override fun meter() = RecordingMeter(6500,12000,List(12) { 5000+it*1000 })
-    override fun stopRecording() = RecordedClip("recorded.m4a",6500,12000,List(12) { 5000+it*1000 })
+    override fun meter() = RecordingMeter(elapsedMs,12000,List(12) { 5000+it*1000 })
+    override fun stopRecording() = RecordedClip("recorded.m4a",elapsedMs,12000,List(12) { 5000+it*1000 })
     override fun play(file: String, speed: Float, offsetMs: Int, onStarted: () -> Unit, onEnded: () -> Unit, onError: (String) -> Unit) { ended=onEnded;onStarted() }
     override fun pause() = 100
     override fun stop() = Unit
@@ -122,7 +123,14 @@ class StoryScreenTest {
         onMain { vm.openVoice() };screen("VC-05");click("목소리 등록하기");screen("VC-01");shot("VC-01")
         compose.onNodeWithTag("story_primary").assertIsNotEnabled()
         click("직접 녹음한 본인의 목소리입니다.");click("목소리 준비 데모와 가족 내 사용에 동의합니다.");primary();screen("VC-02");shot("VC-02")
-        click("녹음 시작");waitFor { vm.state.value.recording };click("녹음 끝내기 · 확인");screen("VC-03");shot("VC-03");primary();screen("VC-04");shot("VC-04")
+        click("녹음 시작")
+        waitFor { vm.state.value.recording }
+        audio.elapsedMs = 65_000
+        waitFor { vm.state.value.meter.durationMs >= 65_000 }
+        compose.onNodeWithText("잠이 들었답니다", substring = true).performScrollTo().assertIsDisplayed()
+        assertTrue(vm.state.value.recording)
+        compose.onNodeWithText("녹음 끝내기 · 확인").assertIsDisplayed().performClick()
+        screen("VC-03");shot("VC-03");primary();screen("VC-04");shot("VC-04")
         onMain { voiceReady.complete(Unit) };waitFor { vm.state.value.ownVoice.status==VoiceJobState.READY };primary();screen("VC-05");shot("VC-05")
         click("목소리 삭제");screen("VC-06");shot("VC-06");click("계속 사용할게요");screen("VC-05")
         assertNotNull(vm.state.value.ownVoice.current);click("목소리 삭제");primary();screen("VC-05");assertNull(vm.state.value.ownVoice.current)

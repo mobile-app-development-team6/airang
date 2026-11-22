@@ -1,5 +1,7 @@
 package com.airang.app.hosted
 
+import android.graphics.Bitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import android.content.Context
 import android.net.Uri
 import androidx.compose.foundation.layout.Column
@@ -128,6 +130,31 @@ class HostedVoiceRetryTest {
         assertEquals(original.id, restored.id)
         assertTrue(restored.fromFile)
         assertArrayEquals(imported, restored.bytes)
+    }
+
+    @Test fun registrationStoryCanBeReadToTheEndBeforeUsingTheMicrophone() {
+        val flow = reopen()
+        flow.showVoices()
+        val my = MyServices(api, request = { error("Unexpected favorites request") })
+        compose.setContent {
+            AirangTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) { HostedStoryScreens(flow, false, my) }
+            }
+        }
+        compose.onNodeWithText("동화 미리 읽기").performScrollTo().performClick()
+        compose.onNode(hasText("도토리 우체통") and hasAnyAncestor(isDialog())).assertIsDisplayed()
+        if (InstrumentationRegistry.getArguments().getString("captureStoryScreens") == "true") {
+            val screen = compose.onNode(isDialog()).captureToImage().asAndroidBitmap()
+            File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, "voice-sample-reading.png").outputStream().use {
+                screen.compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+        }
+        compose.onNodeWithText("잠이 들었답니다", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNode(hasText("녹음 시작") and hasAnyAncestor(isDialog())).assertIsEnabled().assertIsDisplayed()
+        assertNull(flow.recorder.destination)
+        compose.onNodeWithText("닫기").performClick()
+        compose.onNode(isDialog()).assertDoesNotExist()
+        assertEquals(listOf("GET families/family/voices"), calls)
     }
 
     @Test fun preRegistrationAudioAndItsConsentsSurviveRecreationAndAreCleanedAfterRegistration() {
