@@ -1,5 +1,6 @@
 package com.airang.app
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.view.WindowManager
@@ -10,10 +11,13 @@ import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.ViewModelProvider
 import com.airang.app.hosted.HostedAccountApp
 import com.airang.app.hosted.HostedAccountModel
+import com.airang.app.hosted.parseGoogleBrowserReturn
 import com.airang.app.ui.AirangLaunch
 import com.airang.app.ui.AirangTheme
 
 class MainActivity : ComponentActivity() {
+    private val model by lazy { ViewModelProvider(this)[HostedAccountModel::class.java] }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // The app always draws a light screen. Without a fixed light style a phone in dark mode
@@ -23,7 +27,21 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
         )
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        val model = ViewModelProvider(this)[HostedAccountModel::class.java]
+        acceptGoogleReturn(intent)
         setContent { AirangTheme { AirangLaunch { HostedAccountApp(model) } } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        acceptGoogleReturn(intent)
+    }
+
+    private fun acceptGoogleReturn(incoming: Intent) {
+        if (incoming.action != Intent.ACTION_VIEW) return
+        val link = incoming.dataString
+        // A return is a one-time event. Relaunching the task from Recents must not replay it.
+        setIntent(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
+        if (incoming.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0 || link == null) return
+        parseGoogleBrowserReturn(link)?.let(model::onGoogleBrowserReturn)
     }
 }

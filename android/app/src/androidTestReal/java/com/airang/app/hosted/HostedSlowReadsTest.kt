@@ -46,7 +46,7 @@ class HostedSlowReadsTest {
             }
         }, MemorySessions().apply { save(Tokens("old", "r", Long.MAX_VALUE)) })
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as android.app.Application
-        val vm = compose.runOnUiThread { HostedAccountModel(app, SessionVault(app), api) { _, _, _ -> error("Unexpected Google login") } }
+        val vm = compose.runOnUiThread { HostedAccountModel(app, SessionVault(app), api) { _, _ -> error("Unexpected Google login") } }
         try {
             compose.waitUntil(10_000) { vm.state.value.data != null && !vm.state.value.busy }
             runBlocking { StoryCaptureStore(app, user, "family").save("voice", StoryWav.encode(ByteArray(StoryWav.rate * 2)), false) }
@@ -96,7 +96,7 @@ class HostedSlowReadsTest {
             }
         }, MemorySessions().apply { save(Tokens("live", "r", Long.MAX_VALUE)) })
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as android.app.Application
-        val vm = compose.runOnUiThread { HostedAccountModel(app, SessionVault(app), api) { _, _, _ -> error("Unexpected Google login") } }
+        val vm = compose.runOnUiThread { HostedAccountModel(app, SessionVault(app), api) { _, _ -> error("Unexpected Google login") } }
         try {
             compose.waitUntil(10_000) { vm.state.value.data != null && !vm.state.value.busy }
             compose.runOnUiThread { vm.form("settings"); vm.policies() }

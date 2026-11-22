@@ -1,6 +1,5 @@
 package com.airang.app.hosted
 
-import android.content.ActivityNotFoundException
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
@@ -57,7 +56,7 @@ import org.json.JSONArray
     val signup = screen == IdentityScreen.SIGNUP
     val emailReady = IdentityRules.validEmail(email) && IdentityRules.validPassword(password)
     val signupReady = registration && adult && policiesReady
-    val googleEnabled = s.options?.optBoolean("googleEnabled") == true
+    val googleEnabled = s.options?.browserGoogleEnabled() == true
     val footerLabel = when (screen) {
         IdentityScreen.START -> "이메일로 로그인"
         IdentityScreen.RESET -> if (now < until) "${(until - now + 999) / 1000}초 후 다시 요청" else "재설정 메일 보내기"
@@ -162,30 +161,5 @@ import org.json.JSONArray
 }
 
 @Composable internal fun GoogleNotice(s: AccountUi) {
-    val activity = checkNotNull(LocalActivity.current)
-    s.googleError?.let { feedback ->
-        if (feedback.canAddAccount) {
-            var prompt by rememberSaveable { mutableStateOf(true) }
-            var unavailable by rememberSaveable { mutableStateOf(false) }
-            if (prompt) ConfirmDialog(
-                title = "Google 계정을 추가할까요?",
-                body = "이 기기에서 선택할 수 있는 Google 계정을 찾지 못했어요. 계정을 추가하고 AIRANG으로 돌아와 ‘Google로 계속하기’를 다시 눌러주세요.",
-                confirmLabel = "Google 계정 추가",
-                confirm = {
-                    prompt = false
-                    try {
-                        activity.startActivity(addGoogleAccountIntent())
-                    } catch (_: ActivityNotFoundException) {
-                        unavailable = true
-                    } catch (_: SecurityException) {
-                        unavailable = true
-                    }
-                },
-                cancel = { prompt = false },
-            )
-            if (unavailable) Notice("기기 설정을 확인해주세요", "기기 설정에서 Google 계정을 추가한 뒤 돌아와 주세요.")
-        } else {
-            Notice("Google 로그인 안내", feedback.message)
-        }
-    }
+    s.googleError?.let { Notice("Google 로그인 안내", it) }
 }

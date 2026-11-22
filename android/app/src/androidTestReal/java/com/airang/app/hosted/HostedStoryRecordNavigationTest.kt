@@ -55,7 +55,7 @@ class HostedStoryRecordNavigationTest {
                 else -> error("Unexpected request $method $path")
             }
         }, MemorySessions().apply { save(Tokens("access", "refresh", Long.MAX_VALUE)) })
-        val model = ui.runOnUiThread { HostedAccountModel(app, SessionVault(app), api) { _, _, _ -> error("Unexpected sign-in") } }
+        val model = ui.runOnUiThread { HostedAccountModel(app, SessionVault(app), api) { _, _ -> error("Unexpected sign-in") } }
         ui.setContent { AirangTheme { HostedAccountApp(model) } }
     }
 

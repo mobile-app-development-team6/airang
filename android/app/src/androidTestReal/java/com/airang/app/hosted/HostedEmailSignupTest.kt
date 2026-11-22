@@ -37,7 +37,7 @@ class HostedEmailSignupTest {
             }
         }, MemorySessions())
         val vm = compose.runOnUiThread {
-            HostedAccountModel(app, SessionVault(app), api) { _, _, _ -> error("Unexpected Google login") }
+            HostedAccountModel(app, SessionVault(app), api) { _, _ -> error("Unexpected Google login") }
         }
         compose.waitUntil(10_000) { vm.state.value.options != null && !vm.state.value.needsLoad && !vm.state.value.busy }
         compose.setContent { AirangTheme { HostedAccountApp(vm) } }
