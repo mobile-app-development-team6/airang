@@ -25,6 +25,12 @@ class HostedHomeTabsTest {
     private val user = requestKey()
     private val failDashboard = AtomicBoolean(false)
     private val restoration = StateRestorationTester(compose)
+    private var hasOutingRecord = true
+
+    private fun activity(kind: String, title: String) = json("id" to kind, "kind" to kind, "title" to title,
+        "childName" to "하늘", "authorName" to "보호자", "authorId" to user, "durationSeconds" to 600,
+        "reaction" to "즐거워요", "memo" to "$title 메모", "happenedAt" to "2026-11-20T02:00:00Z", "version" to 1)
+
     private val acceptedTokens = java.util.concurrent.CopyOnWriteArrayList<String>()
 
     private fun launch(noFamily: Boolean = false, signedIn: Boolean = true, beforeRequest: (String) -> Unit = {}) {
@@ -55,6 +61,17 @@ class HostedHomeTabsTest {
                     """{"weekly":{"byKind":{"play":2,"story":1},"activityCount":4}}"""
                 }
                 "families/b/dashboard" -> """{"weekly":{"byKind":{"play":0,"story":0},"activityCount":0}}"""
+                "families/a/review-policy" -> """{"enabled":false}"""
+                "families/a/weekly-report" -> """{"byKind":{"play":1,"story":1},"activityCount":3}"""
+                "families/a/activities?limit=20", "families/a/activities?limit=20&kind=outing" -> {
+                    val rows = org.json.JSONArray()
+                    if (!path.contains("kind=outing")) {
+                        rows.put(activity("play", "종이접기 기억")).put(activity("story", "하늘 동화 완독"))
+                    }
+                    if (hasOutingRecord) rows.put(activity("outing", "가족 박물관 방문"))
+                    json("items" to rows).toString()
+                }
+                "families/a/activities/outing" -> activity("outing", "가족 박물관 방문").toString()
                 "stories?limit=20", "places/areas" -> """{"items":[]}"""
                 else -> error("Unexpected request: $path")
             }
@@ -83,6 +100,41 @@ class HostedHomeTabsTest {
         if (InstrumentationRegistry.getArguments().getString("captureHome") != "true") return
         val image = compose.onNodeWithTag("screen_$screen").captureToImage().asAndroidBitmap()
         File(app.filesDir, "$screen.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun openFamilyOutingRecords() {
+        click("주말 나들이")
+        click("부모들의 후기")
+        click("우리 가족 나들이 기록 보기")
+    }
+
+    @Test fun outingFeedShowsOnlyFamilyVisitsFromMixedRecords() {
+        val activityQueries = java.util.concurrent.CopyOnWriteArrayList<String>()
+        launch { path -> if (path.startsWith("families/a/activities?")) activityQueries += path }
+        waitFor("하늘과 함께하는 오늘")
+        compose.onNodeWithTag("tab_기록").performClick()
+        waitFor("종이접기 기억")
+        waitFor("하늘 동화 완독")
+        compose.onNodeWithTag("tab_홈").performClick()
+        openFamilyOutingRecords()
+        waitFor("가족 박물관 방문")
+        compose.onNodeWithText("✓ 나들이").assertIsSelected()
+        compose.onNodeWithText("종이접기 기억").assertDoesNotExist()
+        compose.onNodeWithText("하늘 동화 완독").assertDoesNotExist()
+        org.junit.Assert.assertEquals(listOf("families/a/activities?limit=20", "families/a/activities?limit=20&kind=outing"), activityQueries)
+        click("가족 박물관 방문")
+        waitFor("가족 박물관 방문 메모")
+    }
+
+    @Test fun emptyOutingRecordsLeadToOutingConditions() {
+        hasOutingRecord = false
+        launch()
+        openFamilyOutingRecords()
+        waitFor("아직 나들이 기록이 없어요")
+        compose.onNodeWithText("종이접기 기억").assertDoesNotExist()
+        click("나들이 장소 찾기")
+        waitFor("직접 방문 기록")
+        compose.onNodeWithTag("screen_OT-01").assertExists()
     }
 
     @Test fun retrySwitchFamilyAndReturnFromEachActivity() {

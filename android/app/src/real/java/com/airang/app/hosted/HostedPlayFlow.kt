@@ -151,7 +151,9 @@ internal class HostedPlayFlow(
         page = null
         loadPage(false)
     }
-    fun records() {
+    fun records(selectedKind: String? = kind) {
+        if (kind != selectedKind) page = null
+        kind = selectedKind
         screen = Screen.RECORDS
         loadPage(false)
     }

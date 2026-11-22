@@ -50,7 +50,7 @@ class OutingScreenTest {
         })[AirangViewModel::class.java] }
         compose.setContent { focus=LocalFocusManager.current;keyboard=LocalSoftwareKeyboardController.current
             AirangTheme { val state by vm.state.collectAsStateWithLifecycle()
-                if(state.screen!=null) OutingHost(vm) { play.tab(it) } else AirangApp(play,onOutings=vm::open)
+                if(state.screen!=null) OutingHost(vm, filterRecords = play::filter) { play.tab(it) } else AirangApp(play,onOutings=vm::open)
             }
         }
         waitFor { vm.state.value.ready };screen("HM-01")

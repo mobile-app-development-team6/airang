@@ -27,7 +27,7 @@ internal val outingDetailRoutes = mapOf("place" to OutingScreen.PLACE, "visit" t
     "community" to OutingScreen.FEED, "public" to OutingScreen.REVIEW)
 
 @Composable internal fun HostedOutingDetails(f: FamilyWorkspace, busy: Boolean, error: String?,
-    records: () -> Unit, tabs: @Composable () -> Unit) {
+    openRecords: (String?) -> Unit, tabs: @Composable () -> Unit) {
     val route = f.screen
     val o = f.outings
     val screen = outingDetailRoutes.getValue(route)
@@ -35,15 +35,16 @@ internal val outingDetailRoutes = mapOf("place" to OutingScreen.PLACE, "visit" t
         when (route) {
             "visit" -> HostedVisit(f, busy, error)
             "draft", "reviewEdit" -> HostedShareDraft(f, busy, error)
-            else -> HostedOutingPage(f, screen, busy, error, records, tabs)
+            else -> HostedOutingPage(f, screen, busy, error, openRecords, tabs)
         }
     }
 }
 
 @Composable private fun HostedOutingPage(f: FamilyWorkspace, screen: OutingScreen, busy: Boolean, error: String?,
-    records: () -> Unit, tabs: @Composable () -> Unit) {
+    openRecords: (String?) -> Unit, tabs: @Composable () -> Unit) {
     val o = f.outings
     val route = f.screen
+    val records = { openRecords(null) }
     val back = if (screen == OutingScreen.SAVED) records else f::back
     var message by remember { mutableStateOf("") }
     val preview = o.preview
@@ -71,7 +72,7 @@ internal val outingDetailRoutes = mapOf("place" to OutingScreen.PLACE, "visit" t
             "outingSaved" -> SavedVisitContent(f.record?.getString("title").orEmpty(),
                 "가족 기록을 저장했어요. 공유할 문장과 사진을 따로 고를 수 있어요.", !busy, records)
             "preview" -> HostedReviewPreview(f, busy, canPublish, consent, { consent = it }, imageConsent, { imageConsent = it }, closePreview)
-            "community" -> HostedFeed(f, busy, records)
+            "community" -> HostedFeed(f, busy) { openRecords("outing") }
             "public" -> HostedPublicReview(f, busy)
         }
     }
@@ -339,7 +340,7 @@ private fun reviewAuthor(r: JSONObject) = listOfNotNull(r.textOrNull("authorAlia
     }
 }
 
-@Composable private fun HostedFeed(f: FamilyWorkspace, busy: Boolean, records: () -> Unit) {
+@Composable private fun HostedFeed(f: FamilyWorkspace, busy: Boolean, outingRecords: () -> Unit) {
     val o = f.outings
     val active = o.policy == true
     val rows = if (active) o.feed.items.orEmpty() else emptyList()
@@ -366,7 +367,7 @@ private fun reviewAuthor(r: JSONObject) = listOfNotNull(r.textOrNull("authorAlia
             else if (!busy && active && o.feed.items != null) Notice("조건에 맞는 후기가 없어요", "다른 연령이나 동네를 골라보세요.")
             if (active && (o.feedAge.isNotEmpty() || o.feedArea.isNotEmpty()))
                 PrimaryButton("전체 후기 보기", { o.filterFeed("", "") }, enabled = !busy, secondary = true)
-            PrimaryButton("내 나들이 기록 보기", records, enabled = !busy, secondary = true)
+            PrimaryButton("우리 가족 나들이 기록 보기", outingRecords, enabled = !busy, secondary = true)
         })
     if (active && o.feed.cursor != null) PrimaryButton("후기 더 보기", o::moreFeed, enabled = !busy, arrow = false)
     PrimaryButton("내 후기 관리", { o.mine() }, enabled = !busy, secondary = true)

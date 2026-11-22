@@ -73,7 +73,10 @@ import com.airang.app.domain.*
             LaunchedEffect(context, family) { play.syncFamily(context); story?.syncFamily(context, family!!.members); outing?.syncFamily(context) }
             when {
                 s.loading || s.loadError != null -> IdentityLoading(s, identity)
-                outing != null && outingState?.screen != null -> OutingHost(outing, s.data.account) { tab -> identity.open(IdentityScreen.MAIN); play.tab(tab) }
+                outing != null && outingState?.screen != null -> OutingHost(outing, s.data.account, filterRecords = play::filter) { tab ->
+                    identity.open(IdentityScreen.MAIN)
+                    play.tab(tab)
+                }
                 story != null && storyState?.screen != null -> StoryHost(story,
                     navigateTab = { identity.open(IdentityScreen.MAIN); play.tab(it) },
                     viewRecord = { id -> story.show(null); identity.open(IdentityScreen.MAIN); play.loadRecords(); play.openRecord(id) })

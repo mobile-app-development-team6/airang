@@ -104,7 +104,7 @@ import java.time.ZoneId
         return
     }
     if (s.signedIn && !s.needsLoad && s.deletion == null && form == "desk" && desk != null && desk.screen in outingDetailRoutes) {
-        HostedOutingDetails(desk, s.busy, s.error, { vm.openPlay(true) }) { HostedTabs(Screen.TOGETHER, s, vm) }
+        HostedOutingDetails(desk, s.busy, s.error, { kind -> vm.openPlay(records = true, recordKind = kind) }) { HostedTabs(Screen.TOGETHER, s, vm) }
         return
     }
     val story = vm.storyFlow

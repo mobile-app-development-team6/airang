@@ -37,7 +37,11 @@ internal class IdentityFixture(val compose: ComposeContentTestRule, legacy: Bool
     val model get() = active.value
     var play: AirangViewModel? = null
     private var clearFocus: (() -> Unit)? = null
-    fun mount() {
+    fun mount(withOutings: Boolean = false) {
+        fun createOuting(family: FamilyPlayContext, play: AirangViewModel): OutingViewModel {
+            val outings = MockOutingRepository(LocalOutingStorage(application, pref("outings_${family.familyId}")), family.userId, 0)
+            return OutingViewModel(outings, play.repository, family)
+        }
         onMain { active = mutableStateOf(newModel()) }
         compose.setContent {
             val focus = LocalFocusManager.current
@@ -45,7 +49,7 @@ internal class IdentityFixture(val compose: ComposeContentTestRule, legacy: Bool
             clearFocus = { focus.clearFocus(); keyboard?.hide() }
             AirangTheme {
                 key(generation.intValue) {
-                    AirangRoot(active.value) { family ->
+                    AirangRoot(active.value, createOutingModel = if (withOutings) ::createOuting else null) { family ->
                         AirangViewModel(application, MockRepository(LocalRecordStorage(application, pref(family.recordsName)), latencyMs = 30, authorId = family.userId),
                             SessionStorage(application, pref(family.sessionName)), familyContext = family).also { play = it }
                     }
