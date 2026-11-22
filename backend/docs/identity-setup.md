@@ -33,6 +33,8 @@ Android는 문서 URL·버전을 서버에서 받아 보여주고 실제 체크 
 
 ## 2. Google 설정
 
+기기 Google 계정을 추가하지 않는 현재 Android의 브라우저 흐름은 [Google 브라우저 로그인·App Links 계약](google-browser-login.md)을 따릅니다. `/auth/options.googleBrowserEnabled`로 기능 준비 여부를 확인하며 Web client secret·서버 callback·HTTPS 앱 복귀·서명 지문 설정이 추가로 필요합니다. 아래 ID token 경로는 기존 클라이언트 호환용으로 유지됩니다.
+
 1. 사용할 Google Cloud 프로젝트의 Google Auth Platform에서 앱 이름·지원 이메일·대상 사용자를 설정합니다. 테스트 모드라면 실제 테스트할 Google 계정을 테스트 사용자에 추가합니다.
 2. Android OAuth client를 등록합니다. 실제 앱 package는 `com.airang.app`입니다. 로컬 디버그 서명과 배포 서명의 SHA-1 지문을 각각 등록합니다. Android Studio의 Gradle `:app:signingReport`에서 현재 지문을 확인할 수 있습니다. 키스토어 비밀번호·개인 키는 공유하지 않습니다.
 3. 같은 프로젝트에 **Web application** OAuth client를 만듭니다. 이 ID를 Render의 `GOOGLE_CLIENT_IDS`에 넣습니다. 여러 web client를 허용해야 하는 경우 쉼표로 구분합니다. 서버는 ID token을 검증하는 방식이므로 client secret은 필요하지 않습니다.

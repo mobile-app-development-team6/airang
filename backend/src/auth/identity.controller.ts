@@ -50,7 +50,7 @@ export class IdentityController {
   @UseGuards(AuthGuard)
   @ApiBearerAuth()
   link(@CurrentPrincipal() p: Principal, @Body() b: GoogleLinkDto) {
-    return this.auth.linkGoogle(p.user.id, b);
+    return this.auth.linkGoogle(p.user.id, b, p.sessionId);
   }
   // The app reads these two with every reload of the account, also after
   // each save. They are signed-in reads like any other and are not counted

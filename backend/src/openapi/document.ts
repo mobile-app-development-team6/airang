@@ -46,7 +46,8 @@ const tagDescriptions: Record<string, string> = {
   play: '규칙 기반 놀이 추천',
   activities: '가족 활동 기록',
   outings: '장소 조회·아이 기준 필터·나들이 기록',
-  transit: '출발 기준역 검색·역 좌표 조회 (서버에 포함한 공식 역 목록, API 키 불필요)',
+  transit:
+    '출발 기준역 검색·역 좌표 조회 (서버에 포함한 공식 역 목록, API 키 불필요)',
   reports: '가족 홈·주간 통계',
   stories: '동화·문장·배역',
   voices: '음성 등록과 동의 철회 (AI 연결 필요)',
@@ -113,7 +114,7 @@ export function documentApi(
       if (operation.requestBody && !('$ref' in operation.requestBody))
         describeBody(operation.requestBody, schemas);
       const status = Object.keys(operation.responses).find((code) =>
-        /^2\d\d$/.test(code),
+        /^(?:2\d\d|302)$/.test(code),
       );
       if (!status)
         throw new Error(`Missing success status for ${operation.operationId}`);
@@ -125,7 +126,20 @@ export function documentApi(
               ? '접수 완료. 응답 상태를 확인하고 조회 API로 후속 처리 상태를 확인하세요.'
               : '성공. 아래 Example Value는 가상 데이터이며 Schema에서 필드·타입·null 허용을 확인할 수 있습니다.',
       };
-      if (status !== '204') {
+      if (response === 'redirect') {
+        success.description =
+          '사전 등록된 HTTPS 앱 복귀 URL로 302 이동. JSON 본문 없음';
+        success.headers = {
+          Location: {
+            schema: { type: 'string' },
+            description: 'state와 code 또는 error만 포함하는 고정 앱 복귀 URL',
+          },
+          'Cache-Control': {
+            schema: { type: 'string' },
+            description: 'no-store',
+          },
+        };
+      } else if (status !== '204') {
         if (!response)
           throw new Error(
             `Missing response schema for ${operation.operationId}`,

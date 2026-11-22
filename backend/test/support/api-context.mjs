@@ -74,6 +74,13 @@ export async function createApiContext(prefix = 'api', options = {}) {
           (await import('../../dist/auth/google.identity.js')).GOOGLE_IDENTITY,
         )
         .useValue(options.googleIdentity);
+    if (options.googleBrowserOAuth)
+      builder
+        .overrideProvider(
+          (await import('../../dist/auth/google-browser.oauth.js'))
+            .GOOGLE_BROWSER_OAUTH,
+        )
+        .useValue(options.googleBrowserOAuth);
     if (options.resetMailer)
       builder
         .overrideProvider(

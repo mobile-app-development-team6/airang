@@ -21,6 +21,38 @@ const upload =
 const activity =
   'play/story는 종류에 맞는 contentId가 필수이며 title은 보내지 않습니다. outing은 장소 contentId 또는 직접 입력한 title 중 하나를 사용합니다. memory는 title이 필수입니다. neighborhood는 outing에서만 허용됩니다. durationSeconds는 초 단위입니다. photoMediaIds는 같은 가족의 준비된 이미지 최대 5개입니다.';
 export const operationContracts: Record<string, OperationContract> = {
+  GoogleBrowserController_start: [
+    '브라우저 Google 인증 시작',
+    '앱이 PKCE verifier를 생성해 S256 codeChallenge와 43자 무작위 appState를 보냅니다. 반환된 authorizationUrl을 외부 브라우저로 여세요. 서버 OAuth state/nonce는 별도로 생성합니다. purpose=login(기본)은 비로그인, link/delete는 기존 Bearer 세션이 필수입니다. redirect URI·앱 복귀 URL을 요청으로 지정할 수 없습니다. 인증 시도는 10분 유효합니다.',
+    'GoogleBrowserStart',
+    {
+      401: 'AUTH_REQUIRED 또는 INVALID_TOKEN',
+      503: 'GOOGLE_NOT_CONFIGURED: Web client secret·서버 콜백·앱 복귀·실제 Android 서명 지문 설정 필요',
+      429: '분당 10회 제한',
+    },
+  ],
+  GoogleBrowserController_callback: [
+    'Google 브라우저 인증 결과 수신 (Google 전용)',
+    'Google이 state와 code 또는 error를 전달합니다. 서버가 state를 한 번만 소비하고 Google 코드 교환·ID token audience/issuer/만료/nonce 검증 후 고정 HTTPS /auth/google/return?state=<appState>&code=<AIRANG 코드>로 302 이동합니다. 실패는 code 대신 error를 전달합니다. AIRANG 코드는 최대 2분 유효하며 Google 토큰·AIRANG 세션·개인정보는 URL에 전달하지 않습니다. 잘못된 state는 앱으로 이동하지 않고 401입니다. Android가 직접 호출하는 API가 아닙니다.',
+    'redirect',
+    {
+      401: 'GOOGLE_CHALLENGE_INVALID: 알 수 없거나 만료·이미 사용한 OAuth state',
+      503: 'GOOGLE_NOT_CONFIGURED',
+      429: '인증 결과 수신 횟수 제한',
+    },
+  ],
+  GoogleBrowserController_exchange: [
+    '앱의 일회용 코드 교환·로그인 완료',
+    '앱 복귀 URL의 AIRANG code와 원래 codeVerifier를 JSON으로 보냅니다. PKCE 일치·만료·용도·세션을 검사하고 성공한 교환은 한 번만 소비합니다. login은 기존 TokenResponse를 반환합니다. 신규 사용자의 POLICY_CONSENT_REQUIRED는 코드 유효기간 내 consents를 보완해 재시도할 수 있습니다. link/delete는 시작한 동일 Bearer 세션으로 호출하고 reauthToken을 받습니다. 연결은 기존 POST /users/me/google에 password와 googleReauthToken, 탈퇴는 DELETE /users/me에 confirm=true와 googleReauthToken을 보냅니다. 재인증 토큰도 최대2분·단회·용도 및 세션 고정입니다.',
+    'GoogleBrowserExchange',
+    {
+      400: 'POLICY_CONSENT_REQUIRED 또는 GOOGLE_EMAIL_MISMATCH 또는 INVALID_REQUEST',
+      401: 'GOOGLE_PKCE_INVALID, GOOGLE_BROWSER_CODE_EXPIRED, GOOGLE_BROWSER_CODE_USED, GOOGLE_CHALLENGE_INVALID, INVALID_TOKEN',
+      409: 'GOOGLE_LINK_REQUIRED 또는 GOOGLE_ACCOUNT_CONFLICT',
+      503: 'GOOGLE_NOT_CONFIGURED 또는 POLICY_NOT_CONFIGURED',
+      429: '분당 10회 제한',
+    },
+  ],
   TransitController_search: [
     '출발 기준역 검색',
     'query에 2~80자 역 이름, limit(기본20·최대50)을 보냅니다. 서버에 포함한 국가철도공단 전국 도시철도 역 목록의 ID·역명·노선·위경도를 반환합니다. 외부 API 키·고정 IP가 필요 없으며 실시간 개통·폐역 정보를 보장하지 않습니다. 같은 이름·환승 노선은 ID와 line으로 선택하고 id를 originStationId로 사용하세요. 구·동 별칭이나 앱이 만든 좌표를 보내지 않습니다.',
@@ -41,7 +73,7 @@ export const operationContracts: Record<string, OperationContract> = {
   ],
   IdentityController_options: [
     '로그인·가입 기능과 약관 조회',
-    '로그인 전 기능 활성 상태와 현재 약관 문서 id·URL·버전을 조회합니다. 수업용 기본 설정에서는 문서 없이도 신규 가입이 가능합니다. AUTH_REQUIRE_POLICY_DOCUMENTS=true인 공개 모드에서 문서가 비면 신규 이메일·Google 가입만 비활성화하며 기존 로그인은 유지합니다. Google web client ID는 공개 식별자이며 비밀 키가 아닙니다.',
+    '로그인 전 기능 활성 상태와 현재 약관 문서 id·URL·버전을 조회합니다. googleEnabled는 기존 ID token 로그인, googleBrowserEnabled는 Web client secret·콜백·HTTPS 앱 복귀·서명 지문까지 설정된 브라우저 로그인 여부입니다. Android 브라우저 버튼은 googleBrowserEnabled를 사용합니다. 수업용 기본 설정에서는 문서 없이도 신규 가입이 가능합니다. AUTH_REQUIRE_POLICY_DOCUMENTS=true인 공개 모드에서 문서가 비면 신규 이메일·Google 가입만 비활성화하며 기존 로그인은 유지합니다. Google web client ID는 공개 식별자이며 비밀 키가 아닙니다.',
     'AuthOptions',
     { 429: '분당 60회로 제한됩니다.' },
   ],
@@ -64,7 +96,7 @@ export const operationContracts: Record<string, OperationContract> = {
   ],
   IdentityController_link: [
     '기존 계정에 Google 연결',
-    '먼저 기존 계정으로 로그인합니다. 현재 비밀번호와 새 Google challengeId·idToken으로 재확인합니다. Google 이메일과 현재 계정 이메일이 일치해야 하며 다른 계정에 연결된 Google ID는 사용할 수 없습니다.',
+    '먼저 기존 계정으로 로그인합니다. 현재 비밀번호와 새 Google challengeId·idToken 또는 브라우저 link 목적에서 받은 googleReauthToken으로 재확인합니다. 새 증명과 기존 ID token 방식을 혼합하지 않습니다. 브라우저 증명은 시작한 동일 세션에 묶여 있으며 Google 이메일과 현재 계정 이메일이 일치해야 합니다. 다른 계정에 연결된 Google ID는 사용할 수 없습니다.',
     'GoogleLinked',
     {
       401: 'INVALID_CREDENTIALS(현재 비밀번호 불일치) 또는 GOOGLE_TOKEN_INVALID. 세션 토큰이 유효하지 않으면 INVALID_TOKEN',
@@ -586,7 +618,7 @@ export const operationContracts: Record<string, OperationContract> = {
   ],
   AccountsController_remove: [
     '회원 탈퇴',
-    '현재 password 또는 새 Google idToken·challengeId 중 하나와 confirm=true로 재인증합니다. Google 토큰은 이 계정에 연결된 subject와 일치해야 합니다. 세션은 즉시 폐기됩니다. 다른 구성원이 있는 가족의 마지막 owner는 권한을 이전해야 합니다. 응답의 id와 receipt를 보관하여 삭제 상태를 조회하세요. 계정은 이 요청에서 바로 삭제되고, 파일·외부 음성 정리는 최대 10초까지만 기다린 뒤 응답합니다. 정리가 남았으면 state가 pending이며 서버가 이어서 처리합니다. receipt는 이 응답에만 있고 계정이 사라진 뒤에는 인증할 수 없으므로 같은 요청을 다시 보내 receipt를 받을 수는 없습니다(401).',
+    '현재 password 또는 새 Google idToken·challengeId 또는 브라우저 delete 목적에서 받은 googleReauthToken 중 하나와 confirm=true로 재인증합니다. 방식을 혼합하지 않으며 Google 증명은 이 계정에 연결된 subject와 일치해야 합니다. 브라우저 증명은 원래 세션·delete 목적에 묶여 있습니다. 세션은 즉시 폐기됩니다. 다른 구성원이 있는 가족의 마지막 owner는 권한을 이전해야 합니다. 응답의 id와 receipt를 보관하여 삭제 상태를 조회하세요. 계정은 이 요청에서 바로 삭제되고, 파일·외부 음성 정리는 최대 10초까지만 기다린 뒤 응답합니다. 정리가 남았으면 state가 pending이며 서버가 이어서 처리합니다. receipt는 이 응답에만 있고 계정이 사라진 뒤에는 인증할 수 없으므로 같은 요청을 다시 보내 receipt를 받을 수는 없습니다(401).',
     'AccountDeletionReceipt',
     {
       401: 'INVALID_CREDENTIALS: 재인증 비밀번호 또는 Google 계정이 맞지 않음. 세션은 유지됩니다. 토큰 자체가 유효하지 않으면 INVALID_TOKEN',

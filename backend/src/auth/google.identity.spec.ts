@@ -53,6 +53,15 @@ describe('Google signature and policy configuration', () => {
       email: 'parent@example.test',
       nonce: 'nonce',
     });
+    expect(await verifier.verify(token(), audience)).toMatchObject({
+      subject: 'subject',
+    });
+    await expect(
+      verifier.verify(token({ azp: 'different-client' }), audience),
+    ).rejects.toMatchObject({ response: { code: 'GOOGLE_TOKEN_INVALID' } });
+    await expect(
+      verifier.verify(token(), '123-other.apps.googleusercontent.com'),
+    ).rejects.toMatchObject({ response: { code: 'GOOGLE_TOKEN_INVALID' } });
     for (const patch of [
       { aud: 'other' },
       { iss: 'https://attacker.example.test' },

@@ -10,6 +10,7 @@ import { DataSource } from 'typeorm';
 import type { EntityManager } from 'typeorm';
 import { authSettings } from './auth.settings.js';
 import type { PolicyConsentDto } from './recovery.dto.js';
+import { googleBrowserEnvironmentKeys } from './google-browser.settings.js';
 @Injectable()
 export class PoliciesService {
   readonly settings: ReturnType<typeof authSettings>;
@@ -22,6 +23,7 @@ export class PoliciesService {
         [
           'NODE_ENV',
           'GOOGLE_CLIENT_IDS',
+          ...googleBrowserEnvironmentKeys,
           'MAIL_PROVIDER',
           'RESEND_API_KEY',
           'MAIL_FROM',
@@ -35,6 +37,7 @@ export class PoliciesService {
   options() {
     return {
       googleEnabled: this.settings.googleClientIds.length > 0,
+      googleBrowserEnabled: this.settings.googleBrowserEnabled,
       googleClientId: this.settings.googleClientIds[0] ?? null,
       passwordResetEnabled: this.settings.mailEnabled,
       registrationEnabled: this.settings.registrationEnabled,

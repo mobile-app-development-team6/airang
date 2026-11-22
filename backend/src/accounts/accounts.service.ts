@@ -40,10 +40,15 @@ export class AccountsService {
     @Inject(VoicesService) private readonly voices: VoicesService,
     @Inject(AuthService) private readonly auth: AuthService,
   ) {}
-  async request(userId: string, credentials: string | DeleteAccountDto) {
+  async request(
+    userId: string,
+    credentials: string | DeleteAccountDto,
+    sessionId?: string,
+  ) {
     await this.auth.reauthenticate(
       userId,
       typeof credentials === 'string' ? { password: credentials } : credentials,
+      sessionId,
     );
     const receipt = randomBytes(32).toString('base64url');
     const id = await this.db.transaction(async (m) => {

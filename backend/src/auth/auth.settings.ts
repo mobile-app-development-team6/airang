@@ -1,4 +1,5 @@
 import { legalDocuments } from '../legal/legal-pages.js';
+import { googleBrowserSettings } from './google-browser.settings.js';
 
 export interface PolicyDocument {
   id: string;
@@ -110,6 +111,7 @@ export function authSettings(env: Record<string, unknown>) {
   }
   return {
     googleClientIds,
+    googleBrowserEnabled: googleBrowserSettings(env).enabled,
     mailEnabled: provider === 'resend',
     policies,
     registrationEnabled: requirePolicies !== 'true' || policies.length > 0,

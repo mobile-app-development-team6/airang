@@ -14,7 +14,7 @@ export interface GoogleClaims {
   nonce: string;
 }
 export interface GoogleIdentity {
-  verify(idToken: string): Promise<GoogleClaims>;
+  verify(idToken: string, expectedAudience?: string): Promise<GoogleClaims>;
 }
 @Injectable()
 export class GoogleTokenVerifier implements GoogleIdentity {
@@ -24,8 +24,13 @@ export class GoogleTokenVerifier implements GoogleIdentity {
   constructor(
     @Inject(PoliciesService) private readonly policies: PoliciesService,
   ) {}
-  async verify(idToken: string): Promise<GoogleClaims> {
-    const audience = this.policies.settings.googleClientIds;
+  async verify(
+    idToken: string,
+    expectedAudience?: string,
+  ): Promise<GoogleClaims> {
+    const audience = expectedAudience
+      ? [expectedAudience]
+      : this.policies.settings.googleClientIds;
     if (!audience.length)
       throw new ServiceUnavailableException({
         code: 'GOOGLE_NOT_CONFIGURED',
@@ -41,7 +46,8 @@ export class GoogleTokenVerifier implements GoogleIdentity {
         !p.email ||
         p.email.length > 254 ||
         !p.nonce ||
-        typeof p.nonce !== 'string'
+        typeof p.nonce !== 'string' ||
+        (expectedAudience && p.azp !== undefined && p.azp !== expectedAudience)
       )
         throw new Error();
       return {

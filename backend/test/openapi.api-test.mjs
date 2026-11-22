@@ -66,6 +66,12 @@ describe('Swagger frontend integration contracts', () => {
           expect(response.content).toBeUndefined();
           continue;
         }
+        if (code === '302') {
+          expect(response.content).toBeUndefined();
+          expect(response.headers.Location.schema.type).toBe('string');
+          expect(response.headers['Cache-Control']).toBeDefined();
+          continue;
+        }
         for (const media of Object.values(response.content)) {
           expect(media.schema).toBeDefined();
           if (media.schema.format === 'binary') continue;
