@@ -236,12 +236,20 @@ internal const val devicePlaybackHint = "기기 소리 설정을 확인하고 �
         // Shown before recording, not only next to the checkboxes: the parent decides with this in view.
         if (isVoice) VoiceDataNotice()
         if (!pending && f.target == null) {
-            PrimaryButton(if (recording) "녹음 마치기" else "녹음 시작", {
-                if (recording) recorder.stop()
-                else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startCapture()
+            val requestStart = {
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startCapture()
                 else permission.launch(Manifest.permission.RECORD_AUDIO)
-            }, secondary = true, enabled = !busy && !loadingFile && (recording || recorder.destination == null))
-            if (recording) AText(StoryWav.captureProgress(recorder.seconds, isVoice))
+            }
+            val canStart = !busy && !loadingFile && recorder.destination == null
+            if (isVoice) {
+                VoiceSampleReader(recording, StoryWav.captureProgress(recorder.seconds, true),
+                    "목소리 등록에는 ${StoryWav.minVoiceSeconds}초 이상이 필요해요. 2분이 되면 자동으로 멈춰요.", canStart,
+                    "녹음 시작", "녹음 마치기", requestStart, recorder::stop)
+            } else {
+                PrimaryButton(if (recording) "녹음 마치기" else "녹음 시작", if (recording) recorder::stop else requestStart,
+                    secondary = true, enabled = !busy && !loadingFile && (recording || recorder.destination == null))
+                if (recording) AText(StoryWav.captureProgress(recorder.seconds, false))
+            }
             if (showMicSettings) PrimaryButton("앱 권한 설정 열기", {
                 try {
                     context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
@@ -252,8 +260,8 @@ internal const val devicePlaybackHint = "기기 소리 설정을 확인하고 �
             if (isVoice) PrimaryButton("녹음 파일 업로드 (WAV)", {
                 voicePicker.launch(arrayOf("audio/wav", "audio/x-wav", "audio/wave", "audio/*", "application/octet-stream"))
             }, secondary = true, enabled = !busy && recorder.destination == null && !loadingFile, loading = loadingFile)
-            AText(if (isVoice) "목소리 등록은 ${StoryWav.minVoiceSeconds}초에서 2분까지 녹음해 주세요." else "1초에서 2분까지 녹음할 수 있어요.", 12)
             if (isVoice) AText("파일은 16비트 모노 PCM WAV, 60초~2분, 12MB 이하를 지원해요.", 12)
+            else AText("1초에서 2분까지 녹음할 수 있어요.", 12)
         }
         val audio = saved
         val recordingError = recorder.errorFor(destination)

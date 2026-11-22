@@ -312,10 +312,11 @@ class StoryViewModel(private val repository: StoryRepository, private val catalo
         pause()
         runCatching { audio.startRecording() }.onFailure { change { s -> s.copy(error = "녹음을 시작하지 못했어요. 마이크 권한과 다른 앱 사용 여부를 확인해주세요.") }; return }
         change { it.copy(recording = true, meter = RecordingMeter(), error = null) }
+        val maxDurationMs = if (state.value.screen == StoryScreen.VOICE_RECORD) 120_000L else 60_000L
         recordingJob = viewModelScope.launch {
             while (state.value.recording) {
                 delay(120)
-                try { change { it.copy(meter = audio.meter()) }; if (state.value.meter.durationMs >= 60_000) stopRecording() }
+                try { change { it.copy(meter = audio.meter()) }; if (state.value.meter.durationMs >= maxDurationMs) stopRecording() }
                 catch (e: Exception) { stopRecording() }
             }
         }
