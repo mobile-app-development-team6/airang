@@ -71,10 +71,14 @@ export class OutingsController {
   @Get('places/areas') areas() {
     return this.service.areas();
   }
-  @Get('places') list(@Query() query: PlaceQueryDto) {
+  @Get('places')
+  @Header('Cache-Control', 'private, no-store')
+  list(@Query() query: PlaceQueryDto) {
     return this.service.list(query);
   }
-  @Get('families/:familyId/place-recommendations') recommend(
+  @Get('families/:familyId/place-recommendations')
+  @Header('Cache-Control', 'private, no-store')
+  recommend(
     @CurrentPrincipal() p: Principal,
     @Param('familyId', ParseUUIDPipe) f: string,
     @Query() query: PlaceRecommendationQueryDto,

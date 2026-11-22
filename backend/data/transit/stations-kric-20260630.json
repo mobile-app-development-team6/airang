@@ -10,7 +10,7 @@
     "licenseDescription": "공공데이터포털 표시: 무료, 이용허락범위 제한 없음. 원 출처 명시.",
     "retrievedOn": "2026-11-22",
     "sha256": "cdf1d84a7e5c898b2aacd622783ba8ba9af35c40bee0561dc97d55ce8e063f94",
-    "coordinateDescription": "원본 역위도·역경도(지리 좌표)를 그대로 보존하여 TMAP WGS84 입력에 사용; 입구 좌표를 보장하지 않음",
+    "coordinateDescription": "원본 역위도·역경도(지리 좌표)를 그대로 보존하여 카카오맵 WGS84 입력에 사용; 입구 좌표를 보장하지 않음",
     "sourceRowCount": 1099,
     "stationCount": 1097,
     "duplicateRowsMerged": 2,

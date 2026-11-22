@@ -6,21 +6,22 @@ describe('validateEnvironment: tunable limits', () => {
     expect(validateEnvironment({})).toMatchObject({
       TRANSIT_TIMEOUT_MS: 3000,
       TRANSIT_SEARCH_TIMEOUT_MS: 15000,
-      TRANSIT_CACHE_TTL_SECONDS: 120,
+      TRANSIT_DAILY_CALL_LIMIT: 900,
     });
     expect(
-      validateEnvironment({ TRANSIT_CACHE_TTL_SECONDS: '0' })
-        .TRANSIT_CACHE_TTL_SECONDS,
-    ).toBe(0);
+      validateEnvironment({ TRANSIT_DAILY_CALL_LIMIT: '1000' })
+        .TRANSIT_DAILY_CALL_LIMIT,
+    ).toBe(1000);
     for (const [name, value] of [
       ['TRANSIT_TIMEOUT_MS', '99'],
       ['TRANSIT_TIMEOUT_MS', '10001'],
       ['TRANSIT_SEARCH_TIMEOUT_MS', '60001'],
-      ['TRANSIT_CACHE_TTL_SECONDS', '301'],
+      ['TRANSIT_DAILY_CALL_LIMIT', '0'],
+      ['TRANSIT_DAILY_CALL_LIMIT', '1001'],
     ] as const) {
       expect(() => validateEnvironment({ [name]: value })).toThrow(name);
     }
-    for (const name of ['TMAP_TRANSIT_API_KEY']) {
+    for (const name of ['KAKAO_REST_API_KEY']) {
       expect(() =>
         validateEnvironment({ [name]: 'sensitive-test-value\r\ninjected' }),
       ).toThrow(`${name} must be a single-line string`);

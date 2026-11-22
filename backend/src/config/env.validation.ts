@@ -75,7 +75,7 @@ export function validateEnvironment(env: Environment): Environment {
   }
 
   const aiTimeout = integer(env, 'AI_TIMEOUT_MS', AI_TIMEOUT_MS, 100, 60000);
-  for (const name of ['TMAP_TRANSIT_API_KEY']) {
+  for (const name of ['KAKAO_REST_API_KEY']) {
     if (
       env[name] !== undefined &&
       (typeof env[name] !== 'string' || /[\r\n]/.test(env[name] as string))
@@ -97,12 +97,12 @@ export function validateEnvironment(env: Environment): Environment {
       100,
       60000,
     ),
-    TRANSIT_CACHE_TTL_SECONDS: integer(
+    TRANSIT_DAILY_CALL_LIMIT: integer(
       env,
-      'TRANSIT_CACHE_TTL_SECONDS',
-      120,
-      0,
-      300,
+      'TRANSIT_DAILY_CALL_LIMIT',
+      900,
+      1,
+      1000,
     ),
     AI_TIMEOUT_MS: aiTimeout,
     AI_REGISTER_TIMEOUT_MS: integer(
