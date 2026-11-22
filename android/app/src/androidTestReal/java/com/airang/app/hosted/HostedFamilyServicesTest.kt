@@ -263,11 +263,11 @@ class HostedFamilyServicesTest {
                 compose.onNode(isToggleable()).performScrollTo().performClick()
                 tapEnabled("계정 탈퇴 요청")
                 compose.onNode(hasText("계정 탈퇴 요청") and hasAnyAncestor(isDialog())).performClick()
-                waitFor("삭제 상태 확인")
+                compose.waitUntil(60_000) { compose.onAllNodesWithTag("pull_to_refresh").fetchSemanticsNodes().isNotEmpty() }
                 deleted = true
             }
             ActivityScenario.launch(MainActivity::class.java).use {
-                click("삭제 상태 확인")
+                compose.onNodeWithTag("pull_to_refresh").performTouchInput { swipeDown() }
                 waitFor("계정 삭제 완료")
                 click("로그인으로")
                 waitFor("이메일로 로그인")

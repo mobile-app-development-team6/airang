@@ -11,6 +11,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -102,9 +103,16 @@ internal val outingDetailRoutes = mapOf("place" to OutingScreen.PLACE, "visit" t
     }
 
     val review = o.publicReview
+    if (o.policy == false) {
+        PausedReviewsCard("후기 목록으로", !busy, o::community)
+        return
+    }
+    if (o.reviewUnavailable) {
+        ReviewStatusCard("이 후기를 볼 수 없어요", "공개 중인 후기만 볼 수 있어요. 목록에서 다른 후기를 살펴보세요.",
+            "후기 목록으로", !busy, o::community)
+        return
+    }
     when {
-        o.policy == false -> Notice("공개 후기를 준비 중이에요", "가족 방문 기록과 공유 미리보기는 이용할 수 있어요.")
-        o.reviewUnavailable -> Notice("이 후기를 볼 수 없어요", "공개 중인 후기만 조회할 수 있어요.")
         review != null -> ReviewDetailContent(reviewAuthor(review), review.getString("title"), "부모 후기", review.getString("body")) {
             review.optJSONArray("images")?.rows().orEmpty().forEach { ServerPhoto(it.getString("id"), f, public = true) }
             val reaction = o.reaction
@@ -317,6 +325,7 @@ private fun reviewAuthor(r: JSONObject) = listOfNotNull(r.textOrNull("authorAlia
     onConsent: (Boolean) -> Unit, images: Boolean, onImages: (Boolean) -> Unit, close: () -> Unit) {
     val o = f.outings
     val r = o.preview
+    ScreenRefresh(busy, onRefresh = o::refreshPreview)
     if (r == null) {
         if (!busy) PrimaryButton("미리보기 다시 조회", o::refreshPreview, arrow = false)
         return
@@ -336,15 +345,17 @@ private fun reviewAuthor(r: JSONObject) = listOfNotNull(r.textOrNull("authorAlia
         if (state == "hidden") AText("숨김 처리된 후기의 문안은 수정할 수 없어요.", 12)
         if (state in setOf("draft", "published", "hidden"))
             ConfirmWrite("후기 삭제", "이 후기를 삭제할까요? 가족 기록은 보관돼요.", busy, o::delete)
-        PrimaryButton("최신 후기 다시 조회", o::refreshPreview, enabled = !busy, secondary = true)
     }
 }
 
 @Composable private fun HostedFeed(f: FamilyWorkspace, busy: Boolean, outingRecords: () -> Unit) {
     val o = f.outings
+    ScreenRefresh(busy, onRefresh = o::community)
     val active = o.policy == true
     val rows = if (active) o.feed.items.orEmpty() else emptyList()
-    ReviewFeedContent("부모 후기", rows.map { ReviewCard(it.getString("id"), it.getString("title"), it.optString("body"), reviewAuthor(it)) },
+    if (o.policy == false) {
+        PausedReviewsCard("우리 가족 나들이 기록 보기", !busy, outingRecords)
+    } else ReviewFeedContent("부모 후기", rows.map { ReviewCard(it.getString("id"), it.getString("title"), it.optString("body"), reviewAuthor(it)) },
         !busy, o::openReview, filters = {
             if (active) {
                 var editingArea by rememberSaveable { mutableStateOf(false) }
@@ -363,13 +374,21 @@ private fun reviewAuthor(r: JSONObject) = listOfNotNull(r.textOrNull("authorAlia
                 Choices(labels, labels[codes.indexOf(o.feedAge)], if (busy) null else ({ o.filterFeed(o.feedArea, codes[labels.indexOf(it)]) }), "연령대")
             }
         }, empty = {
-            if (!busy && o.policy == false) Notice("공개 후기를 준비 중이에요", "가족 방문 기록과 공유 미리보기는 이용할 수 있어요.")
-            else if (!busy && active && o.feed.items != null) Notice("조건에 맞는 후기가 없어요", "다른 연령이나 동네를 골라보세요.")
-            if (active && (o.feedAge.isNotEmpty() || o.feedArea.isNotEmpty()))
-                PrimaryButton("전체 후기 보기", { o.filterFeed("", "") }, enabled = !busy, secondary = true)
-            PrimaryButton("우리 가족 나들이 기록 보기", outingRecords, enabled = !busy, secondary = true)
+            if (active && o.feed.items != null) {
+                EmptyReviewFeed(o.feedAge.isNotEmpty() || o.feedArea.isNotEmpty(), !busy, { o.filterFeed("", "") }, outingRecords)
+            } else if (!busy) {
+                LinkButton("우리 가족 나들이 기록 보기", outingRecords, Modifier.fillMaxWidth())
+            }
         })
     if (active && o.feed.cursor != null) PrimaryButton("후기 더 보기", o::moreFeed, enabled = !busy, arrow = false)
-    PrimaryButton("내 후기 관리", { o.mine() }, enabled = !busy, secondary = true)
-    PrimaryButton("후기 새로고침", o::community, enabled = !busy, secondary = true)
+    WhiteCard(onClick = if (busy) null else ({ o.mine() })) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            SvgAsset("outing_record_88", 48.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                AText("내 후기 관리", 16, true)
+                AText("저장한 초안과 게시한 후기를 확인해요.", 12, color = AirangColors.Secondary)
+            }
+            if (!busy) SvgAsset("hm01_icon_chevron", 16.dp)
+        }
+    }
 }

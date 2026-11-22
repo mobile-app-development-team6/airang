@@ -48,6 +48,7 @@ import java.time.LocalDate
                         if (screen == Screen.TOGETHER) {
                             TogetherContent(name, onPlay, onStories, onOutings) { FamilyPrerequisites(family, vm, enabled) }
                         } else {
+                            if (desk == null) ScreenRefresh(s.busy, onRefresh = vm::reload)
                             HomeIntro(name)
                             FamilyPrerequisites(family, vm, enabled)
                             if (desk != null) FamilyDraftButtons(desk, enabled) { slot -> vm.openDesk { it.resumeEntry(slot) } }
@@ -56,18 +57,25 @@ import java.time.LocalDate
                             if (desk != null) {
                                 var attempt by remember(desk) { mutableIntStateOf(0) }
                                 var dashboardError by remember(desk) { mutableStateOf(false) }
+                                var dashboardLoading by remember(desk) { mutableStateOf(true) }
+                                val refreshDashboard: () -> Unit = {
+                                    if (enabled && !dashboardLoading) {
+                                        dashboardLoading = true
+                                        attempt++
+                                    }
+                                }
+                                ScreenRefresh(dashboardLoading, enabled, refreshDashboard)
                                 LaunchedEffect(desk, attempt) {
                                     dashboardError = false
                                     try { desk.dashboard = desk.get("${desk.familyPath}/dashboard") }
                                     catch (e: CancellationException) { throw e }
-                                    catch (e: Exception) {
-                                        dashboardError = true
-                                    }
+                                    catch (e: Exception) { dashboardError = true }
+                                    finally { dashboardLoading = false }
                                 }
                                 val weekly = desk.dashboard?.getJSONObject("weekly")
                                 HomeWeekCard(if (enabled && weekly != null) ({ vm.openDesk { it.weekly(LocalDate.now(korea)) } }) else null) {
                                     when {
-                                        dashboardError -> ErrorNotice("이번 주 기록을 불러오지 못했어요.") { attempt++ }
+                                        dashboardError -> ErrorNotice("이번 주 기록을 불러오지 못했어요.", refreshDashboard)
                                         weekly != null -> {
                                             val counts = weekly.getJSONObject("byKind")
                                             HomeWeekCounts(counts.getInt("play"), counts.getInt("story"), weekly.getInt("activityCount"))

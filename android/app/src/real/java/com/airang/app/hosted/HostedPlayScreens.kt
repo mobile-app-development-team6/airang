@@ -196,7 +196,7 @@ import java.time.format.DateTimeFormatter
         onFindOutings = findOutings.takeUnless { busy })
     if (flow.weekUnavailable) ErrorNotice("주간 집계를 불러오지 못했어요.", flow::refreshWeekly)
     if (page?.next != null) PrimaryButton("더 보기", { flow.loadPage(true) }, enabled = !busy, secondary = true, arrow = false)
-    if (page != null) PrimaryButton("목록 새로고침", { flow.loadPage(false) }, enabled = !busy, secondary = true)
+    ScreenRefresh(busy) { flow.loadPage(false) }
 }
 
 private fun ServerPlay.suggestion(): PlaySuggestion {

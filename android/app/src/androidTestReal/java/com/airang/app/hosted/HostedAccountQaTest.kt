@@ -288,7 +288,8 @@ class HostedAccountQaTest {
         compose.onNodeWithText("초대 공유").assertDoesNotExist()
         unavailable.set(false)
         statuses["invite1"] = "used"
-        compose.onNodeWithText("초대 상태 확인").performScrollTo().performClick()
+        compose.onNodeWithText("가족을 초대해요").performScrollTo()
+        compose.onNodeWithTag("pull_to_refresh").performTouchInput { swipeDown() }
         awaitText("새 초대 발급")
         compose.onNodeWithText("초대 공유").assertDoesNotExist()
         compose.onNodeWithText("새 초대 발급").performScrollTo().performClick()

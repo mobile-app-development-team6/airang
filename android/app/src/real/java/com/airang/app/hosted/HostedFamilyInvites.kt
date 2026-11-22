@@ -67,30 +67,38 @@ private fun inviteError(e: Exception) = when ((e as? ApiError)?.status) {
     var selectedId by rememberSaveable(f.invite?.id) { mutableStateOf(f.invite?.id) }
     var refresh by remember { mutableIntStateOf(0) }
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
-    PrimaryButton("초대 상태 확인", { refresh++ }, enabled = enabled, secondary = true)
-    if (lifecycle == Lifecycle.State.RESUMED) key(f.family.id, revision, refresh) {
-        var checkedInvite by remember(selectedId) { mutableStateOf<InviteStatus?>(null) }
+    if (lifecycle == Lifecycle.State.RESUMED) key(f.family.id, revision) {
+        val historyLoading = remember { mutableStateOf(true) }
+        val detailLoading = remember(selectedId) { mutableStateOf(false) }
+        var checkedInvite by remember(selectedId, refresh) { mutableStateOf<InviteStatus?>(null) }
+        ScreenRefresh(historyLoading.value || detailLoading.value, enabled) {
+            if (!historyLoading.value && !detailLoading.value) {
+                historyLoading.value = true
+                refresh++
+            }
+        }
         selectedId?.let { id -> key(id) {
-            InviteDetails(f.family.id, id, f.invite?.takeIf { it.id == id }?.token, role, vm, enabled) {
+            InviteDetails(f.family.id, id, f.invite?.takeIf { it.id == id }?.token, role, vm, enabled, refresh, detailLoading) {
                 checkedInvite = it
             }
         } }
-        InviteHistory(f.family.id, vm, enabled, checkedInvite) { selectedId = it }
+        InviteHistory(f.family.id, vm, enabled, refresh, historyLoading, checkedInvite) { selectedId = it }
     }
 }
 
 @Composable private fun InviteHistory(familyId: String, vm: HostedAccountModel, enabled: Boolean,
-    checkedInvite: InviteStatus?, open: (String) -> Unit) {
+    refresh: Int, loadingState: MutableState<Boolean>, checkedInvite: InviteStatus?, open: (String) -> Unit) {
     var items by remember { mutableStateOf<List<InviteStatus>>(emptyList()) }
     var next by remember { mutableStateOf<String?>(null) }
-    var cursor by remember { mutableStateOf<String?>(null) }
-    var loading by remember { mutableStateOf(true) }
+    var cursor by remember(refresh) { mutableStateOf<String?>(null) }
+    var loading by loadingState
     var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(cursor) {
+    LaunchedEffect(refresh, cursor) {
         loading = true
+        error = null
         try {
             val page = vm.invitePage(familyId, cursor)
-            items = (items + page.items).distinctBy { it.id }
+            items = if (cursor == null) page.items else (items + page.items).distinctBy { it.id }
             next = page.nextCursor
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { error = inviteError(e) }
@@ -110,14 +118,15 @@ private fun inviteError(e: Exception) = when ((e as? ApiError)?.status) {
 }
 
 @Composable private fun InviteDetails(familyId: String, id: String, token: String?, role: String,
-    vm: HostedAccountModel, enabled: Boolean, onRead: (InviteStatus) -> Unit) {
+    vm: HostedAccountModel, enabled: Boolean, refresh: Int, loadingState: MutableState<Boolean>, onRead: (InviteStatus) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf<InviteStatus?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    var checking by remember { mutableStateOf(false) }
+    var checking by loadingState
     var feedback by remember { mutableStateOf("") }
     suspend fun read(): InviteStatus? {
+        if (checking) return null
         checking = true
         error = null
         return try { vm.inviteStatus(familyId, id).also { status = it; onRead(it) } }
@@ -125,7 +134,7 @@ private fun inviteError(e: Exception) = when ((e as? ApiError)?.status) {
         catch (e: Exception) { status = null; error = inviteError(e); null }
         finally { checking = false }
     }
-    LaunchedEffect(Unit) { read() }
+    LaunchedEffect(refresh) { read() }
     WhiteCard {
         AText("선택한 초대", 16, true)
         error?.let { AText(it) }

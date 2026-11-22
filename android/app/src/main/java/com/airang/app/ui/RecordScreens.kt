@@ -39,6 +39,7 @@ private fun dateOf(epoch: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(
 }
 
 @Composable fun RecordsScreen(s: AppState, vm: AirangViewModel, onFindOutings: (() -> Unit)? = null) {
+    ScreenRefresh(s.recordsLoading, onRefresh = vm::loadRecords)
     val weekly = weeklyRecords(s.records)
     RecordListContent(s.records.filter { s.recordFilter == "전체" || it.kind == s.recordFilter }, s.recordFilter,
         "${s.childName}와 우리 가족", s.recordsLoading, s.recordsError,

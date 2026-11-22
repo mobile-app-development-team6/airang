@@ -91,7 +91,7 @@ private val favoriteTypes = mapOf("play" to ActivityType.PLAY, "story" to Activi
             open?.let { navigate -> { navigate(kind, id) } }, !busy) { removed = row; my.toggle(id, false) }
     }
     if (my.cursor != null) PrimaryButton("찜 더 보기", { load(my.listKind, true) }, enabled = !busy && !loading, arrow = false)
-    PrimaryButton("찜 새로고침", { load(my.listKind, false) }, enabled = !busy && !loading, secondary = true)
+    ScreenRefresh(loading, enabled = !busy) { load(kind, false) }
 }
 
 @Composable internal fun Withdraw(vm: HostedAccountModel, busy: Boolean) {
@@ -122,7 +122,7 @@ private val favoriteTypes = mapOf("play" to ActivityType.PLAY, "story" to Activi
     val done = s.deletion == "completed"
     Intro(if (done) "계정 삭제 완료" else "계정 삭제 요청 접수", if (done) "서버에서 데이터 정리를 완료했어요." else "서버에서 정리 상태를 확인할 수 있어요.")
     if (s.deletion == "failed") Notice("정리가 지연되고 있어요", "서버에서 재처리한 뒤 상태를 다시 확인해주세요.")
-    PrimaryButton("삭제 상태 확인", vm::deletionStatus, enabled = !s.busy, secondary = true)
+    ScreenRefresh(s.busy, onRefresh = vm::deletionStatus)
     if (done) PrimaryButton("로그인으로", vm::finishDeletion, enabled = !s.busy)
     else ConfirmWrite("로그인으로 돌아가기", "이 기기의 접수증을 지우면 삭제 상태를 다시 조회할 수 없어요. 계속할까요?", s.busy, vm::finishDeletion)
 }

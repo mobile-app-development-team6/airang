@@ -120,17 +120,20 @@ import java.time.ZoneId
                 AText("AIRANG", 20, true, modifier = Modifier.weight(1f))
             }
             key(s.signedIn, s.form, s.data?.selected?.family?.id, if (s.form == "desk") vm.desk?.screen else null) {
-                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    s.error?.takeIf { s.signedIn || s.googleError == null }?.let { Notice("확인해주세요", it) }
-                    s.message?.let { Notice("안내",it) }
-                    when {
-                        s.deletion != null -> DeletionStatus(vm, s)
-                        s.needsLoad -> {
-                            Intro("내 정보를 확인하고 있어요", "계정과 가족 정보를 불러오고 있어요.")
-                            if (s.busy) SkeletonRows() else PrimaryButton("다시 불러오기", vm::reload, arrow = false)
-                            if (s.signedIn && !s.busy) LogoutButton(vm)
+                RefreshViewport(Modifier.weight(1f).fillMaxWidth()) {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        s.error?.takeIf { s.signedIn || s.googleError == null }?.let { Notice("확인해주세요", it) }
+                        s.message?.let { Notice("안내",it) }
+                        when {
+                            s.deletion != null -> DeletionStatus(vm, s)
+                            s.needsLoad -> {
+                                Intro("내 정보를 확인하고 있어요", "계정과 가족 정보를 불러오고 있어요.")
+                                if (s.busy) SkeletonRows() else PrimaryButton("다시 불러오기", vm::reload, arrow = false)
+                                if (s.signedIn && !s.busy) LogoutButton(vm)
+                            }
+                            s.data != null -> SignedIn(s, s.data!!, vm)
                         }
-                        s.data != null -> SignedIn(s, s.data!!, vm)
                     }
                 }
             }
@@ -251,7 +254,7 @@ import java.time.ZoneId
             }
             PrimaryButton("새 가족 만들기", { vm.form("newFamily") }, enabled = enabled, secondary = true)
             PrimaryButton("초대로 가족 참여", { vm.form("join") }, enabled = enabled, secondary = true)
-            PrimaryButton("가족 정보 새로고침", vm::reload, enabled = enabled, secondary = true)
+            ScreenRefresh(s.busy, onRefresh = vm::reload)
         }
     }
     if (form != null) PrimaryButton("돌아가기", back, enabled = enabled, secondary = true)

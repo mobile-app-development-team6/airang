@@ -43,7 +43,7 @@ private val LocalRevealHandled = staticCompositionLocalOf { false }
 /** The visible scroll area excludes the fixed action, bottom tabs, keyboard and system bars. */
 @Composable fun RevealViewport(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     val viewport = remember { RevealViewportState() }
-    Box(modifier.clipToBounds().onGloballyPositioned { viewport.bounds = it.boundsInWindow() }) {
+    RefreshViewport(modifier.clipToBounds().onGloballyPositioned { viewport.bounds = it.boundsInWindow() }) {
         CompositionLocalProvider(LocalRevealViewport provides viewport) { content() }
     }
 }

@@ -55,6 +55,7 @@ import java.time.LocalDate
             holder.SaveableStateProvider("${screen.name}_${s.reader.selectedPlace}_${s.reader.selectedReview}_${if (screen == OutingScreen.RESULTS) s.page else 0}") {
                 Column(Modifier.fillMaxSize().screenEntrance(screen).verticalScroll(rememberScrollState())
                     .padding(horizontal=24.dp).padding(top=12.dp,bottom=24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+                    if (screen == OutingScreen.FEED) ScreenRefresh(s.loading, enabled = s.ready && !s.busy, onRefresh = vm::openFeed)
                     s.error?.let { ErrorNotice(it,vm::retry) }
                     s.message?.let { AText(it,12,color=AirangColors.Primary,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite }) }
                     if(s.loading) SkeletonRows()
@@ -154,11 +155,8 @@ import java.time.LocalDate
                 Choices(listOf("전체","동작구","마포구","강남구"),r.filter.neighborhood,{value -> vm.filter { it.copy(neighborhood=value) }},"동네 직접 선택")
                 Choices(listOf("전체","2세","3–4세","5–6세"),r.filter.ageBand,{value -> vm.filter { it.copy(ageBand=value) }},"연령대")
             }, empty = {
-                if (s.error == null) {
-                    Notice("조건에 맞는 후기가 없어요", "다른 연령이나 동네를 골라보세요.")
-                    PrimaryButton("전체 후기 보기", { vm.filter { ReviewFilter() } }, secondary = true)
-                    PrimaryButton("우리 가족 나들이 기록 보기", records, enabled = !s.busy, secondary = true)
-                }
+                if (s.error == null) EmptyReviewFeed(r.filter != ReviewFilter(), !s.busy,
+                    { vm.filter { ReviewFilter() } }, records)
             })
             AText("실제 부모의 게시글이 아닌 창작 예시예요. 실제 공개 피드는 아직 연결되지 않았어요.",12,color=AirangColors.Muted)
         }
@@ -169,7 +167,10 @@ import java.time.LocalDate
                 WhiteCard(onClick=vm::report) { AText(if(review.id in r.reports) "신고 예시 저장됨" else "후기 신고하기") }
                 AText("예시 후기예요. 도움·신고는 이 기기에만 반영해요.",12,color=AirangColors.Muted)
             }
-        } ?: if(s.error==null) { Notice("이 후기를 볼 수 없어요","삭제되었거나 숨겨진 후기예요.");PrimaryButton("후기 목록으로",vm::openFeed,secondary=true) } else Unit
+        } ?: if (s.error == null) {
+            ReviewStatusCard("이 후기를 볼 수 없어요", "삭제되었거나 숨겨진 후기예요. 목록에서 다른 후기를 살펴보세요.",
+                "후기 목록으로", !s.busy, vm::openFeed)
+        } else Unit
         null -> Unit
     }
 }
