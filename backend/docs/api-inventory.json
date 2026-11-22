@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-11-22T14:44:06.218Z",
-  "routeCount": 115,
+  "generatedAt": "2026-11-22T15:21:46.794Z",
+  "routeCount": 116,
   "routes": [
     "DELETE /api/v1/families/{familyId}/activities/{id}",
     "DELETE /api/v1/families/{familyId}/children/{id}",
@@ -59,6 +59,7 @@
     "GET /api/v1/stories",
     "GET /api/v1/stories/{id}",
     "GET /api/v1/story-jobs/{id}",
+    "GET /api/v1/transit/origins",
     "GET /api/v1/transit/stations",
     "GET /api/v1/transit/stations/{stationId}",
     "GET /api/v1/users/me",

@@ -5,7 +5,14 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { StationCatalog } from './station-catalog.js';
-import type { Coordinates, TransitProvider } from './transit.types.js';
+import { createHash } from 'node:crypto';
+import { coordinates } from './transit.types.js';
+import type {
+  Coordinates,
+  TransitProvider,
+  TransitMode,
+  TravelOrigin,
+} from './transit.types.js';
 
 type Json = Record<string, unknown>;
 const record = (v: unknown): Json | undefined =>
@@ -72,23 +79,13 @@ export class HttpTransitProvider implements TransitProvider {
   async station(id: string) {
     return this.catalog.station(id);
   }
-  async shortestSeconds(
-    origin: Coordinates,
-    destination: Coordinates,
-    signal: AbortSignal,
-  ) {
+  private async request(url: URL, signal?: AbortSignal): Promise<Json> {
     const apiKey = this.apiKey();
-    if (signal.aborted) throw transitUnavailable();
+    if (signal?.aborted) throw transitUnavailable();
     this.reserveCall();
-    const url = new URL('https://dapi.kakao.com/v2/routing/publictraffic');
-    url.search = new URLSearchParams({
-      start_x: String(origin.longitude),
-      start_y: String(origin.latitude),
-      end_x: String(destination.longitude),
-      end_y: String(destination.latitude),
-      input_coord: 'WGS84',
-      output_coord: 'WGS84',
-    }).toString();
+    const timeout = AbortSignal.timeout(
+      this.config.get<number>('TRANSIT_TIMEOUT_MS') ?? 3000,
+    );
     let response: Response, body: Json | undefined;
     try {
       response = await fetch(url, {
@@ -99,12 +96,7 @@ export class HttpTransitProvider implements TransitProvider {
         },
         redirect: 'error',
         cache: 'no-store',
-        signal: AbortSignal.any([
-          signal,
-          AbortSignal.timeout(
-            this.config.get<number>('TRANSIT_TIMEOUT_MS') ?? 3000,
-          ),
-        ]),
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       });
       if (response.status === 429) this.cooldownUntil = Date.now() + 30000;
       body = record(await response.json());
@@ -115,8 +107,105 @@ export class HttpTransitProvider implements TransitProvider {
       this.quotaBlocked = true;
       throw quotaExceeded();
     }
+    if (
+      (response.status === 403 && (body?.code === -3 || body?.code === -5)) ||
+      (response.status === 401 && body?.code === -401)
+    ) {
+      throw new ServiceUnavailableException({
+        code: 'TRANSIT_NOT_CONFIGURED',
+        message: 'Check the Kakao REST key and API permissions',
+      });
+    }
     if (!response.ok || !body || body.code !== undefined)
       throw transitUnavailable();
+    return body;
+  }
+
+  async origins(query: string, limit: number): Promise<TravelOrigin[]> {
+    const search = async (kind: 'address' | 'keyword') => {
+      const url = new URL(
+        `https://dapi.kakao.com/v2/local/search/${kind}.json`,
+      );
+      url.searchParams.set('query', query);
+      url.searchParams.set(
+        'size',
+        String(Math.min(limit, kind === 'keyword' ? 15 : 30)),
+      );
+      const { documents } = await this.request(url);
+      if (!Array.isArray(documents)) throw transitUnavailable();
+      return documents.map((item: unknown) => originFromDocument(kind, item));
+    };
+    const [addresses, places] = await Promise.all([
+      search('address'),
+      search('keyword'),
+    ]);
+    // Show an address match even when a keyword has many business-name matches.
+    const candidates = [
+      ...addresses.slice(0, 1),
+      ...places,
+      ...addresses.slice(1),
+    ];
+    const unique = new Map<string, TravelOrigin>();
+    for (const entry of candidates) {
+      if (!unique.has(entry.id)) unique.set(entry.id, entry);
+      if (unique.size === limit) break;
+    }
+    return [...unique.values()];
+  }
+
+  async shortestSeconds(
+    origin: Coordinates,
+    destination: Coordinates,
+    signal: AbortSignal,
+    mode: TransitMode = 'transit',
+  ) {
+    if (mode === 'car') {
+      const url = new URL('https://apis-navi.kakaomobility.com/v1/directions');
+      url.search = new URLSearchParams({
+        origin: `${origin.longitude},${origin.latitude}`,
+        destination: `${destination.longitude},${destination.latitude}`,
+        priority: 'TIME',
+        summary: 'true',
+      }).toString();
+      const body = await this.request(url, signal);
+      if (!Array.isArray(body.routes) || body.routes.length === 0)
+        throw transitUnavailable();
+      const route = record(body.routes[0]);
+      if (!route) throw transitUnavailable();
+      if (
+        [1, 101, 102, 103, 104, 105, 106, 107].includes(
+          route.result_code as number,
+        )
+      )
+        return null;
+      if (route.result_code !== 0) throw transitUnavailable();
+      return duration(record(route.summary)?.duration);
+    }
+    const routeKind = mode === 'walk' ? 'walk' : 'publictraffic';
+    const url = new URL(`https://dapi.kakao.com/v2/routing/${routeKind}`);
+    url.search = new URLSearchParams({
+      start_x: String(origin.longitude),
+      start_y: String(origin.latitude),
+      end_x: String(destination.longitude),
+      end_y: String(destination.latitude),
+      input_coord: 'WGS84',
+      output_coord: 'WGS84',
+    }).toString();
+    const body = await this.request(url, signal);
+    if (mode === 'walk') {
+      if (
+        [
+          'SAME_POINT',
+          'START_LINK_NOT_FOUND',
+          'END_LINK_NOT_FOUND',
+          'TOO_FAR_AWAY',
+          'ROUTE_RESULT_NOT_FOUND',
+        ].includes(body.status as string)
+      )
+        return null;
+      if (body.status !== 'OK') throw transitUnavailable();
+      return duration(record(record(body.route)?.properties)?.totalTime);
+    }
     if (
       [
         'NO_RESULTS',
@@ -134,13 +223,55 @@ export class HttpTransitProvider implements TransitProvider {
       if (!path || typeof path.type !== 'string') throw transitUnavailable();
       if (!['BUS', 'SUBWAY', 'BUS_AND_SUBWAY'].includes(path.type)) continue;
       // Route totalTime includes walking. Do not add/subtract walking steps.
-      if (
-        !Number.isSafeInteger(path.totalTime) ||
-        (path.totalTime as number) < 0
-      )
-        throw transitUnavailable();
-      seconds.push(path.totalTime as number);
+      seconds.push(duration(path.totalTime));
     }
     return seconds.length ? Math.min(...seconds) : null;
   }
+}
+
+function duration(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0)
+    throw transitUnavailable();
+  return value;
+}
+
+function originFromDocument(
+  kind: 'address' | 'keyword',
+  item: unknown,
+): TravelOrigin {
+  const row = record(item);
+  if (
+    !row ||
+    typeof row.x !== 'string' ||
+    !row.x.trim() ||
+    typeof row.y !== 'string' ||
+    !row.y.trim()
+  ) {
+    throw transitUnavailable();
+  }
+  const point = coordinates({
+    longitude: Number(row.x),
+    latitude: Number(row.y),
+  });
+  if (!point) throw transitUnavailable();
+  if (kind === 'keyword') {
+    const address = row.road_address_name || row.address_name;
+    if (
+      typeof row.id !== 'string' ||
+      !row.id ||
+      typeof row.place_name !== 'string' ||
+      !row.place_name ||
+      typeof address !== 'string' ||
+      !address
+    )
+      throw transitUnavailable();
+    return { id: `place:${row.id}`, name: row.place_name, address, ...point };
+  }
+  const address = record(row.road_address)?.address_name || row.address_name;
+  if (typeof address !== 'string' || !address) throw transitUnavailable();
+  const id = createHash('sha256')
+    .update(JSON.stringify([address, point.longitude, point.latitude]))
+    .digest('hex')
+    .slice(0, 24);
+  return { id: `address:${id}`, name: address, address, ...point };
 }

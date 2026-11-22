@@ -4,19 +4,30 @@ export type TransitStation = Coordinates & {
   name: string;
   line: string;
 };
+export type TransitMode = 'transit' | 'car' | 'walk';
+export type TravelOrigin = Coordinates & {
+  id: string;
+  name: string;
+  address: string;
+};
 export interface TransitProvider {
-  ensureRouting(): void;
+  origins(query: string, limit: number): Promise<TravelOrigin[]>;
+  ensureRouting(mode?: TransitMode): void;
   search(query: string, limit: number): Promise<TransitStation[]>;
   station(id: string): Promise<TransitStation | null>;
   shortestSeconds(
     origin: Coordinates,
     destination: Coordinates,
     signal: AbortSignal,
+    mode?: TransitMode,
   ): Promise<number | null>;
 }
 export const TRANSIT_PROVIDER = Symbol('TRANSIT_PROVIDER');
 export const STATION_ID_PATTERN = /^krrail:[0-9a-f]{24}$/;
 export type TransitQuery = {
+  originLatitude?: number;
+  originLongitude?: number;
+  travelMode?: TransitMode;
   originStationId?: string;
   maxTravelMinutes?: number;
 };

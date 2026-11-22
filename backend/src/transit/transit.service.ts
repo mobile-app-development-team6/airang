@@ -15,6 +15,7 @@ import {
 } from './transit.types.js';
 import type {
   Coordinates,
+  TransitMode,
   TransitProvider,
   TransitQuery,
 } from './transit.types.js';
@@ -94,6 +95,7 @@ export class TransitService {
   }
   private async route(
     origin: Coordinates,
+    mode: TransitMode,
     place: Place,
     signal: AbortSignal,
     routes: Map<string, Promise<number | null>>,
@@ -113,6 +115,7 @@ export class TransitService {
           origin,
           point,
           signal,
+          mode,
         );
         if (seconds !== null && (!Number.isSafeInteger(seconds) || seconds < 0))
           throw transitUnavailable();
@@ -124,11 +127,64 @@ export class TransitService {
     routes.set(key, pending);
     return pending;
   }
-  async places(query: Query) {
+  private async travelFilter(query: TransitQuery) {
+    const {
+      originStationId,
+      originLatitude,
+      originLongitude,
+      travelMode,
+      maxTravelMinutes,
+    } = query;
+    const hasCoordinates =
+      originLatitude !== undefined || originLongitude !== undefined;
     if (
-      query.originStationId === undefined &&
-      query.maxTravelMinutes === undefined
+      !hasCoordinates &&
+      originStationId === undefined &&
+      travelMode === undefined &&
+      maxTravelMinutes === undefined
     ) {
+      return null;
+    }
+    if (maxTravelMinutes === undefined) {
+      throw new BadRequestException({
+        code: 'INVALID_REQUEST',
+        message: 'Select a maximum travel time',
+      });
+    }
+    if (
+      originStationId !== undefined &&
+      !hasCoordinates &&
+      (!travelMode || travelMode === 'transit')
+    ) {
+      this.provider.ensureRouting('transit');
+      return {
+        origin: await this.station(originStationId),
+        mode: 'transit' as const,
+        minutes: maxTravelMinutes,
+      };
+    }
+    if (
+      originStationId !== undefined ||
+      originLongitude === undefined ||
+      originLatitude === undefined ||
+      travelMode === undefined
+    ) {
+      throw new BadRequestException({
+        code: 'INVALID_REQUEST',
+        message:
+          'Select an origin coordinate pair and travel mode, or a transit station',
+      });
+    }
+    this.provider.ensureRouting(travelMode);
+    return {
+      origin: { latitude: originLatitude, longitude: originLongitude },
+      mode: travelMode,
+      minutes: maxTravelMinutes,
+    };
+  }
+  async places(query: Query) {
+    const filter = await this.travelFilter(query);
+    if (!filter) {
       const result = await this.content.list('place', query);
       return {
         ...result,
@@ -138,8 +194,6 @@ export class TransitService {
         })),
       };
     }
-    this.provider.ensureRouting();
-    const origin = await this.station(query.originStationId!);
     const controller = new AbortController();
     const timeout = setTimeout(
       () => controller.abort(),
@@ -173,7 +227,13 @@ export class TransitService {
             while (index < rows.length) {
               if (signal.aborted) throw transitUnavailable();
               const at = index++;
-              seconds[at] = await this.route(origin, rows[at]!, signal, routes);
+              seconds[at] = await this.route(
+                filter.origin,
+                filter.mode,
+                rows[at]!,
+                signal,
+                routes,
+              );
             }
           }),
         );
@@ -183,7 +243,7 @@ export class TransitService {
           if (
             duration !== null &&
             duration !== undefined &&
-            duration <= query.maxTravelMinutes! * 60
+            duration <= filter.minutes * 60
           )
             matches.push({
               ...item,

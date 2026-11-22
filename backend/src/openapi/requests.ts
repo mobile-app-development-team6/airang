@@ -235,21 +235,44 @@ const queryFields: Record<string, SchemaObject> = {
     minLength: 2,
     maxLength: 80,
     example: '흑석',
-    description: '역 이름 검색어 (2~80자)',
+    description: '출발 위치 검색어 (2~80자)',
   },
   originStationId: {
     type: 'string',
     pattern: '^krrail:[0-9a-f]{24}$',
     example: 'krrail:20c8c8884578bb97a67509a6',
     description:
-      '역 검색 응답 id. maxTravelMinutes와 함께 전달하며 출발 좌표는 서버에서 조회',
+      '역 출발 대중교통 조회용 ID. maxTravelMinutes와 함께 보내고 출발 좌표는 생략',
+  },
+  originLatitude: {
+    type: 'number',
+    minimum: -90,
+    maximum: 90,
+    example: 37.8813,
+    description:
+      '선택한 출발 위치의 WGS84 위도. 경도·이동수단·이동시간과 함께 전달',
+  },
+  originLongitude: {
+    type: 'number',
+    minimum: -180,
+    maximum: 180,
+    example: 127.7298,
+    description:
+      '선택한 출발 위치의 WGS84 경도. 위도·이동수단·이동시간과 함께 전달',
+  },
+  travelMode: {
+    type: 'string',
+    enum: ['transit', 'car', 'walk'],
+    example: 'transit',
+    description:
+      '출발 좌표로 조회할 이동수단. transit은 대중교통, car는 자동차, walk는 도보',
   },
   maxTravelMinutes: {
     type: 'integer',
     enum: [30, 60, 90],
     example: 30,
     description:
-      '도보 포함 대중교통 이동시간 상한 (분). originStationId 필수. 경계 비교는 초 단위이며 체류시간과 별개',
+      '선택한 이동수단의 시간 상한(분). 출발 좌표와 이동수단 또는 대중교통용 originStationId와 함께 전달',
   },
   district: {
     type: 'string',

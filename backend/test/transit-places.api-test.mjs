@@ -63,8 +63,8 @@ const provider = {
         ? interchange
         : null;
   },
-  async shortestSeconds(origin, destination, signal) {
-    calls.push({ origin, destination });
+  async shortestSeconds(origin, destination, signal, mode) {
+    calls.push({ origin, destination, mode });
     active++;
     peak = Math.max(peak, active);
     try {
@@ -295,7 +295,7 @@ describe('station-coordinate transit filters before response pagination', () => 
     await get(rec() + filters + '&ageMonths=48').expect(400);
     expect(calls).toHaveLength(0);
   });
-  it('changes the origin coordinate only by selecting a different real station ID', async () => {
+  it('resolves legacy station coordinates from their own station IDs', async () => {
     const result = (
       await get(
         plain +
@@ -330,6 +330,68 @@ describe('station-coordinate transit filters before response pagination', () => 
           'krrail:000000000000000000000999',
         ),
     ).expect(404);
+  });
+  it('routes arbitrary WGS84 origins by the selected mode for both catalogs', async () => {
+    for (const mode of ['transit', 'walk', 'car']) {
+      const coordinates =
+        '&originLatitude=37.8813&originLongitude=127.7298&maxTravelMinutes=30&travelMode=' +
+        mode;
+      for (const path of [plain, rec()]) {
+        calls = [];
+        const first = (await get(path + coordinates + '&limit=1').expect(200))
+          .body;
+        expect(first.items[0].id).toBe(id(6));
+        expect(first.items[0].estimatedTravelMinutes).toBe(30);
+        expect(first.nextCursor).toBe(id(6));
+        const second = (
+          await get(
+            path + coordinates + '&limit=1&cursor=' + first.nextCursor,
+          ).expect(200)
+        ).body;
+        expect(second.items[0].id).toBe(id(7));
+        expect(calls.length).toBeGreaterThan(0);
+        expect(
+          calls.every(
+            (call) =>
+              call.mode === mode &&
+              call.origin.longitude === 127.7298 &&
+              call.origin.latitude === 37.8813,
+          ),
+        ).toBe(true);
+      }
+    }
+    calls = [];
+    await get(
+      rec() +
+        '&originLatitude=37.8813&originLongitude=127.7298&maxTravelMinutes=30&travelMode=walk',
+      outsider,
+    ).expect(404);
+    expect(calls).toHaveLength(0);
+  });
+  it('rejects partial, mixed, malformed or unsupported route conditions before calling the provider', async () => {
+    calls = [];
+    const base = 'originLatitude=37.88&originLongitude=127.72';
+    const time = 'maxTravelMinutes=30';
+    for (const query of [
+      base,
+      base + '&' + time,
+      base + '&travelMode=car',
+      base + '&travelMode=fly&' + time,
+      base + '&travelMode=walk&maxTravelMinutes=31',
+      'originLatitude=37.88&travelMode=car&' + time,
+      'originLongitude=127.72&travelMode=car&' + time,
+      'travelMode=walk&' + time,
+      base + '&travelMode=walk&' + time + '&originStationId=' + station.id,
+      'originStationId=' + station.id + '&travelMode=car&' + time,
+      'originLatitude=&originLongitude=127&travelMode=walk&' + time,
+      'originLatitude=91&originLongitude=127&travelMode=walk&' + time,
+      'originLatitude=37&originLongitude=181&travelMode=walk&' + time,
+      base + '&originLatitude=0&travelMode=walk&' + time,
+    ]) {
+      await get('/places?' + query).expect(400);
+      await get(rec() + '&' + query).expect(400);
+    }
+    expect(calls).toHaveLength(0);
   });
   it('keeps legacy queries working and marks the unavailable estimate null without calling the route provider', async () => {
     calls = [];

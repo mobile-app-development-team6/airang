@@ -257,3 +257,107 @@ describe('Bundled station selection and Kakao Map transit contract', () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 });
+
+describe('address origins and additional routing modes', () => {
+  it('looks up addresses and places with Korean text and returns selectable WGS84 coordinates', async () => {
+    const address = {
+      address_name: '강원특별자치도 평창군 평창읍',
+      x: '128.39',
+      y: '37.37',
+    };
+    const place = {
+      ...address,
+      id: '42',
+      place_name: '평창군청',
+      road_address_name: '강원특별자치도 평창군 군청길 77',
+    };
+    const fetcher = vi.fn((url: URL) => {
+      expect(url.searchParams.get('query')).toBe('평창군');
+      const isKeyword = url.pathname.endsWith('/keyword.json');
+      expect(url.searchParams.get('size')).toBe(isKeyword ? '15' : '20');
+      return Promise.resolve(
+        json({ documents: isKeyword ? [place, place] : [address] }),
+      );
+    });
+    vi.stubGlobal('fetch', fetcher);
+    const items = await provider().origins('평창군', 20);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(items).toHaveLength(2);
+    expect(items[0]).toMatchObject({
+      name: address.address_name,
+      longitude: 128.39,
+      latitude: 37.37,
+    });
+    expect(items[1]).toMatchObject({
+      id: 'place:42',
+      name: place.place_name,
+      address: place.road_address_name,
+    });
+  });
+  it.each([
+    [403, -3],
+    [403, -5],
+    [401, -401],
+  ])(
+    'reports missing API access (%i/%i) as a configuration issue',
+    async (status, code) => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ code }, status)));
+      await expect(
+        provider().shortestSeconds(origin, destination, signal(), 'car'),
+      ).rejects.toMatchObject({
+        response: { code: 'TRANSIT_NOT_CONFIGURED' },
+      });
+    },
+  );
+  it('gets walking time from the walking route, including no-path and malformed responses', async () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(
+        json({ status: 'OK', route: { properties: { totalTime: 1801 } } }),
+      )
+      .mockResolvedValueOnce(json({ status: 'ROUTE_RESULT_NOT_FOUND' }))
+      .mockResolvedValueOnce(json({ status: 'OK', route: {} }));
+    vi.stubGlobal('fetch', fetcher);
+    const p = provider();
+    expect(await p.shortestSeconds(origin, destination, signal(), 'walk')).toBe(
+      1801,
+    );
+    expect((fetcher.mock.calls[0][0] as URL).pathname).toBe('/v2/routing/walk');
+    expect(
+      await p.shortestSeconds(origin, destination, signal(), 'walk'),
+    ).toBeNull();
+    await expect(
+      p.shortestSeconds(origin, destination, signal(), 'walk'),
+    ).rejects.toMatchObject({ response: { code: 'TRANSIT_UNAVAILABLE' } });
+  });
+  it('requests a time-priority car route and distinguishes an unreachable road from an unexpected error', async () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(
+        json({ routes: [{ result_code: 0, summary: { duration: 1625 } }] }),
+      )
+      .mockResolvedValueOnce(json({ routes: [{ result_code: 102 }] }))
+      .mockResolvedValueOnce(json({ routes: [{ result_code: 999 }] }));
+    vi.stubGlobal('fetch', fetcher);
+    const p = provider();
+    expect(await p.shortestSeconds(origin, destination, signal(), 'car')).toBe(
+      1625,
+    );
+    const url = fetcher.mock.calls[0][0] as URL;
+    expect(url.origin + url.pathname).toBe(
+      'https://apis-navi.kakaomobility.com/v1/directions',
+    );
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      origin: '126.97,37.5',
+      destination: '126.98,37.51',
+      priority: 'TIME',
+      summary: 'true',
+    });
+    expect(
+      await p.shortestSeconds(origin, destination, signal(), 'car'),
+    ).toBeNull();
+    await expect(
+      p.shortestSeconds(origin, destination, signal(), 'car'),
+    ).rejects.toMatchObject({ response: { code: 'TRANSIT_UNAVAILABLE' } });
+  });
+});
