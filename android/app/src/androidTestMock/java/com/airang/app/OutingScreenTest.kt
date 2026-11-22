@@ -68,7 +68,15 @@ class OutingScreenTest {
         val file=File(app.filesDir,"issue67-screenshots/$id.png");file.parentFile!!.mkdirs()
         file.outputStream().use { compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG,100,it) }
     }
-    private fun start() { click("주말 나들이");screen("OT-01") }
+    private fun start() {
+        click("주말 나들이")
+        screen("OT-01")
+        compose.onNodeWithTag("outing_primary").assertIsNotEnabled()
+        compose.onNodeWithTag("outing_origin_input").performScrollTo().performTextInput("상도")
+        compose.onNodeWithTag("outing_primary").assertIsNotEnabled()
+        compose.onNodeWithTag("outing_origin_demo-sangdo").performScrollTo().performClick()
+        compose.onNodeWithTag("outing_primary").assertIsEnabled()
+    }
     private fun detail() { start();primary();screen("OT-02");click("이 장소 자세히 보기");screen("OT-03") }
     @Test fun homeToRecommendationVisitPreviewAndFamilyRecords() {
         start();shot("OT-01");primary();screen("OT-02");shot("OT-02");click("이 장소 자세히 보기");screen("OT-03");shot("OT-03")

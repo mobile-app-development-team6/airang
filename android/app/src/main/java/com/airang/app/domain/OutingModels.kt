@@ -11,23 +11,33 @@ enum class OutingScreen(val specId: String, val title: String, val nodeId: Strin
     FEED("CM-01", "부모들의 나들이", "160:1751"), REVIEW("CM-02", "나들이 후기 상세", "160:1871")
 }
 
-data class OutingConditions(val station: String = "상도역", val minutes: Int = 60, val space: String = "실내", val stroller: Boolean = true) {
-    val valid get() = demoStations.any { it.name == station } && minutes in listOf(30, 60, 90) && space in listOf("실내", "실외", "무관")
-    val summary get() = "$station · ${if (minutes == 60) "1시간" else "${minutes}분"} · $space" + if (stroller) " · 유모차" else ""
+data class OutingConditions(
+    val originId: String = "",
+    val minutes: Int = 60,
+    val space: String = "실내",
+    val stroller: Boolean = true,
+    val mode: OutingTravelMode = OutingTravelMode.TRANSIT,
+) {
+    internal val origin get() = demoOrigins.find { it.id == originId }
+    val valid get() = origin != null && minutes in listOf(30, 60, 90) && space in listOf("실내", "실외", "무관")
+    val summary get() = "${origin?.name.orEmpty()} · ${mode.label} ${minutes}분 이내 · $space" + if (stroller) " · 유모차" else ""
+
     companion object {
-        internal val demoStations = listOf(
-            OutingStation("demo-sangdo", "상도역", "7호선"),
-            OutingStation("demo-seoul", "서울역", "1호선"),
-            OutingStation("demo-gangnam", "강남역", "2호선"),
+        internal val demoOrigins = listOf(
+            OutingOrigin("demo-sangdo", "상도역", "서울 동작구"),
+            OutingOrigin("demo-seoul", "서울역", "서울 용산구"),
+            OutingOrigin("demo-gangnam", "강남역", "서울 강남구"),
+            OutingOrigin("demo-pyeongchang", "평창군청", "강원특별자치도 평창군 평창읍"),
         )
     }
 }
 
 data class OutingPlace(val id: String, val title: String, val type: String, val description: String,
-    val minAge: Int, val maxAge: Int, val space: String, val stroller: Boolean?, val travel: Map<String,Int>,
+    val minAge: Int, val maxAge: Int, val space: String, val stroller: Boolean?, val travel: Map<String, Map<OutingTravelMode, Int>>,
     val stayMinutes: Int, val neighborhood: String, val address: String? = null, val fee: String? = null,
     val hours: String? = null, val sourceUrl: String? = null, val checkedOn: String? = null,
     val source: String = "AIRANG 창작 예시 · 실제 장소가 아니에요", val developmentOnly: Boolean = true) {
+    fun travelMinutes(conditions: OutingConditions) = travel[conditions.originId]?.get(conditions.mode)
     val icon get() = if (type == "도서관") "book" else "pin"
     val rowAsset get() = if (icon == "book") "story_book_40" else "outing_pin_40"
 }
@@ -77,7 +87,7 @@ object OutingRules {
         val start = today.minusDays(55).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val end = today.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val recent = records.filter { it.kind == "나들이" && it.createdAt in start until end }
-        val ranked = places.filter { age in it.minAge..it.maxAge && ((it.travel[c.station] ?: Int.MAX_VALUE) <= c.minutes) &&
+        val ranked = places.filter { age in it.minAge..it.maxAge && ((it.travelMinutes(c) ?: Int.MAX_VALUE) <= c.minutes) &&
             (c.space == "무관" || it.space == c.space) && (!c.stroller || it.stroller == true) }
             .sortedBy { p -> recent.filter { it.placeId == p.id }.sumOf { 10 + if(it.reaction == "아쉬워요") 10 else 0 } }
         val diverse = ranked.distinctBy { it.type }.take(3)
@@ -88,9 +98,16 @@ object OutingRules {
 /** Fictional, versioned fixture only; none of the travel/age values are verified travel advice. */
 object DemoOutingCatalog {
     val all: List<OutingPlace> = buildList {
+        fun exampleTimes(minutes: Int) = mapOf(
+            OutingTravelMode.TRANSIT to minutes,
+            OutingTravelMode.CAR to minutes - 8,
+            OutingTravelMode.WALK to minutes + 20,
+        )
         fun place(id:String,title:String,type:String,minutes:Int,stay:Int,space:String="실내",stroller:Boolean=true,minAge:Int=2,area:String="동작구") =
             OutingPlace(id,title,type,"작은 발견이 가득한 ${space} 나들이",minAge,6,space,stroller,
-                mapOf("상도역" to minutes,"서울역" to minutes+10,"강남역" to minutes+20),stay,area)
+                if (area == "평창군") mapOf("demo-pyeongchang" to exampleTimes(minutes))
+                else mapOf("demo-sangdo" to exampleTimes(minutes), "demo-seoul" to exampleTimes(minutes + 10),
+                    "demo-gangnam" to exampleTimes(minutes + 20)), stay, area)
         add(place("demo-museum","도담 어린이박물관","박물관",40,90,minAge=3))
         add(place("demo-playground","새싹 실내놀이터","놀이터",25,60))
         add(place("demo-library","달빛 그림책도서관","도서관",35,60))
@@ -99,6 +116,9 @@ object DemoOutingCatalog {
         repeat(27) { i -> val type=types[i%types.size];add(place("demo-place-$i","${names[i/6]} $type",type,
             20+(i%7)*10,60+(i%3)*30,if(type in listOf("공원","숲길")) "실외" else "실내",i%5!=0,
             if(i%4==0) 3 else 2,if(i%2==0) "마포구" else "강남구")) }
+        add(place("demo-pyeongchang-museum", "평창 작은 박물관", "박물관", 33, 60, area = "평창군"))
+        add(place("demo-pyeongchang-library", "들꽃 그림책방", "도서관", 24, 60, area = "평창군"))
+        add(place("demo-pyeongchang-park", "강가 산책공원", "공원", 18, 60, space = "실외", area = "평창군"))
     }
     val reviews = listOf(
         OutingReview("demo-review-1","demo-museum","산책좋아","동작구",4,"좋았어요","체험 전시가 많아 시간이 금방 갔어요.\n입구에 유모차 보관 공간이 있어 편했어요.\n붐비기 전 오전 시간에 가보세요.",12),

@@ -79,7 +79,7 @@ class HostedHomeTabsTest {
                     json("items" to rows).toString()
                 }
                 "families/a/activities/outing" -> activity("outing", "가족 박물관 방문").toString()
-                "stories?limit=20", "places/areas" -> """{"items":[]}"""
+                "stories?limit=20" -> """{"items":[]}"""
                 else -> error("Unexpected request: $path")
             }
         }, session)

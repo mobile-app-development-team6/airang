@@ -21,7 +21,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.airang.app.domain.OutingScreen
-import com.airang.app.domain.OutingStation
+import com.airang.app.domain.OutingOrigin
+import com.airang.app.domain.OutingTravelMode
 
 @Composable internal fun OutingSearchIntro() {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -34,33 +35,33 @@ import com.airang.app.domain.OutingStation
     }
 }
 
-@Composable internal fun StationAutocomplete(
+@Composable internal fun OriginAutocomplete(
     query: String,
-    selected: OutingStation?,
-    options: List<OutingStation>?,
+    selected: OutingOrigin?,
+    options: List<OutingOrigin>?,
     loading: Boolean,
     error: String?,
     enabled: Boolean,
     onQueryChange: (String) -> Unit,
-    onSelect: (OutingStation) -> Unit,
+    onSelect: (OutingOrigin) -> Unit,
     onRetry: (() -> Unit)? = null,
     onClear: () -> Unit = { onQueryChange("") },
 ) {
     val focus = LocalFocusManager.current
     val shape = RoundedCornerShape(14.dp)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        AText("출발 기준역", 15, true, modifier = Modifier.semantics { heading() })
+        AText("출발 위치", 15, true, modifier = Modifier.semantics { heading() })
         OutlinedTextField(
             value = selected?.name ?: query,
             onValueChange = onQueryChange,
             enabled = enabled,
             singleLine = true,
-            modifier = Modifier.fillMaxWidth().testTag("outing_station_input")
-                .semantics { contentDescription = "출발 기준역" },
+            modifier = Modifier.fillMaxWidth().testTag("outing_origin_input")
+                .semantics { contentDescription = "출발 위치" },
             textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, color = AirangColors.Ink),
-            placeholder = { AText("역 이름 검색", color = AirangColors.Muted) },
+            placeholder = { AText("장소명 또는 주소 검색", color = AirangColors.Muted) },
             trailingIcon = if (query.isNotEmpty() || selected != null) ({
-                TextButton(onClick = onClear, enabled = enabled, modifier = Modifier.testTag("outing_station_clear")) {
+                TextButton(onClick = onClear, enabled = enabled, modifier = Modifier.testTag("outing_origin_clear")) {
                     AText("지우기", 12, color = AirangColors.Primary)
                 }
             }) else null,
@@ -73,17 +74,17 @@ import com.airang.app.domain.OutingStation
         if (selected == null && !loading && error == null && !options.isNullOrEmpty()) {
             // A bounded list stays anchored below the editable field while the keyboard is open.
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 204.dp).clip(shape)
-                .background(Color.White).testTag("outing_station_options")) {
+                .background(Color.White).testTag("outing_origin_options")) {
                 items(options, key = { it.id }) { option ->
                     Column(Modifier.fillMaxWidth()
                         .clickable(enabled = enabled, role = Role.Button) {
                             onSelect(option)
                             focus.clearFocus()
                         }
-                        .testTag("outing_station_${option.id}")
+                        .testTag("outing_origin_${option.id}")
                         .heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp)) {
                         AText(option.name, 14, true)
-                        AText(option.line, 12, color = AirangColors.Secondary)
+                        if (option.address != option.name) AText(option.address, 12, color = AirangColors.Secondary)
                     }
                     HorizontalDivider(color = AirangColors.Line)
                 }
@@ -91,18 +92,18 @@ import com.airang.app.domain.OutingStation
         } else {
             val status = when {
                 error != null -> error
-                loading -> "역 정보를 확인하고 있어요."
-                selected != null -> selected.line
+                loading -> "출발 위치를 찾고 있어요."
+                selected != null -> if (selected.address == selected.name) "출발 위치로 선택했어요." else selected.address
                 options?.isEmpty() == true && query.trim().length >= 2 ->
-                    "검색 결과가 없어요. 역 이름을 확인해주세요."
-                else -> "역 이름을 두 글자 이상 입력하고 노선을 골라주세요."
+                    "검색 결과가 없어요. 장소명이나 주소를 확인해주세요."
+                else -> "장소명이나 주소를 두 글자 이상 입력하고 목록에서 골라주세요."
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()) {
                 if (loading) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
                 AText(status, 12, color = if (selected != null) AirangColors.Primary else AirangColors.Secondary,
                     modifier = Modifier.weight(1f)
-                        .testTag(if (selected != null) "outing_station_selected" else "outing_station_status")
+                        .testTag(if (selected != null) "outing_origin_selected" else "outing_origin_status")
                         .semantics { liveRegion = LiveRegionMode.Polite })
                 if (error != null && onRetry != null) LinkButton("다시 시도", onRetry, enabled = enabled)
             }
@@ -110,21 +111,31 @@ import com.airang.app.domain.OutingStation
     }
 }
 
+@Composable internal fun TravelModePicker(mode: OutingTravelMode, enabled: Boolean, select: (OutingTravelMode) -> Unit) {
+    TravelOptions("이동수단", OutingTravelMode.entries, mode, enabled, label = { it.label },
+        tag = { "outing_mode_${it.wire}" }, select = select)
+}
+
 @Composable internal fun TravelTimePicker(minutes: Int, enabled: Boolean, select: (Int) -> Unit) {
+    TravelOptions("이동할 수 있는 시간", listOf(30, 60, 90), minutes, enabled,
+        label = { if (it == 60) "1시간" else "${it}분" }, tag = { "outing_travel_$it" }, select = select)
+}
+
+@Composable private fun <T> TravelOptions(title: String, options: List<T>, current: T, enabled: Boolean,
+    label: (T) -> String, tag: (T) -> String, select: (T) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        AText("이동할 수 있는 시간", 15, true, modifier = Modifier.semantics { heading() })
+        AText(title, 15, true, modifier = Modifier.semantics { heading() })
         Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(30, 60, 90).forEach { value ->
-                val active = enabled && value == minutes
-                val label = if (value == 60) "1시간" else "${value}분"
+            options.forEach { value ->
+                val selected = value == current
                 Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
-                    .background(if (!enabled) AirangColors.Line else if (active) AirangColors.Soft else Color.White)
-                    .selectable(selected = active, enabled = enabled, role = Role.RadioButton) { select(value) }
-                    .testTag("outing_travel_$value").padding(vertical = 12.dp, horizontal = 4.dp),
+                    .background(if (!enabled) AirangColors.Line else if (selected) AirangColors.Soft else Color.White)
+                    .selectable(selected = selected, enabled = enabled, role = Role.RadioButton) { select(value) }
+                    .testTag(tag(value)).padding(vertical = 12.dp, horizontal = 4.dp),
                     contentAlignment = Alignment.Center) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (active) AText("✓ ", 14, true, AirangColors.Primary, Modifier.clearAndSetSemantics {})
-                        AText(label, 14, active, if (active) AirangColors.Primary else AirangColors.Secondary,
+                        if (selected) AText("✓ ", 14, true, AirangColors.Primary, Modifier.clearAndSetSemantics {})
+                        AText(label(value), 14, selected, if (selected) AirangColors.Primary else AirangColors.Secondary,
                             align = TextAlign.Center)
                     }
                 }
@@ -152,27 +163,6 @@ import com.airang.app.domain.OutingStation
             }
             content()
             footer()
-        }
-    }
-}
-
-@Composable internal fun OutingAreaPicker(label: String, values: List<String>, current: String, enabled: Boolean, select: (String) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        AText(label, 14, true)
-        Box {
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White)
-                .clickable(enabled = enabled, role = Role.DropdownList) { expanded = true }
-                .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                AText(current, modifier = Modifier.weight(1f))
-                AText("▾", color = AirangColors.Primary, modifier = Modifier.clearAndSetSemantics {})
-            }
-            DropdownMenu(expanded, { expanded = false }) {
-                values.forEach { value ->
-                    DropdownMenuItem(text = { AText(value) }, onClick = { expanded = false; select(value) })
-                }
-            }
         }
     }
 }

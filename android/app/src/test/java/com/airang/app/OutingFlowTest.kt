@@ -36,57 +36,65 @@ class OutingFlowTest {
     private fun visit(vm:OutingViewModel,id:String="demo-museum") {
         vm.openPlace(id);settle();vm.beginMemory();vm.draft { it.copy(reaction="좋았어요",memo="우리 가족 비공개 메모",photoUri="content://private/family") };settle()
     }
-    @Test fun catalogIsThirtyFictionalPlacesAndRecommendationFiltersBeforeDiversifying() {
-        assertEquals(30,DemoOutingCatalog.all.size);assertEquals(30,DemoOutingCatalog.all.map { it.id }.toSet().size)
+    @Test fun catalogHasUniqueFictionalPlacesAndRecommendationFiltersBeforeDiversifying() {
+        assertEquals(DemoOutingCatalog.all.size, DemoOutingCatalog.all.distinctBy { it.id }.size)
         assertTrue(DemoOutingCatalog.all.all { it.developmentOnly && it.address==null && it.hours==null && it.fee==null && it.checkedOn==null })
-        val c=OutingConditions(minutes=30,stroller=true)
+        val c=OutingConditions(originId="demo-sangdo",minutes=30,stroller=true)
         val results=OutingRules.rank(DemoOutingCatalog.all,c,2,emptyList(),today)
-        assertTrue(results.all { it.minAge<=2 && it.travel.getValue("상도역")<=30 && it.stroller==true && it.space=="실내" })
-        val eligibleTypes=DemoOutingCatalog.all.filter { it.minAge<=2 && it.travel.getValue("상도역")<=30 && it.stroller==true && it.space=="실내" }.distinctBy { it.type }.size
+        assertTrue(results.all { it.minAge<=2 && (it.travelMinutes(c) ?: Int.MAX_VALUE)<=30 && it.stroller==true && it.space=="실내" })
+        val eligibleTypes=DemoOutingCatalog.all.filter { it.minAge<=2 && (it.travelMinutes(c) ?: Int.MAX_VALUE)<=30 && it.stroller==true && it.space=="실내" }.distinctBy { it.type }.size
         assertEquals(minOf(3,eligibleTypes),results.take(3).distinctBy { it.type }.size)
     }
-    @Test fun onlyASelectedDemoStationCanSearchAndPagingSurvivesDetail() {
+    @Test fun onlyASelectedDemoOriginCanSearchAndPagingSurvivesDetail() {
         val disk = OutingMemory()
         disk.value = OutingLibrary(readers = mapOf("me" to OutingReader(screen = OutingScreen.RESULTS,
-            conditions = OutingConditions(station = "예전 별칭"))))
+            conditions = OutingConditions(originId = "예전 별칭"))))
         val vm = model(disk)
         assertEquals(OutingScreen.CONDITIONS, vm.state.value.screen)
-        vm.editStation("없는역")
+        vm.editOrigin("없는역")
         vm.search(); settle()
         assertEquals(OutingScreen.CONDITIONS, vm.state.value.screen)
         assertTrue(vm.state.value.places.isEmpty())
-        vm.editStation("상도역")
+        vm.editOrigin("상도역")
         vm.search(); settle()
         assertEquals(OutingScreen.CONDITIONS, vm.state.value.screen)
-        val station = OutingConditions.demoStations.first()
-        vm.selectStation(station)
+        val origin = OutingConditions.demoOrigins.first()
+        vm.selectOrigin(origin)
         vm.conditions { it.copy(minutes = 90, stroller = false, space = "무관") }
         settle()
-        assertEquals(station.name, disk.value.readers.getValue("me").conditions.station)
+        assertEquals(origin.id, disk.value.readers.getValue("me").conditions.originId)
         vm.search(); settle()
         val first = vm.state.value.visiblePlaces
         assertEquals(3, first.size)
         vm.changePage(1)
         val second = vm.state.value.visiblePlaces
         assertTrue(first.none { it in second })
-        assertTrue(second.isNotEmpty() && second.all { it.travel.getValue(station.name) <= 90 })
+        assertTrue(second.isNotEmpty() && second.all { it.travelMinutes(vm.state.value.reader.conditions)!! <= 90 })
         vm.openPlace(second.first().id); settle()
         vm.back(); settle()
         assertEquals(second, vm.state.value.visiblePlaces)
         vm.search(); settle()
         assertEquals(0, vm.state.value.page)
     }
+    @Test fun ruralOriginAndModeChangeTheTimeFilteredResults() {
+        val conditions = OutingConditions(originId = "demo-pyeongchang", minutes = 30, space = "무관")
+        fun ids(mode: OutingTravelMode) = OutingRules.rank(DemoOutingCatalog.all,
+            conditions.copy(mode = mode), 4, emptyList(), today).map { it.id }.toSet()
+        assertEquals(setOf("demo-pyeongchang-library", "demo-pyeongchang-park"), ids(OutingTravelMode.TRANSIT))
+        assertEquals(setOf("demo-pyeongchang-library", "demo-pyeongchang-park", "demo-pyeongchang-museum"), ids(OutingTravelMode.CAR))
+        assertTrue(ids(OutingTravelMode.WALK).isEmpty())
+    }
     @Test fun onlyLastFiftySixVisitDaysAndNegativeReactionAffectRanking() {
         val places=DemoOutingCatalog.all.filter { it.type=="박물관" }.take(2)
         fun record(p:OutingPlace,days:Long,reaction:String)=ActivityRecord("$days",p.id,p.title,today.minusDays(days).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(),0,reaction,"",kind="나들이",placeId=p.id)
-        val c=OutingConditions(minutes=90,stroller=false)
+        val c=OutingConditions(originId="demo-sangdo",minutes=90,stroller=false)
         assertEquals(places[0].id,OutingRules.rank(places,c,4,listOf(record(places[0],56,"아쉬워요")),today).first().id)
         assertEquals(places[1].id,OutingRules.rank(places,c,4,listOf(record(places[0],55,"좋았어요")),today).first().id)
         assertEquals(places[1].id,OutingRules.rank(places,c,4,listOf(record(places[0],1,"아쉬워요"),record(places[1],1,"좋았어요")),today).first().id)
     }
     @Test fun browsingAndFavoritingNeverCreateVisitAndFavoritesSurviveRecreation() {
         val disk=OutingMemory();val records=OutingRecords();val vm=model(disk,records)
-        vm.open();vm.search();settle();vm.openPlace("demo-museum");settle();vm.favorite();settle()
+        vm.open();vm.selectOrigin(OutingConditions.demoOrigins.first());vm.search();settle();vm.openPlace("demo-museum");settle();vm.favorite();settle()
         assertTrue(records.value.isEmpty());val restored=model(disk,records);assertTrue("demo-museum" in restored.state.value.favorites)
         restored.search(true);settle();assertEquals(listOf("demo-museum"),restored.state.value.places.map { it.id })
     }
@@ -178,7 +186,7 @@ class OutingFlowTest {
     }
     @Test fun failedInitialLoadCannotOverwriteStoreAndCanRecover() {
         val disk=OutingMemory();val repo=MockOutingRepository(disk,"me",0);repo.simulation=OutingSimulation.LOAD_ERROR
-        val vm=model(disk,repo=repo);vm.conditions { it.copy(station="서울역") };settle()
+        val vm=model(disk,repo=repo);vm.conditions { it.copy(originId="demo-seoul") };settle()
         assertFalse(vm.state.value.ready);assertEquals(0,disk.writes);vm.open();settle();assertTrue(vm.state.value.ready);assertEquals(OutingScreen.CONDITIONS,vm.state.value.screen)
     }
     @Test fun failedDraftCheckpointRetryClearsErrorWithoutDiscardingInput() {
@@ -189,8 +197,8 @@ class OutingFlowTest {
     }
     @Test fun emptyAndFailedResultsKeepConditionsAndRealProviderFailsClosed()=runTest(dispatcher) {
         val disk=OutingMemory();val repo=MockOutingRepository(disk,"me",0);val vm=model(disk,repo=repo)
-        vm.conditions { it.copy(station="강남역",minutes=90) };repo.simulation=OutingSimulation.RESULTS_ERROR;vm.search();settle()
-        assertNotNull(vm.state.value.error);assertEquals("강남역",vm.state.value.reader.conditions.station)
+        vm.conditions { it.copy(originId="demo-gangnam",minutes=90) };repo.simulation=OutingSimulation.RESULTS_ERROR;vm.search();settle()
+        assertNotNull(vm.state.value.error);assertEquals("demo-gangnam",vm.state.value.reader.conditions.originId)
         repo.simulation=OutingSimulation.EMPTY_RESULTS;vm.retry();settle();assertTrue(vm.state.value.places.isEmpty());assertNull(vm.state.value.error)
         assertTrue(runCatching { UnconfiguredOutingRepository().load() }.isFailure)
     }
