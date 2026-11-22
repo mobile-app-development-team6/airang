@@ -12,7 +12,7 @@ enum class Screen(val specId: String, val title: String, val nodeId: String) {
     CONNECTION("ER-03", "연결 끊김 · 동기화 대기", "165:2226"),
     MEMORY("RC-03", "기억 작성 · 수정", "162:1953"), REPORT("RC-04", "주간 리포트", "162:2019"),
     SETTINGS("MY-02", "앱 설정", "162:2244"), PROFILE("MY-03", "내 프로필", "162:2315"),
-    WITHDRAW("MY-04", "계정 탈퇴 확인", "162:2377"), FAVORITES("MY-05", "찜한 활동", "162:2436")
+    WITHDRAW("MY-04", "계정 탈퇴 확인", "162:2377"), FAVORITES("MY-05", "찜 목록", "162:2436")
 }
 
 data class PlayConditions(

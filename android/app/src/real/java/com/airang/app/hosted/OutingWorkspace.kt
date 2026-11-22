@@ -221,11 +221,11 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
         }
     }
 
-    var placeFromFavorite by mutableStateOf(false)
+    var placeOrigin by mutableStateOf("places")
         private set
     fun detail(id: String, fromFavorite: Boolean = false) = f.request {
         place = f.get("places/$id")
-        placeFromFavorite = fromFavorite
+        placeOrigin = if (fromFavorite) "external" else f.screen
         f.screen = "place"
     }
     fun visit(catalog: Boolean) {

@@ -157,9 +157,12 @@ import java.time.format.DateTimeFormatter
                 }, verticalAlignment = Alignment.CenterVertically) { Checkbox(name in selected, null); AText(name) }
             }
         }
-        "favorites" -> PlayOptionsDialog("찜한 활동", { dialog = null }) {
+        "favorites" -> PlayOptionsDialog("찜한 놀이", { dialog = null }) {
             state.error?.let { Notice("확인해주세요", it) }
-            Favorites(vm.my, busy)
+            Favorites(vm.my, busy, kind = "play", open = { _, id ->
+                dialog = null
+                flow.detail(id)
+            })
         }
         "stop" -> ConfirmDialog("놀이를 잠시 그만할까요?", "중단한 놀이는 기록으로 저장되지 않아요.",
             "놀이 중단하기", { dialog = null; flow.discard() }, { dialog = null }, "계속 놀이하기")

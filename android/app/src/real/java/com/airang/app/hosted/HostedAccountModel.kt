@@ -2,6 +2,7 @@ package com.airang.app.hosted
 
 import android.app.Activity
 import android.app.Application
+import com.airang.app.data.ActivityType
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.compose.runtime.getValue
@@ -40,6 +41,7 @@ internal class HostedAccountModel(
     private var selected: String? = null
     var consentHistory by androidx.compose.runtime.mutableStateOf<List<org.json.JSONObject>?>(null)
         private set
+    var favoriteTab by androidx.compose.runtime.mutableStateOf(ActivityType.PLAY)
     val my = MyServices(api, ::run)
     var loadingOptions by androidx.compose.runtime.mutableStateOf(false)
         private set

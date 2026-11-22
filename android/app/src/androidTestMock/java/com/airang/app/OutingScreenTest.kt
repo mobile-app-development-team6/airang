@@ -80,7 +80,7 @@ class OutingScreenTest {
     private fun detail() { start();primary();screen("OT-02");click("이 장소 자세히 보기");screen("OT-03") }
     @Test fun homeToRecommendationVisitPreviewAndFamilyRecords() {
         start();shot("OT-01");primary();screen("OT-02");shot("OT-02");click("이 장소 자세히 보기");screen("OT-03");shot("OT-03")
-        click("가족 찜 목록에 저장");idle();primary();screen("OT-04");compose.onNodeWithTag("outing_primary").assertIsNotEnabled()
+        click("가족과 함께 찜하기");idle();primary();screen("OT-04");compose.onNodeWithTag("outing_primary").assertIsNotEnabled()
         click("좋았어요");compose.onNodeWithTag("outing_memo").performScrollTo().performTextInput("가족만 보는 지우의 메모");hideKeyboard();shot("OT-04")
         primary();screen("SH-01");shot("SH-01");primary();screen("SH-02")
         compose.onNodeWithTag("outing_public_body").assertTextEquals("")

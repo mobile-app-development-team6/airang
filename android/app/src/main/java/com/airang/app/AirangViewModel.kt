@@ -20,6 +20,7 @@ data class AppState(
     val conditions: PlayConditions = PlayConditions(),
     val recommendations: List<Play> = emptyList(), val loadingRecommendations: Boolean = false,
     val recommendationError: String? = null, val recommendationsLoaded: Boolean = false,
+    val favoriteTab: ActivityType = ActivityType.PLAY,
     val selectedPlayId: String = "cups", val draft: PlayDraft? = null,
     val records: List<ActivityRecord> = emptyList(), val recordsLoading: Boolean = true,
     val recordsError: String? = null, val selectedRecordId: String? = null,
@@ -128,12 +129,16 @@ class AirangViewModel @JvmOverloads constructor(
             loadingRecommendations = false, recommendationsLoaded = false, recommendationError = null) }
     }
     fun filter(value: String) = change { it.copy(recordFilter = value) }
+    fun selectFavoriteTab(type: ActivityType) = change(persist = false) { it.copy(favoriteTab = type) }
     fun toggleBookmark() = openExtra(Screen.FAVORITES)
     fun openExtra(screen: Screen) {
         val current = state.value.screen
         if (screen == Screen.CONNECTION) connectionOrigin = current
         if (screen == Screen.REPORT) reportOrigin = current
-        if (screen == Screen.FAVORITES) favoriteOrigin = current
+        if (screen == Screen.FAVORITES) {
+            favoriteOrigin = current
+            selectFavoriteTab(ActivityType.PLAY)
+        }
         if (screen == Screen.MEMORY) change { it.copy(selectedRecordId = if (current == Screen.RECORD_DETAIL) it.selectedRecordId else null, saveError = null) }
         navigate(screen)
         if (screen == Screen.REPORT) loadRecords()

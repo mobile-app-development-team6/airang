@@ -61,7 +61,7 @@ import java.time.format.DateTimeFormatter
     }
     WhiteCard(padding = 0.dp) {
         MyRow("내 목소리", voice, enabled, voices)
-        MyRow("찜한 놀이와 장소", "›", enabled, favorites)
+        MyRow("찜 목록", "›", enabled, favorites)
         MyRow("앱 설정", "›", enabled, settings)
     }
     Notice("오늘도 함께해줘서 고마워요", "아이와 나, 더 가까워지는 하루.\nAIRANG이 우리 가족 곁에 있을게요.")
@@ -97,13 +97,20 @@ import java.time.format.DateTimeFormatter
     }
 }
 
-@Composable internal fun FavoritesIntro(filter: String, change: (String) -> Unit) {
-    Intro("다음에 함께하고 싶은 것", "우리 가족의 즐거운 계획을 모았어요.")
-    Choices(listOf("전체") + ActivityType.entries.map { it.label }, filter, change)
+@Composable internal fun FavoriteTabs(selected: ActivityType, onSelect: (ActivityType) -> Unit) {
+    val tabs = mapOf("놀이" to ActivityType.PLAY, "동화" to ActivityType.STORY, "장소" to ActivityType.OUTING)
+    Choices(tabs.keys.toList(), tabs.entries.first { it.value == selected }.key,
+        onSelect = { label -> onSelect(tabs.getValue(label)) })
+}
+
+@Composable internal fun FavoriteEmpty(familyPlaces: Boolean, explore: (() -> Unit)?, enabled: Boolean = true) {
+    Notice(if (familyPlaces) "아직 가족이 찜한 장소가 없어요" else "아직 찜한 활동이 없어요",
+        if (familyPlaces) "장소 상세에서 하트를 눌러 가족과 함께 갈 곳을 담아보세요." else "마음에 드는 활동에서 하트를 눌러보세요.")
+    explore?.let { PrimaryButton(if (familyPlaces) "나들이 장소 찾기" else "함께하기 둘러보기", it, enabled = enabled) }
 }
 
 @Composable internal fun FavoriteCard(type: ActivityType, title: String, description: String,
-    detail: (() -> Unit)?, enabled: Boolean = true, remove: () -> Unit) {
+    detail: (() -> Unit)?, enabled: Boolean = true, remove: (() -> Unit)? = null) {
     val (art, label) = when (type) {
         ActivityType.PLAY -> "record_play" to "놀이 살펴보기"
         ActivityType.STORY -> "record_book" to "동화 소개 보기"
@@ -120,6 +127,6 @@ import java.time.format.DateTimeFormatter
                 if (detail != null) AText(label, 12, color = AirangColors.Primary)
             }
         }
-        TextButton(onClick = remove, enabled = enabled) { AText("찜 해제", 12, color = AirangColors.Primary) }
+        if (remove != null) TextButton(onClick = remove, enabled = enabled) { AText("찜 해제", 12, color = AirangColors.Primary) }
     }
 }

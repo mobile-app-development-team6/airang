@@ -20,6 +20,10 @@ class HostedStoryRecordNavigationTest {
     private val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
     private val user = requestKey()
     private val attempts = AtomicInteger()
+    private val favoriteWrites = java.util.concurrent.CopyOnWriteArrayList<String>()
+    private val shared = mutableSetOf("park")
+    private fun place(id: String) = json("id" to id, "kind" to "place",
+        "title" to if (id == "park") "우리 가족 공원" else "내가 담아 둔 숲", "description" to "산책 장소")
 
     private fun launch() {
         val api = HostedApi(Transport { method, path, _, _ ->
@@ -36,7 +40,26 @@ class HostedStoryRecordNavigationTest {
                 path == "families/family/supplies" -> "[]"
                 path == "families/family/dashboard" -> """{"weekly":{"byKind":{"play":0,"story":0},"activityCount":0}}"""
                 path == "users/me/favorites/book" -> """{"contentId":"book","favorite":true}"""
-                path.startsWith("users/me/favorites?") || path == "stories?limit=20" ->
+                path == "users/me/favorites?limit=50&kind=play" -> """{"items":[]}"""
+                path == "users/me/favorites?limit=50&kind=place" ->
+                    json("items" to JSONArray().put(place("forest"))).toString()
+                path == "families/family/favorite-places?limit=50" ->
+                    json("items" to JSONArray(shared.map(::place))).toString()
+                path.startsWith("families/family/favorite-places/") -> {
+                    val id = path.substringAfterLast('/')
+                    if (method == "GET") json("contentId" to id, "favorite" to (id in shared)).toString()
+                    else {
+                        favoriteWrites += "$method $path"
+                        when (method) {
+                            "PUT" -> shared.add(id)
+                            "DELETE" -> shared.remove(id)
+                            else -> error("Unexpected favorite write $method")
+                        }
+                        ""
+                    }
+                }
+                path == "places/forest" || path == "places/park" -> place(path.substringAfterLast('/')).put("details", json()).toString()
+                path == "users/me/favorites?limit=50&kind=story" || path == "stories?limit=20" ->
                     json("items" to JSONArray().put(row)).toString()
                 path == "stories/book" -> row.put("roles", JSONArray().put(json("roleId" to "role", "name" to "화자")))
                     .put("sentences", JSONArray().put(
@@ -80,7 +103,8 @@ class HostedStoryRecordNavigationTest {
         val tab = if (favorite) "tab_마이" else "tab_함께하기"
         awaitNode(hasTestTag(tab) and isEnabled()).performClick()
         if (favorite) {
-            click("찜한 놀이와 장소")
+            click("찜 목록")
+            click("동화")
             click("동화 소개 보기")
         } else {
             click("책장 열기")
@@ -100,6 +124,39 @@ class HostedStoryRecordNavigationTest {
         click("가족 화면으로")
         val origin = if (favorite) Screen.FAVORITES else Screen.TOGETHER
         awaitNode(hasTestTag("screen_${origin.specId}")).assertExists()
+    }
+
+    @Test fun oldPersonalPlacesAreSharedOnlyAfterTappingTheFamilyHeart() {
+        launch()
+        awaitNode(hasTestTag("tab_마이") and isEnabled()).performClick()
+        click("찜 목록")
+        click("장소")
+        awaitNode(hasText("우리 가족 공원")).assertExists()
+        ui.onNodeWithText("내가 담아 둔 숲").assertDoesNotExist()
+        click("이전에 나만 찜한 장소 보기")
+        click("내가 담아 둔 숲")
+        awaitNode(hasText("가족과 함께 찜하기")).assertIsOff()
+        assertEquals(emptyList<String>(), favoriteWrites.toList())
+        click("가족과 함께 찜하기")
+        awaitNode(hasText("가족이 찜했어요")).assertIsOn()
+        ui.onNodeWithTag("outing_back").performClick()
+        awaitNode(hasText("✓ 장소")).assertIsSelected()
+        awaitNode(hasText("내가 담아 둔 숲")).assertExists()
+        assertEquals(listOf("PUT families/family/favorite-places/forest"), favoriteWrites.toList())
+    }
+
+    @Test fun outingFavoritesReturnToTheSameListAfterRemovingAPlace() {
+        launch()
+        awaitNode(hasTestTag("tab_함께하기") and isEnabled()).performClick()
+        click("장소와 후기 둘러보기")
+        click("가족이 찜한 장소")
+        click("우리 가족 공원")
+        click("가족이 찜했어요")
+        awaitNode(hasText("가족과 함께 찜하기")).assertIsOff()
+        ui.onNodeWithTag("outing_back").performClick()
+        awaitNode(hasText("아직 가족이 찜한 장소가 없어요")).assertExists()
+        click("나들이 장소 찾기")
+        awaitNode(hasTestTag("screen_OT-01")).assertExists()
     }
 
     @Test fun fromTogetherOpensSavedDetailAfterRetry() = completeFrom(favorite = false)

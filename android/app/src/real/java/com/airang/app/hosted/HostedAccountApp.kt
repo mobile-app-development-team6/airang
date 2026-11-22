@@ -69,15 +69,21 @@ import java.time.ZoneId
         return
     }
     val desk = vm.desk
-    val accountPage = form in setOf("my", "profile", "settings", "withdraw", "favorites", "familyFavorites")
-    val recordPage = form == "desk" && desk?.screen in setOf("editor", "weekly")
-    if (s.signedIn && !s.needsLoad && s.deletion == null && s.data != null && (accountPage || recordPage)) {
+    val accountPage = form in setOf("my", "profile", "settings", "withdraw", "favorites")
+    val workspacePage = form == "desk" && desk?.screen in setOf("editor", "weekly", "familyFavorites")
+    if (s.signedIn && !s.needsLoad && s.deletion == null && s.data != null && (accountPage || workspacePage)) {
         Box(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(),
             contentAlignment = Alignment.TopCenter) {
-            key(form, family?.family?.id, if (recordPage) desk?.screen else null) {
+            key(form, family?.family?.id, if (workspacePage) desk?.screen else null) {
                 when {
-                    !recordPage -> HostedMyPage(form, s, s.data!!, vm) { HostedTabs(Screen.MY, s, vm) }
+                    !workspacePage -> HostedMyPage(form, s, s.data!!, vm) { HostedTabs(Screen.MY, s, vm) }
                     desk?.screen == "editor" -> RecordEditor(desk, s.busy, s.error)
+                    desk?.screen == "familyFavorites" -> ScreenFrame(Screen.FAVORITES, leaveAction(s.busy, desk::back),
+                        backEnabled = canLeave(s.busy)) {
+                        Favorites(desk.sharedPlaces, s.busy, explore = desk.outings::conditions,
+                            open = { _, id -> desk.outings.detail(id) })
+                        AccountFeedback(vm)
+                    }
                     desk != null -> HostedWeekReport(desk, s.busy, s.error) { vm.openPlay(true) }
                 }
             }

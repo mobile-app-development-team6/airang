@@ -10,7 +10,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 
-@Composable internal fun FavoriteButton(my: MyServices, id: String, busy: Boolean, label: String = "찜") {
+@Composable internal fun FavoriteButton(my: MyServices, id: String, busy: Boolean) {
     var attempt by remember(my, id) { mutableIntStateOf(0) }
     var checking by remember(my, id) { mutableStateOf(true) }
     var failed by remember(my, id) { mutableStateOf(false) }
@@ -34,64 +34,84 @@ import androidx.lifecycle.repeatOnLifecycle
         }
     }
     val selected = my.saved[id]
-    val action = when {
-        checking -> "$label 상태 확인 중"
-        unavailable -> "이 콘텐츠의 ${label}을 확인할 수 없어요 · 다시 조회"
-        failed || selected == null -> "$label 상태 다시 확인"
-        selected -> "$label 해제"
-        else -> "$label 추가"
+    when {
+        checking -> PrimaryButton("찜 상태 확인 중", {}, enabled = false, loading = true)
+        unavailable || failed || selected == null -> PrimaryButton(
+            if (unavailable) "찜할 수 없는 콘텐츠예요 · 다시 확인" else "찜 상태 다시 확인",
+            { attempt++ }, enabled = !busy, secondary = true)
+        else -> FavoriteToggle(selected, familyPlace = my.familyId != null, enabled = !busy) {
+            my.toggle(id, !selected)
+        }
     }
-    PrimaryButton(action, {
-        if (failed || selected == null) attempt++ else my.toggle(id, !selected)
-    }, enabled = !busy && !checking, secondary = true)
 }
 private val favoriteTypes = mapOf("play" to ActivityType.PLAY, "story" to ActivityType.STORY, "place" to ActivityType.OUTING)
 
-@Composable internal fun Favorites(my: MyServices, busy: Boolean, explore: (() -> Unit)? = null, open: ((String, String) -> Unit)? = null) {
-    val personal = my.familyId == null
-    var removed by remember(my) { mutableStateOf<JSONObject?>(null) }
-    var kind by remember(my) { mutableStateOf(my.listKind) }
-    var more by remember(my) { mutableStateOf(false) }
-    var attempt by remember(my) { mutableIntStateOf(0) }
-    var loading by remember(my) { mutableStateOf(true) }
-    var failed by remember(my) { mutableStateOf(false) }
-    fun load(filter: String?, append: Boolean) {
-        kind = filter
+@Composable internal fun SavedActivities(vm: HostedAccountModel, busy: Boolean, open: ((String, String) -> Unit)?) {
+    val selected = vm.favoriteTab
+    FavoriteTabs(selected) { if (!busy) vm.favoriteTab = it }
+    key(selected, vm.desk) {
+        if (selected == ActivityType.OUTING) {
+            val shared = vm.desk?.sharedPlaces
+            if (shared == null) Notice("가족을 연결해주세요", "가족을 만들거나 초대로 참여하면 장소를 함께 찜할 수 있어요.")
+            else Favorites(shared, busy, explore = { vm.openDesk { it.outings.conditions() } }, open = open)
+            Favorites(vm.my, busy, kind = "place", legacy = true, open = open)
+        } else {
+            Favorites(vm.my, busy, kind = favoriteTypes.entries.first { it.value == selected }.key, explore = { vm.form("together") }, open = open)
+        }
+    }
+}
+
+@Composable internal fun Favorites(my: MyServices, busy: Boolean, kind: String? = null, legacy: Boolean = false,
+    explore: (() -> Unit)? = null, open: ((String, String) -> Unit)? = null) {
+    val shared = my.familyId != null
+    var expanded by remember { mutableStateOf(false) }
+    var removed by remember { mutableStateOf<JSONObject?>(null) }
+    var more by remember { mutableStateOf(false) }
+    var attempt by remember { mutableIntStateOf(0) }
+    var loading by remember { mutableStateOf(true) }
+    var failed by remember { mutableStateOf(false) }
+    fun load(append: Boolean) {
         more = append
         attempt++
     }
-    LaunchedEffect(my, attempt) {
+    LaunchedEffect(my, kind, attempt) {
         loading = true
         failed = false
         try { my.list(more, kind) }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (e: Exception) {
-            failed = true
-        } finally { loading = false }
+        catch (e: Exception) { failed = true }
+        finally { loading = false }
     }
-    if (personal) FavoritesIntro(favoriteTypes[my.listKind]?.label ?: "전체") { label ->
-        if (!busy) load(favoriteTypes.entries.find { it.value.label == label }?.key, false)
-    } else Intro("가족이 찜한 장소", "우리 가족이 함께 저장한 장소예요.")
+    val items = my.items.takeIf { my.listKind == kind }
+    if (legacy) {
+        if (items.isNullOrEmpty() && !failed) return
+        LinkButton(if (expanded) "이전에 나만 찜한 장소 접기" else "이전에 나만 찜한 장소 보기",
+            { expanded = !expanded }, enabled = !busy)
+        if (!expanded) return
+        if (open != null) AText("이전에 저장한 장소예요. 장소 상세에서 가족 찜을 선택할 수 있어요.", 13)
+    } else {
+        if (shared) Intro("가족이 찜한 장소", "가족 누구나 장소를 담거나 뺄 수 있어요.")
+        ScreenRefresh(loading, enabled = !busy) { load(false) }
+    }
     removed?.let { row ->
         if (my.saved[row.getString("id")] == false) WhiteCard {
             MyRow("찜을 해제했어요", "되돌리기", !busy) { my.restore(row) }
         }
     }
-    if (loading && my.items == null) SkeletonRows()
-    if (failed) ErrorNotice("찜 목록을 불러오지 못했어요.") { load(kind, more) }
-    if (my.items?.isEmpty() == true) {
-        Notice("아직 찜한 활동이 없어요", "함께하고 싶은 활동을 발견하면 찜해보세요.")
-        explore?.let { PrimaryButton("함께하기 둘러보기", it, enabled = !busy) }
+    if (loading && items == null) SkeletonRows()
+    if (failed) ErrorNotice("찜 목록을 불러오지 못했어요.") { load(more) }
+    if (!loading && !failed && items?.isEmpty() == true && !legacy) {
+        FavoriteEmpty(shared, explore, enabled = !busy)
     }
-    my.items.orEmpty().forEach { row ->
+    items.orEmpty().forEach { row ->
         val id = row.getString("id")
-        val kind = row.getString("kind")
-        val type = favoriteTypes[kind] ?: return@forEach
+        val itemKind = row.getString("kind")
+        val type = favoriteTypes[itemKind] ?: return@forEach
         FavoriteCard(type, row.getString("title"), row.optString("description"),
-            open?.let { navigate -> { navigate(kind, id) } }, !busy) { removed = row; my.toggle(id, false) }
+            open?.let { navigate -> { navigate(itemKind, id) } }, !busy,
+            remove = if (legacy) null else ({ removed = row; my.toggle(id, false) }))
     }
-    if (my.cursor != null) PrimaryButton("찜 더 보기", { load(my.listKind, true) }, enabled = !busy && !loading, arrow = false)
-    ScreenRefresh(loading, enabled = !busy) { load(kind, false) }
+    if (items != null && my.cursor != null) PrimaryButton("찜 더 보기", { load(true) }, enabled = !busy && !loading, arrow = false)
 }
 
 @Composable internal fun Withdraw(vm: HostedAccountModel, busy: Boolean) {

@@ -82,7 +82,7 @@ class StoryScreenTest {
     }
     @Test fun bookshelfToCastingPlayerSettingsCompletionAndSavedRecord() {
         shot("BK-01");click("가족 목소리로 읽어줘");screen("BK-02");shot("BK-02")
-        click("동화 찜하기");idle();primary();screen("BK-03");shot("BK-03")
+        click("찜하기");idle();primary();screen("BK-03");shot("BK-03")
         click("내레이터");screen("BK-04");shot("BK-04")
         click("기본 데모 음성");primary();screen("BK-03");click("모두 기본 음성으로 듣기");idle()
         primary();screen("BK-05");waitFor { vm.firstPageReady() };shot("BK-05");primary();screen("BK-07");shot("BK-07")

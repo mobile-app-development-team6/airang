@@ -1,7 +1,6 @@
 package com.airang.app.ui
 
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.airang.app.*
 import com.airang.app.data.*
@@ -11,11 +10,12 @@ import com.airang.app.domain.*
     val all by vm.favorites.entries.collectAsStateWithLifecycle()
     val books = story?.state?.collectAsStateWithLifecycle()?.value
     val places = outing?.state?.collectAsStateWithLifecycle()?.value
-    var filter by rememberSaveable { mutableStateOf("전체") }
-    var removed by remember { mutableStateOf<Favorite?>(null) }
-    val visible = all.filter { filter == "전체" || it.type.label == filter }
+    val filter = vm.state.collectAsStateWithLifecycle().value.favoriteTab
+    var removed by remember(filter) { mutableStateOf<Favorite?>(null) }
+    val visible = all.filter { it.type == filter }
     ScreenFrame(Screen.FAVORITES, vm::back) {
-        FavoritesIntro(filter) { filter = it }
+        FavoriteTabs(filter, vm::selectFavoriteTab)
+        if (filter == ActivityType.OUTING) Intro("가족이 찜한 장소", "가족 누구나 장소를 담거나 뺄 수 있어요.")
         removed?.let { item -> WhiteCard {
             MyRow("찜을 해제했어요", "되돌리기") { vm.favorites.set(item.type, item.id, true, item.addedAt); removed = null }
         } }
@@ -23,8 +23,8 @@ import com.airang.app.domain.*
         books?.error?.let { ErrorNotice(it, story::retry) }
         places?.error?.let { ErrorNotice(it, outing::retry) }
         if (visible.isEmpty()) {
-            Notice("아직 찜한 활동이 없어요", "함께하고 싶은 활동을 발견하면 찜해보세요.")
-            PrimaryButton("함께하기 둘러보기", { vm.tab(Screen.TOGETHER) })
+            FavoriteEmpty(filter == ActivityType.OUTING,
+                if (filter == ActivityType.OUTING) outing?.let { it::open } else ({ vm.tab(Screen.TOGETHER) }))
         }
         visible.forEach { item ->
             val play = PlayCatalog.find(item.id).takeIf { item.type == ActivityType.PLAY }
