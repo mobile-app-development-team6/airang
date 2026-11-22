@@ -40,18 +40,19 @@ private fun dateOf(epoch: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(
         open, "pl06_airang_ui_icon_book")
 }
 
-@Composable fun RecordsScreen(s: AppState, vm: AirangViewModel) {
+@Composable fun RecordsScreen(s: AppState, vm: AirangViewModel, onFindOutings: (() -> Unit)? = null) {
     val weekly = weeklyRecords(s.records)
     RecordListContent(s.records.filter { s.recordFilter == "전체" || it.kind == s.recordFilter }, s.recordFilter,
         "${s.childName}와 우리 가족", s.recordsLoading, s.recordsError,
         "놀이 ${weekly.count { it.kind == "놀이" }}번 · 동화 ${weekly.count { it.kind == "동화" }}편 · 소중한 추억 ${weekly.size}개",
         "기기 저장", ZoneId.systemDefault(), { PlayCatalog.find(it)?.icon ?: "play" }, vm::loadRecords, vm::filter, vm::openRecord,
-        vm::openConditions, { vm.openExtra(Screen.MEMORY) }, { vm.openExtra(Screen.REPORT) })
+        vm::openConditions, { vm.openExtra(Screen.MEMORY) }, { vm.openExtra(Screen.REPORT) }, onFindOutings)
 }
 
 @Composable internal fun RecordListContent(rows: List<ActivityRecord>, filter: String, eyebrow: String, loading: Boolean,
     error: String?, weeklyText: String?, storage: String, zone: ZoneId, playIcon: (String) -> String, retry: () -> Unit,
-    onFilter: (String) -> Unit, onOpen: (String) -> Unit, onPlay: (() -> Unit)?, onMemory: (() -> Unit)?, onReport: () -> Unit) {
+    onFilter: (String) -> Unit, onOpen: (String) -> Unit, onPlay: (() -> Unit)?, onMemory: (() -> Unit)?, onReport: () -> Unit,
+    onFindOutings: (() -> Unit)?) {
     if (loading && rows.isEmpty()) { Intro("기억을 불러오고 있어요", "함께한 순간을 잠시만 기다려 주세요."); SkeletonRows(); return }
     if (loading) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -67,12 +68,15 @@ private fun dateOf(epoch: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(
         PrimaryButton("한 주의 기록 모아보기", onReport, secondary = true)
         return
     }
-    Intro("함께한 순간이\n차곡차곡", "작은 하루도 소중한 기억이 돼요.", eyebrow)
+    val emptyOutings = rows.isEmpty() && filter == "나들이"
+    if (emptyOutings) Intro("아직 나들이 기록이 없어요", "가족이 다녀온 장소를 기록하면 여기에 모여요.", eyebrow)
+    else Intro("함께한 순간이\n차곡차곡", "작은 하루도 소중한 기억이 돼요.", eyebrow)
     Choices(listOf("전체", "놀이", "동화", "나들이", "기억"), filter, onFilter)
+    if (emptyOutings && onFindOutings != null) PrimaryButton("나들이 장소 찾기", onFindOutings)
     if (weeklyText != null) Notice("이번 주 우리 가족", weeklyText)
     PrimaryButton("한 주의 기록 모아보기", onReport, secondary = true)
     if (rows.isEmpty()) {
-        Notice("아직 ${filter} 기록이 없어요", "전체 기록에서 함께한 순간을 확인해 보세요.")
+        if (!emptyOutings) Notice("아직 ${filter} 기록이 없어요", "전체 기록에서 함께한 순간을 확인해 보세요.")
         PrimaryButton("전체 기록 보기", { onFilter("전체") }, secondary = true)
     }
     rows.groupBy { dateOf(it.createdAt, zone) }.forEach { (date, records) ->

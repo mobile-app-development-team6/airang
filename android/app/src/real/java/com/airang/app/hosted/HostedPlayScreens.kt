@@ -111,11 +111,13 @@ import java.time.format.DateTimeFormatter
                                 CompletionArt()
                                 CompletedRecord(r.display(), "가족 기록에 저장했어요.", !busy, korea) { flow.openRecord(r.id) }
                                 BedtimeStoryLink(false, shelf)
-                                PrimaryButton("활동 기록 목록", flow::records, enabled = !busy, secondary = true)
+                                PrimaryButton("활동 기록 목록", { flow.records() }, enabled = !busy, secondary = true)
                             }
                             Screen.RECORDS -> {
                                 FamilyDraftButtons(desk, !busy) { slot -> vm.openDesk { it.resumeEntry(slot) } }
-                                HostedRecords(flow, busy, state.error, { vm.openPlay(false) }, addMemory, report)
+                                HostedRecords(flow, busy, state.error, { vm.openPlay(false) }, addMemory, report) {
+                                    vm.openDesk { it.outings.conditions() }
+                                }
                             }
                             Screen.RECORD_DETAIL -> flow.record?.let { r ->
                                 HostedRecordDetail(r, desk, busy, { vm.editPlayRecord(r.id) }, flow::deleteRecord)
@@ -185,13 +187,14 @@ import java.time.format.DateTimeFormatter
 }
 
 @Composable private fun HostedRecords(flow: HostedPlayFlow, busy: Boolean, error: String?, startPlay: () -> Unit,
-    addMemory: () -> Unit, report: () -> Unit) {
+    addMemory: () -> Unit, report: () -> Unit, findOutings: () -> Unit) {
     val hasChild = flow.family.children.isNotEmpty()
     val page = flow.page
     RecordListContent(page?.items.orEmpty().map { it.display() }, kindLabels[flow.kind] ?: "전체",
         flow.family.family.name, busy, error, flow.weekly, "가족 기록", korea, { "play" },
         { flow.loadPage(flow.lastPageMore) }, { label -> if (!busy) flow.selectKind(kindLabels.entries.find { it.value == label }?.key) },
-        flow::openRecord, if (hasChild) startPlay else null, if (hasChild) addMemory else null, report)
+        flow::openRecord, if (hasChild) startPlay else null, if (hasChild) addMemory else null, report,
+        onFindOutings = findOutings.takeUnless { busy })
     if (flow.weekUnavailable) ErrorNotice("주간 집계를 불러오지 못했어요.", flow::refreshWeekly)
     if (page?.next != null) PrimaryButton("더 보기", { flow.loadPage(true) }, enabled = !busy, secondary = true, arrow = false)
     if (page != null) PrimaryButton("목록 새로고침", { flow.loadPage(false) }, enabled = !busy, secondary = true)

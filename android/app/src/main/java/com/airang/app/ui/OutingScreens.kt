@@ -22,7 +22,8 @@ import com.airang.app.*
 import com.airang.app.domain.*
 import java.time.LocalDate
 
-@Composable fun OutingHost(vm:OutingViewModel, profile: LocalAccount? = null, navigateTab:(Screen)->Unit) {
+@Composable fun OutingHost(vm: OutingViewModel, profile: LocalAccount? = null, filterRecords: (String) -> Unit,
+    navigateTab: (Screen) -> Unit) {
     val s by vm.state.collectAsStateWithLifecycle()
     val screen=s.screen ?: return
     val holder=rememberSaveableStateHolder()
@@ -39,7 +40,11 @@ import java.time.LocalDate
             vm.preview { it.copy(photoUri=uri.toString(),photoConfirmed=false) }
         }.onFailure { vm.message("사진을 가져오지 못했어요. 미리보기 내용은 그대로예요.") }
     }
-    val records = { vm.show(null);navigateTab(Screen.RECORDS) }
+    val records = {
+        if (screen == OutingScreen.FEED) filterRecords("나들이")
+        vm.show(null)
+        navigateTab(Screen.RECORDS)
+    }
     val back = { if(!s.busy) { if(s.dialog!=null) vm.dismiss() else if(screen==OutingScreen.SAVED) records() else vm.back() } }
     BackHandler(onBack=back)
     OutingFrame(screen, "예시 · 로컬", !s.busy, back, footer = {
@@ -149,7 +154,11 @@ import java.time.LocalDate
                 Choices(listOf("전체","동작구","마포구","강남구"),r.filter.neighborhood,{value -> vm.filter { it.copy(neighborhood=value) }},"동네 직접 선택")
                 Choices(listOf("전체","2세","3–4세","5–6세"),r.filter.ageBand,{value -> vm.filter { it.copy(ageBand=value) }},"연령대")
             }, empty = {
-                if(s.error==null) { Notice("조건에 맞는 후기가 없어요","다른 연령이나 동네를 골라보세요.");PrimaryButton("전체 후기 보기",{vm.filter { ReviewFilter() }},secondary=true);PrimaryButton("내 나들이 기록 보기",records,secondary=true) }
+                if (s.error == null) {
+                    Notice("조건에 맞는 후기가 없어요", "다른 연령이나 동네를 골라보세요.")
+                    PrimaryButton("전체 후기 보기", { vm.filter { ReviewFilter() } }, secondary = true)
+                    PrimaryButton("우리 가족 나들이 기록 보기", records, enabled = !s.busy, secondary = true)
+                }
             })
             AText("실제 부모의 게시글이 아닌 창작 예시예요. 실제 공개 피드는 아직 연결되지 않았어요.",12,color=AirangColors.Muted)
         }

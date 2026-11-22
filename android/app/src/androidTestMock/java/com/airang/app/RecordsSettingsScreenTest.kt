@@ -4,6 +4,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.airang.app.data.*
 import com.airang.app.domain.*
+import kotlinx.coroutines.runBlocking
 import org.junit.*
 import org.junit.Assert.*
 
@@ -12,13 +13,58 @@ class RecordsSettingsScreenTest {
     private lateinit var fixture: IdentityFixture
     @Before fun start() {
         fixture = IdentityFixture(compose, legacy = true)
-        fixture.mount()
+        fixture.mount(withOutings = true)
         fixture.screen("HM-01")
     }
     @After fun close() = fixture.close()
     private fun back() = compose.onNodeWithTag("back").performClick()
     private fun tab(name: String) = compose.onNodeWithTag("tab_$name").performClick()
     private fun fixed(text: String) = compose.onNodeWithText(text).performClick()
+
+    private fun saveRecord(kind: String, title: String) {
+        val user = checkNotNull(fixture.model.state.value.data.account).id
+        val record = ActivityRecord(kind, "", title, System.currentTimeMillis(), 600, "즐거워요", "$title 메모", authorId = user, kind = kind)
+        runBlocking { checkNotNull(fixture.play).repository.save(record) }
+    }
+
+    private fun openFamilyOutingRecords() {
+        fixture.click("주말 나들이")
+        fixture.screen("OT-01")
+        fixture.click("다른 부모들의 나들이 보기")
+        fixture.screen("CM-01")
+        fixture.click("강남구")
+        fixture.text("우리 가족 나들이 기록 보기")
+        fixture.click("우리 가족 나들이 기록 보기")
+        fixture.screen("RC-01")
+    }
+
+    @Test fun outingFeedShowsOnlyFamilyVisitsFromMixedRecords() {
+        saveRecord("놀이", "종이접기 기억")
+        saveRecord("동화", "하늘 동화 완독")
+        saveRecord("나들이", "가족 박물관 방문")
+        tab("기록")
+        fixture.text("종이접기 기억")
+        fixture.text("하늘 동화 완독")
+        tab("홈")
+        fixture.screen("HM-01")
+        openFamilyOutingRecords()
+        fixture.text("가족 박물관 방문")
+        compose.onNodeWithText("✓ 나들이").assertIsSelected()
+        compose.onNodeWithText("종이접기 기억").assertDoesNotExist()
+        compose.onNodeWithText("하늘 동화 완독").assertDoesNotExist()
+        fixture.click("가족 박물관 방문")
+        fixture.screen("RC-02")
+        fixture.text("가족 박물관 방문 메모")
+    }
+
+    @Test fun emptyOutingRecordsLeadToOutingConditions() {
+        saveRecord("놀이", "종이접기 기억")
+        openFamilyOutingRecords()
+        fixture.text("아직 나들이 기록이 없어요")
+        compose.onNodeWithText("종이접기 기억").assertDoesNotExist()
+        fixture.click("나들이 장소 찾기")
+        fixture.screen("OT-01")
+    }
 
     @Test fun legacyFavoritesMigrateOnceAndRemainScopedToFamily() {
         val family = fixture.prefix

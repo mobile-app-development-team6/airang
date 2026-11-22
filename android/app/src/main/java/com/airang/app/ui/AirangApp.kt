@@ -70,7 +70,7 @@ import com.airang.app.domain.*
                             Screen.TIMER -> TimerScreen(state, vm)
                             Screen.REFLECTION -> ReflectionScreen(state, vm) { photoPicker.launch(arrayOf("image/*")) }
                             Screen.COMPLETE -> CompleteScreen(state, vm, onStories)
-                            Screen.RECORDS -> RecordsScreen(state, vm)
+                            Screen.RECORDS -> RecordsScreen(state, vm, onFindOutings = onOutings)
                             Screen.RECORD_DETAIL -> RecordDetailScreen(state, vm)
                             Screen.MY -> if (myContent != null) myContent() else PreparingScreen(vm)
                             else -> Unit

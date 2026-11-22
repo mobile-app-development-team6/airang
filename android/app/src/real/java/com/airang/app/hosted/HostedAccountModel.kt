@@ -164,7 +164,7 @@ internal class HostedAccountModel(
         val result = repository.load(selected)
         repository.rememberSessionUser(sessionId, result.me.id)
         desk = result.selected?.let { FamilyWorkspace(getApplication(), it, result.me.id, api, my, ::run) {
-            if (deskOrigin == "play") openPlay(true) else form(deskOrigin)
+            if (deskOrigin == "play") openPlay(records = true, recordKind = playFlow?.kind) else form(deskOrigin)
         } }
         selected = result.selected?.family?.id
         mutable.value = mutable.value.copy(data = result, needsLoad = false)
@@ -388,7 +388,7 @@ internal class HostedAccountModel(
     var playFlow: HostedPlayFlow? = null
         private set
 
-    fun openPlay(records: Boolean, favoriteId: String? = null) {
+    fun openPlay(records: Boolean, favoriteId: String? = null, recordKind: String? = null) {
         if (state.value.busy && !interruptRead()) return
         val data = state.value.data ?: return
         val family = data.selected ?: return
@@ -400,7 +400,7 @@ internal class HostedAccountModel(
         }
         playFlow = flow
         form("play")
-        if (favoriteId != null) flow.detail(favoriteId, fromFavorite = true) else if (records) flow.records()
+        if (favoriteId != null) flow.detail(favoriteId, fromFavorite = true) else if (records) flow.records(recordKind)
     }
 
     fun clearPlayError() {
