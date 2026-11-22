@@ -510,13 +510,39 @@ export const responseSchemas: Record<string, SchemaObject> = {
       details: ref('PlaceDetails'),
       estimatedTravelMinutes: nullable(
         integer(
-          '기준역에서 도보 포함 최소 총 이동시간을 분 단위 올림. 이동 필터 없으면 null; 필터 판정은 초 단위',
+          '선택한 출발 위치·이동수단 기준 예상 이동시간(분 단위 올림). 이동 필터를 생략하면 null',
           30,
         ),
       ),
     },
     '장소. 확인되지 않은 연령·시간·요금은 추정하지 않습니다.',
     [...Object.keys(catalog), 'details'],
+  ),
+  TravelOrigin: object(
+    {
+      id: text('출발 위치 검색 결과의 불투명 식별자', 'place:123456'),
+      name: text('주소 또는 장소 이름', '예시시청'),
+      address: text('검색 결과를 구분하기 위한 주소', '예시시 시청길 11'),
+      latitude: {
+        type: 'number',
+        minimum: -90,
+        maximum: 90,
+        example: 37.8813,
+        description: '출발 위치의 WGS84 위도',
+      },
+      longitude: {
+        type: 'number',
+        minimum: -180,
+        maximum: 180,
+        example: 127.7298,
+        description: '출발 위치의 WGS84 경도',
+      },
+    },
+    '주소·장소 검색에서 선택할 수 있는 출발 위치',
+  ),
+  TravelOriginSearch: object(
+    { items: array(ref('TravelOrigin')) },
+    '출발 위치 검색 결과. 결과가 없으면 items가 비어 있습니다.',
   ),
   TransitStation: object(
     {

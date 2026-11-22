@@ -75,6 +75,9 @@ export class OutingsService {
       district: query.district,
       maxDurationMinutes: query.maxDurationMinutes,
       originStationId: query.originStationId,
+      originLatitude: query.originLatitude,
+      originLongitude: query.originLongitude,
+      travelMode: query.travelMode,
       maxTravelMinutes: query.maxTravelMinutes,
       ageMonths: child.age,
     });

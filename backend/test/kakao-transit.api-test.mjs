@@ -112,3 +112,85 @@ it('filters real bundled-station origins through Kakao HTTP, coalesces only with
     await ctx.close();
   }
 });
+
+it('searches non-station origins by keyword and address and validates the HTTP/Swagger contract', async () => {
+  const ctx = await createApiContext('kakaoorigins', {
+    config: { KAKAO_REST_API_KEY: 'synthetic-local-key' },
+  });
+  const originalFetch = globalThis.fetch;
+  const endpoints = [];
+  try {
+    const user = await ctx.user('origin-user');
+    const search = (query, bearer = user.token) => {
+      const call = request(ctx.http)
+        .get('/api/v1/transit/origins')
+        .query(query);
+      if (bearer) call.set('Authorization', 'Bearer ' + bearer);
+      return call.expect((res) =>
+        assertResponse(ctx.swagger, 'get', '/api/v1/transit/origins', res),
+      );
+    };
+    globalThis.fetch = async (url, init) => {
+      expect(url.origin).toBe('https://dapi.kakao.com');
+      expect(url.searchParams.get('query')).toBe('춘천');
+      expect(init.headers.Authorization).toBe('KakaoAK synthetic-local-key');
+      endpoints.push(url.pathname);
+      const place = {
+        id: '5401',
+        place_name: '춘천 예시 광장',
+        address_name: '춘천시 예시동 10',
+        road_address_name: '춘천시 예시로 30',
+        x: '127.7298',
+        y: '37.8813',
+      };
+      const address = {
+        address_name: '춘천시 예시동 9',
+        address: { address_name: '춘천시 예시동 9' },
+        road_address: { address_name: '춘천시 예시길 20' },
+        x: '127.7287',
+        y: '37.8821',
+      };
+      const documents =
+        url.pathname === '/v2/local/search/address.json' ? [address] : [place];
+      return Response.json({
+        documents,
+        meta: {
+          total_count: documents.length,
+          pageable_count: documents.length,
+          is_end: true,
+        },
+      });
+    };
+    await search({ query: '춘천' }, null).expect(401);
+    await search({ query: '춘' }).expect(400);
+    await search({ query: '춘천', limit: 51 }).expect(400);
+    expect(endpoints).toEqual([]);
+    const result = await search({ query: ' 춘천 ', limit: 2 })
+      .expect(200)
+      .expect('Cache-Control', 'private, no-store');
+    expect(endpoints).toHaveLength(2);
+    expect(new Set(endpoints)).toEqual(
+      new Set([
+        '/v2/local/search/address.json',
+        '/v2/local/search/keyword.json',
+      ]),
+    );
+    expect(result.body.items).toHaveLength(2);
+    expect(result.body.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: '춘천 예시 광장',
+          latitude: 37.8813,
+          longitude: 127.7298,
+        }),
+        expect.objectContaining({ latitude: 37.8821, longitude: 127.7287 }),
+      ]),
+    );
+    expect(new Set(result.body.items.map((item) => item.id)).size).toBe(2);
+    for (const item of result.body.items)
+      expect(item.address).toContain('춘천');
+  } finally {
+    globalThis.fetch = originalFetch;
+    await ctx.close();
+  }
+});

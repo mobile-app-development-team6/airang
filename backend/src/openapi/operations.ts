@@ -20,6 +20,8 @@ const upload =
   'multipart/form-data로 file, purpose, idempotencyKey를 보냅니다. 이미지: JPEG/PNG/WebP, 최대 10 MiB·2천만 픽셀, EXIF 제거 후 WebP 변환. 음성: mono PCM 16-bit WAV, 16/22.05/24/44.1/48 kHz, 최대 12 MiB. purpose=voice(목소리 학습 샘플)는 60~120초, purpose=recording(직접 녹음)은 1~120초입니다. 업로드 후 반환된 id를 사진·음성 API에 사용하세요.';
 const activity =
   'play/story는 종류에 맞는 contentId가 필수이며 title은 보내지 않습니다. outing은 장소 contentId 또는 직접 입력한 title 중 하나를 사용합니다. memory는 title이 필수입니다. neighborhood는 outing에서만 허용됩니다. durationSeconds는 초 단위입니다. photoMediaIds는 같은 가족의 준비된 이미지 최대 5개입니다.';
+const routeFilter =
+  '주소·장소 출발은 /transit/origins 결과의 originLatitude·originLongitude, travelMode(transit/car/walk), maxTravelMinutes(30/60/90)를 함께 보냅니다. 기존 역 출발은 originStationId와 maxTravelMinutes만 보내 대중교통으로 조회할 수 있습니다. 역 ID와 출발 좌표를 함께 보내면 400입니다. 이동시간 상한은 경로의 총 소요시간을 초 단위로 비교하고 표시값 estimatedTravelMinutes는 분 단위로 올립니다. 30분에 1800초는 포함하고 1801초는 제외합니다. 좌표 미확인·경로 없음은 제외하며 공급자 오류는 503입니다. 경로 결과는 현재 검색에서만 사용합니다.';
 export const operationContracts: Record<string, OperationContract> = {
   GoogleBrowserController_start: [
     '브라우저 Google 인증 시작',
@@ -51,6 +53,15 @@ export const operationContracts: Record<string, OperationContract> = {
       409: 'GOOGLE_LINK_REQUIRED 또는 GOOGLE_ACCOUNT_CONFLICT',
       503: 'GOOGLE_NOT_CONFIGURED 또는 POLICY_NOT_CONFIGURED',
       429: '분당 10회 제한',
+    },
+  ],
+  TransitController_origins: [
+    '출발 주소·장소 검색',
+    '도로명·지번 주소 또는 장소명을 2~80자로 입력하세요. 카카오 로컬 검색 결과에서 이름과 주소를 함께 표시하고, 사용자가 고른 항목의 latitude·longitude를 장소 목록과 가족 추천에 보냅니다. 응답은 private, no-store이며 일치 결과가 없으면 items가 비어 있습니다.',
+    'TravelOriginSearch',
+    {
+      429: '출발 위치 검색은 분당 30회로 제한됩니다.',
+      503: 'TRANSIT_NOT_CONFIGURED, TRANSIT_UNAVAILABLE 또는 TRANSIT_QUOTA_EXCEEDED. 검색 제공자의 설정·연결·조회 한도를 확인하세요.',
     },
   ],
   TransitController_search: [
@@ -455,10 +466,11 @@ export const operationContracts: Record<string, OperationContract> = {
   ],
   OutingsController_list: [
     '나들이 장소 목록',
-    '공개 장소를 조회합니다. originStationId와 maxTravelMinutes(30/60/90)는 함께 전달합니다. 역→장소의 카카오맵 버스·지하철 경로 중 도보 포함 totalTime(초)의 최소값으로 필터한 뒤 UUID 오름차순 페이지를 구성합니다. 30분은 1800초 포함·1801초 제외입니다. estimatedTravelMinutes는 표시용 분 단위 올림이며 이동 필터가 없으면 null입니다. 좌표 미확인·경로 없음은 제외, 공급자 실패는 503입니다. maxDurationMinutes는 기존 장소 체류시간 조건이며 별개입니다. 연령·체류시간 필터는 추천 검토가 끝난 장소만 포함합니다. 경로 결과는 요청 시점에 조회하며 응답은 private, no-store입니다. 앱도 경로 응답을 디스크·DB에 저장하거나 다음 검색에 재사용하지 않습니다.',
+    '공개 장소를 조회합니다. 이동 필터 적용 후 UUID 오름차순으로 페이지를 나눕니다. 이동 필터를 생략하면 estimatedTravelMinutes는 null입니다. maxDurationMinutes는 장소 체류시간이며, 연령·체류시간 필터는 추천 검토가 끝난 장소만 포함합니다. ' +
+      routeFilter,
     'PlacePage',
     {
-      503: 'TRANSIT_NOT_CONFIGURED: KAKAO_REST_API_KEY 미설정, TRANSIT_UNAVAILABLE: 경로 조회 실패·시간 초과·호출 속도 제한, TRANSIT_BUSY: 요청 대기 한도 초과, TRANSIT_QUOTA_EXCEEDED: 서버 일일 호출 예산 또는 카카오 쿼터 소진. 자동 반복 재시도 금지',
+      503: 'TRANSIT_NOT_CONFIGURED: 선택한 경로 제공자 키 미설정, TRANSIT_UNAVAILABLE: 경로 조회 실패·시간 초과·호출 속도 제한, TRANSIT_BUSY: 요청 대기 한도 초과, TRANSIT_QUOTA_EXCEEDED: 서버 일일 호출 예산 또는 카카오 쿼터 소진. 자동 반복 재시도 금지',
       404: 'STATION_NOT_FOUND: 기준역 없음',
     },
   ],
@@ -469,7 +481,8 @@ export const operationContracts: Record<string, OperationContract> = {
   ],
   OutingsController_recommend: [
     '아이 기준 장소 추천',
-    'childId가 필수이며 월령은 저장된 생년월일로 서버에서 계산합니다. ageMonths 입력은 허용하지 않습니다. originStationId와 maxTravelMinutes=30/60/90을 함께 보내 도보 포함 최소 총 이동시간으로 필터한 뒤 페이지를 나눕니다. 경계는 초 단위(1800 포함·1801 제외), estimatedTravelMinutes는 표시용 올림입니다. maxDurationMinutes는 장소 체류시간으로 유지합니다. 좌표 미확인·경로 없음은 제외하고 공급자 실패는 503입니다. 현재 조사 장소는 입장·시간 조건 검토 중이므로 빈 items와 검토 사유가 반환될 수 있습니다. liveProviderConnected는 외부 장소 카탈로그 연결 여부이며 대중교통 연결 상태를 뜻하지 않습니다.',
+    'childId가 필수이며 월령은 저장된 생년월일로 서버에서 계산합니다. ageMonths 입력은 허용하지 않습니다. 검토가 끝난 장소가 없으면 빈 items와 검토 사유를 반환할 수 있습니다. liveProviderConnected는 외부 장소 카탈로그 연결 여부입니다. maxDurationMinutes로 장소 체류시간을 제한할 수 있습니다. ' +
+      routeFilter,
     'PlaceRecommendations',
     {
       503: 'TRANSIT_NOT_CONFIGURED 또는 TRANSIT_UNAVAILABLE 또는 TRANSIT_BUSY 또는 TRANSIT_QUOTA_EXCEEDED. 카카오 경로 응답은 private, no-store이며 다음 검색에 재사용하거나 저장하지 않습니다.',
