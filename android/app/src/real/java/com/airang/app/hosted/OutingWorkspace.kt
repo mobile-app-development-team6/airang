@@ -1,11 +1,9 @@
 package com.airang.app.hosted
 
-import android.content.Context
 import android.net.Uri
-import androidx.core.content.edit
 import java.time.LocalDate
-import com.airang.app.domain.OutingConditions
 import androidx.compose.runtime.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
@@ -48,27 +46,43 @@ internal class PlacePages {
     val emptyReason get() = current?.reason
     private var query = ""
 
-    fun previous() { if (index > 0) index-- }
+    private var generation = 0
 
-    suspend fun first(path: String, get: suspend (String) -> JSONObject) = load(path, false, get)
-    suspend fun next(get: suspend (String) -> JSONObject) = load(query, true, get)
+    fun clear() {
+        generation++
+        pages.clear()
+        index = 0
+        query = ""
+    }
 
-    private suspend fun load(path: String, more: Boolean, get: suspend (String) -> JSONObject) {
-        if (more && index < pages.lastIndex) { index++; return }
-        if (path != query) {
-            pages.clear()
-            index = 0
-            query = path
-        }
+    fun previous() {
+        if (index > 0) { generation++; index-- }
+    }
+
+    suspend fun first(path: String, get: suspend (String) -> JSONObject) {
+        clear()
+        query = path
+        load(false, get)
+    }
+
+    suspend fun next(get: suspend (String) -> JSONObject) {
+        if (index < pages.lastIndex) { generation++; index++; return }
+        if (current?.next != null) load(true, get)
+    }
+
+    private suspend fun load(more: Boolean, get: suspend (String) -> JSONObject) {
+        val version = ++generation
         val cursor = if (more) current?.next ?: return else null
-        val response = get(if (cursor == null) path else "$path&cursor=${Uri.encode(cursor)}")
+        val response = try { get(if (cursor == null) query else "$query&cursor=${Uri.encode(cursor)}") }
+        catch (e: CancellationException) { throw e }
+        catch (e: Exception) { if (version != generation) return else throw e }
+        if (version != generation) return
         val rows = response.getJSONArray("items").rows()
         val next = response.textOrNull("nextCursor")?.takeUnless { it == cursor }
         if (more && rows.isEmpty() && next == null) {
             pages[index] = pages[index].copy(next = null)
             return
         }
-        if (!more) pages.clear()
         pages.add(Page(rows, next, response.textOrNull("emptyReason")))
         index = pages.lastIndex
     }
@@ -96,15 +110,16 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
     val mine = ServerList()
     var place by mutableStateOf<JSONObject?>(null)
     var child by mutableStateOf(f.family.children.firstOrNull()?.id.orEmpty())
-    private val prefs = f.context.getSharedPreferences("hosted-account-ui", Context.MODE_PRIVATE)
-    private val originKey = "${f.user}/${f.family.family.id}/outing-stations"
-    private val savedOrigins = JSONObject(prefs.getString(originKey, "{}") ?: "{}")
-    var stations by mutableStateOf(savedOrigins.keys().asSequence().sorted().toList())
+    val transit = TransitStationSearch(f, ::invalidateCatalog)
+    var neighborhood by mutableStateOf("")
+    var district by mutableStateOf("")
         private set
-    var station by mutableStateOf(prefs.getString("$originKey/selected", "").orEmpty())
+    var placeError by mutableStateOf<String?>(null)
         private set
-    var neighborhood by mutableStateOf(savedOrigins.optJSONObject(station)?.optString("neighborhood").orEmpty())
-    var district by mutableStateOf(savedOrigins.optJSONObject(station)?.optString("district").orEmpty())
+    var canRetryPlaces by mutableStateOf(false)
+        private set
+    private var failedNext = false
+    private var filteredByTravel = false
     var areas by mutableStateOf<List<JSONObject>?>(null)
     var recommended by mutableStateOf(false)
         private set
@@ -121,50 +136,105 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
     var preview by mutableStateOf<JSONObject?>(null)
 
     fun conditions() {
+        invalidateCatalog()
         browsingReviewArea = false
         f.screen = "outingConditions"
         if (areas == null) f.request { areas = f.get("places/areas").getJSONArray("items").rows() }
     }
 
-    fun nextPage() = f.request { places.next(f::get) }
+    private fun invalidateCatalog() {
+        catalog.clear()
+        placeError = null
+        canRetryPlaces = false
+        failedNext = false
+    }
 
-    fun search(matches: Boolean) = f.request {
-        browsingReviewArea = false
-        recommended = matches
-        val path = buildString {
-            if (matches) append("${f.familyPath}/place-recommendations?childId=$child&limit=3")
-            else append("places?limit=6")
-            if (neighborhood.isNotBlank()) append("&neighborhood=${Uri.encode(neighborhood.trim())}")
-            if (district.isNotBlank()) append("&district=${Uri.encode(district)}")
+    /** Route estimates belong to the visible search; returning from detail requests a new result. */
+    fun leaveResults() {
+        if (filteredByTravel) {
+            catalog.clear()
+            failedNext = false
+            // A quota or configuration failure still applies after the user returns from a place.
+            if (canRetryPlaces) placeError = null
+            canRetryPlaces = false
         }
-        places.first(path, f::get)
-        f.screen = "places"
     }
 
-    fun addStation(input: String) {
-        val name = OutingConditions.stationName(input) ?: return
-        val existing = stations.firstOrNull { it.equals(name, ignoreCase = true) }
-        if (existing != null) { selectStation(existing); return }
-        savedOrigins.put(name, json("district" to district, "neighborhood" to neighborhood))
-        stations = savedOrigins.keys().asSequence().sorted().toList()
-        station = name
-        prefs.edit { putString(originKey, savedOrigins.toString()); putString("$originKey/selected", name) }
+    fun returnToResults() {
+        f.screen = "places"
+        if (!browsingReviewArea && filteredByTravel && catalog.items == null && placeError == null) search(recommended)
     }
-    fun selectStation(name: String) {
-        val origin = savedOrigins.optJSONObject(name) ?: return
-        station = name
-        prefs.edit { putString("$originKey/selected", name) }
-        district = origin.getString("district")
-        neighborhood = origin.getString("neighborhood")
-        if (f.screen != "outingConditions") search(recommended)
+
+    fun previousPage() {
+        places.previous()
+        if (canRetryPlaces) placeError = null
+        canRetryPlaces = false
+        failedNext = false
+    }
+
+    fun nextPage() = f.request {
+        if (placeError != null && !canRetryPlaces) return@request
+        if (browsingReviewArea) neighborhoodPlaces.next(f::get)
+        else readCatalog(more = true) { catalog.next(f::get) }
+    }
+
+    fun retryPlaces() {
+        if (!canRetryPlaces) return
+        if (failedNext) nextPage() else search(recommended)
+    }
+
+    fun search(matches: Boolean) {
+        if (!transit.canSearch || (matches && child.isBlank())) return
+        f.request {
+            browsingReviewArea = false
+            recommended = matches
+            val station = transit.selected
+            filteredByTravel = station != null
+            val path = buildString {
+                if (matches) append("${f.familyPath}/place-recommendations?childId=${Uri.encode(child)}&limit=3")
+                else append("places?limit=6")
+                if (neighborhood.isNotBlank()) append("&neighborhood=${Uri.encode(neighborhood.trim())}")
+                if (district.isNotBlank()) append("&district=${Uri.encode(district)}")
+                if (station != null) append("&originStationId=${Uri.encode(station.id)}&maxTravelMinutes=${transit.minutes}")
+            }
+            f.screen = "places"
+            readCatalog(more = false) { catalog.first(path, f::get) }
+        }
+    }
+
+    private suspend fun readCatalog(more: Boolean, load: suspend () -> Unit) {
+        placeError = null
+        canRetryPlaces = false
+        failedNext = false
+        try {
+            load()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is ApiError && e.code == "SESSION_EXPIRED") throw e
+            if (e is ApiError && e.code in setOf("STATION_NOT_FOUND", "INVALID_STATION_ID")) {
+                transit.invalidateSelection()
+                f.screen = "outingConditions"
+                return
+            }
+            failedNext = more
+            val code = (e as? ApiError)?.code
+            canRetryPlaces = code !in setOf("TRANSIT_QUOTA_EXCEEDED", "TRANSIT_NOT_CONFIGURED")
+            placeError = when (code) {
+                "TRANSIT_NOT_CONFIGURED" -> "이동시간 조회를 준비 중이에요. 지역만 선택해 장소를 찾아볼 수 있어요."
+                "TRANSIT_BUSY" -> "이동시간을 조회하는 사람이 많아요. 잠시 후 다시 시도해주세요."
+                "TRANSIT_UNAVAILABLE" -> "대중교통 경로를 불러오지 못했어요. 잠시 후 다시 시도해주세요."
+                "TRANSIT_QUOTA_EXCEEDED" -> "현재 이동시간 조회 한도를 모두 사용했어요. 나중에 다시 시도하거나 지역만 선택해주세요."
+                else -> errorText(e)
+            }
+        }
     }
 
     private fun changeArea(region: String, local: String) {
-        station = ""
-        prefs.edit { remove("$originKey/selected") }
+        invalidateCatalog()
         district = region
         neighborhood = local
-        if (f.screen != "outingConditions") search(false)
+        if (f.screen == "places" && !browsingReviewArea) search(recommended)
     }
     fun area(value: String) = changeArea(value, "")
     fun neighborhood(value: String) = changeArea(district, value)
@@ -271,6 +341,7 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
     fun reviewAreaPlaces() = f.request {
         val area = checkNotNull(publicReview).getString("neighborhood")
         val field = if (area.endsWith("구") || area.endsWith("군")) "district" else "neighborhood"
+        invalidateCatalog()
         neighborhoodPlaces.first("places?limit=6&$field=${Uri.encode(area)}", f::get)
         browsingReviewArea = true
         f.screen = "places"

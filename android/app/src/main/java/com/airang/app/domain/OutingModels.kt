@@ -12,14 +12,14 @@ enum class OutingScreen(val specId: String, val title: String, val nodeId: Strin
 }
 
 data class OutingConditions(val station: String = "상도역", val minutes: Int = 60, val space: String = "실내", val stroller: Boolean = true) {
-    val valid get() = stationName(station) == station && minutes in listOf(30,60,90) && space in listOf("실내","실외","무관")
-    val summary get() = "$station · ${if (station !in stations) "이동시간 미확인" else if (minutes == 60) "1시간" else "${minutes}분"} · $space" + if (stroller) " · 유모차" else ""
+    val valid get() = demoStations.any { it.name == station } && minutes in listOf(30, 60, 90) && space in listOf("실내", "실외", "무관")
+    val summary get() = "$station · ${if (minutes == 60) "1시간" else "${minutes}분"} · $space" + if (stroller) " · 유모차" else ""
     companion object {
-        val stations = listOf("상도역", "서울역", "강남역")
-        fun stationName(input: String): String? {
-            val name = input.trim().removeSuffix("역").trimEnd()
-            return name.takeIf { it.isNotBlank() && it.length < 30 && it.none(Char::isISOControl) }?.plus("역")
-        }
+        internal val demoStations = listOf(
+            OutingStation("demo-sangdo", "상도역", "7호선"),
+            OutingStation("demo-seoul", "서울역", "1호선"),
+            OutingStation("demo-gangnam", "강남역", "2호선"),
+        )
     }
 }
 
@@ -65,7 +65,7 @@ data class OutingReader(val screen: OutingScreen? = null, val conditions: Outing
     val drafts: Map<String,OutingDraft> = emptyMap(), val previews: Map<String,OutingPreview> = emptyMap(),
     val filter: ReviewFilter = ReviewFilter(), val selectedReview: String = "", val favoritesOnly: Boolean = false,
     val helpful: Set<String> = emptySet(), val reports: Map<String,String> = emptyMap(),
-    val reportDrafts: Map<String,String> = emptyMap(), val addedStations: List<String> = emptyList()) {
+    val reportDrafts: Map<String,String> = emptyMap()) {
     val draft get() = drafts[selectedPlace]
     val preview get() = draft?.let { previews[it.id] }
 }
@@ -77,7 +77,7 @@ object OutingRules {
         val start = today.minusDays(55).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val end = today.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val recent = records.filter { it.kind == "나들이" && it.createdAt in start until end }
-        val ranked = places.filter { age in it.minAge..it.maxAge && (c.station !in OutingConditions.stations || (it.travel[c.station] ?: Int.MAX_VALUE) <= c.minutes) &&
+        val ranked = places.filter { age in it.minAge..it.maxAge && ((it.travel[c.station] ?: Int.MAX_VALUE) <= c.minutes) &&
             (c.space == "무관" || it.space == c.space) && (!c.stroller || it.stroller == true) }
             .sortedBy { p -> recent.filter { it.placeId == p.id }.sumOf { 10 + if(it.reaction == "아쉬워요") 10 else 0 } }
         val diverse = ranked.distinctBy { it.type }.take(3)

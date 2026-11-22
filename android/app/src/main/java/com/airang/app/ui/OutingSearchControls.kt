@@ -1,67 +1,135 @@
 package com.airang.app.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.airang.app.domain.OutingScreen
-import com.airang.app.domain.OutingConditions
+import com.airang.app.domain.OutingStation
 
-@Composable internal fun StationPicker(stations: List<String>, selected: String, enabled: Boolean,
-    addHint: String, select: (String) -> Unit, add: (String) -> Unit) {
-    var menu by remember { mutableStateOf(false) }
-    var adding by rememberSaveable { mutableStateOf(false) }
-    var input by rememberSaveable { mutableStateOf("") }
-    AText("출발 기준역", 14, true)
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.weight(1f)) {
-            Box(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(12.dp))
-                .clickable(enabled = enabled && stations.isNotEmpty(), role = Role.DropdownList) { menu = true }
-                .heightIn(min = 52.dp).padding(14.dp)) {
-                AText(selected.ifEmpty { "기준역 선택" })
-            }
-            DropdownMenu(menu, { menu = false }) {
-                stations.forEach { station -> DropdownMenuItem(text = { AText(station) }, onClick = { menu = false; select(station) }) }
-            }
+@Composable internal fun OutingSearchIntro() {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            AText("주말에는\n어디로 가볼까요?", 26, true, modifier = Modifier.semantics { heading() })
+            AText("우리 가족에게 맞는 곳을 찾아요.", 14, color = AirangColors.Secondary)
         }
-        FilledTonalButton(
-            onClick = { input = ""; adding = true },
-            enabled = enabled,
-            modifier = Modifier.heightIn(min = 52.dp),
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.filledTonalButtonColors(
-                containerColor = lerp(AirangColors.Soft, AirangColors.Primary, 0.12f),
-                contentColor = lerp(AirangColors.Primary, AirangColors.Ink, 0.35f)
-            ),
-            border = BorderStroke(1.dp, if (enabled) AirangColors.Primary.copy(alpha = 0.22f) else AirangColors.Line),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
-        ) { AText("＋ 기준역 추가", 14, true, LocalContentColor.current) }
+        SvgAsset("outing_pin_96", 72.dp)
     }
-    if (adding) {
-        val name = OutingConditions.stationName(input)
-        val duplicate = stations.any { it.equals(name, ignoreCase = true) }
-        val hint = when {
-            duplicate -> "이미 추가한 기준역이에요."
-            input.isNotBlank() && name == null -> "역 이름을 30자 이내로 입력해주세요."
-            else -> addHint
+}
+
+@Composable internal fun StationAutocomplete(
+    query: String,
+    selected: OutingStation?,
+    options: List<OutingStation>?,
+    loading: Boolean,
+    error: String?,
+    enabled: Boolean,
+    onQueryChange: (String) -> Unit,
+    onSelect: (OutingStation) -> Unit,
+    onRetry: (() -> Unit)? = null,
+    onClear: () -> Unit = { onQueryChange("") },
+) {
+    val focus = LocalFocusManager.current
+    val shape = RoundedCornerShape(14.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        AText("출발 기준역", 15, true, modifier = Modifier.semantics { heading() })
+        OutlinedTextField(
+            value = selected?.name ?: query,
+            onValueChange = onQueryChange,
+            enabled = enabled,
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag("outing_station_input")
+                .semantics { contentDescription = "출발 기준역" },
+            textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, color = AirangColors.Ink),
+            placeholder = { AText("역 이름 검색", color = AirangColors.Muted) },
+            trailingIcon = if (query.isNotEmpty() || selected != null) ({
+                TextButton(onClick = onClear, enabled = enabled, modifier = Modifier.testTag("outing_station_clear")) {
+                    AText("지우기", 12, color = AirangColors.Primary)
+                }
+            }) else null,
+            shape = shape,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = Color.White, unfocusedContainerColor = Color.White,
+                focusedBorderColor = AirangColors.Primary, unfocusedBorderColor = AirangColors.Line,
+            ),
+        )
+        if (selected == null && !loading && error == null && !options.isNullOrEmpty()) {
+            // A bounded list stays anchored below the editable field while the keyboard is open.
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 204.dp).clip(shape)
+                .background(Color.White).testTag("outing_station_options")) {
+                items(options, key = { it.id }) { option ->
+                    Column(Modifier.fillMaxWidth()
+                        .clickable(enabled = enabled, role = Role.Button) {
+                            onSelect(option)
+                            focus.clearFocus()
+                        }
+                        .testTag("outing_station_${option.id}")
+                        .heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        AText(option.name, 14, true)
+                        AText(option.line, 12, color = AirangColors.Secondary)
+                    }
+                    HorizontalDivider(color = AirangColors.Line)
+                }
+            }
+        } else {
+            val status = when {
+                error != null -> error
+                loading -> "역 정보를 확인하고 있어요."
+                selected != null -> selected.line
+                options?.isEmpty() == true && query.trim().length >= 2 ->
+                    "검색 결과가 없어요. 역 이름을 확인해주세요."
+                else -> "역 이름을 두 글자 이상 입력하고 노선을 골라주세요."
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()) {
+                if (loading) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                AText(status, 12, color = if (selected != null) AirangColors.Primary else AirangColors.Secondary,
+                    modifier = Modifier.weight(1f)
+                        .testTag(if (selected != null) "outing_station_selected" else "outing_station_status")
+                        .semantics { liveRegion = LiveRegionMode.Polite })
+                if (error != null && onRetry != null) LinkButton("다시 시도", onRetry, enabled = enabled)
+            }
         }
-        AlertDialog(onDismissRequest = { adding = false }, title = { AText("출발 기준역 추가", 18, true) },
-            text = { AirangField("역 이름", input, { input = it }, hint, singleLine = true,
-                error = duplicate || (input.isNotBlank() && name == null), placeholder = "예: 사당역") },
-            confirmButton = { TextButton(enabled = enabled && name != null && !duplicate, onClick = {
-                name?.let(add); adding = false
-            }) { AText("추가") } }, dismissButton = { TextButton(onClick = { adding = false }) { AText("취소") } })
+    }
+}
+
+@Composable internal fun TravelTimePicker(minutes: Int, enabled: Boolean, select: (Int) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        AText("이동할 수 있는 시간", 15, true, modifier = Modifier.semantics { heading() })
+        Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(30, 60, 90).forEach { value ->
+                val active = enabled && value == minutes
+                val label = if (value == 60) "1시간" else "${value}분"
+                Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
+                    .background(if (!enabled) AirangColors.Line else if (active) AirangColors.Soft else Color.White)
+                    .selectable(selected = active, enabled = enabled, role = Role.RadioButton) { select(value) }
+                    .testTag("outing_travel_$value").padding(vertical = 12.dp, horizontal = 4.dp),
+                    contentAlignment = Alignment.Center) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (active) AText("✓ ", 14, true, AirangColors.Primary, Modifier.clearAndSetSemantics {})
+                        AText(label, 14, active, if (active) AirangColors.Primary else AirangColors.Secondary,
+                            align = TextAlign.Center)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -90,11 +158,21 @@ import com.airang.app.domain.OutingConditions
 
 @Composable internal fun OutingAreaPicker(label: String, values: List<String>, current: String, enabled: Boolean, select: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
-    AText(label, 14, true)
-    Box {
-        OutlinedButton(onClick = { expanded = true }, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text(current) }
-        DropdownMenu(expanded, { expanded = false }) {
-            values.forEach { value -> DropdownMenuItem(text = { AText(value) }, onClick = { expanded = false; select(value) }) }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        AText(label, 14, true)
+        Box {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White)
+                .clickable(enabled = enabled, role = Role.DropdownList) { expanded = true }
+                .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                AText(current, modifier = Modifier.weight(1f))
+                AText("▾", color = AirangColors.Primary, modifier = Modifier.clearAndSetSemantics {})
+            }
+            DropdownMenu(expanded, { expanded = false }) {
+                values.forEach { value ->
+                    DropdownMenuItem(text = { AText(value) }, onClick = { expanded = false; select(value) })
+                }
+            }
         }
     }
 }

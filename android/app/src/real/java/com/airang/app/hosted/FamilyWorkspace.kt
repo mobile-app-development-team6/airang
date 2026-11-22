@@ -33,7 +33,13 @@ internal class FamilyWorkspace(val context: Context, val family: FamilyDetails, 
     val outings = OutingWorkspace(this)
     val sharedPlaces = MyServices(api,request,family.family.id)
     val familyPath = "families/${family.family.id}"
-    var screen by mutableStateOf("home")
+    private var currentScreen by mutableStateOf("home")
+    var screen: String
+        get() = currentScreen
+        set(value) {
+            if (currentScreen == "places" && value != currentScreen) outings.leaveResults()
+            currentScreen = value
+        }
     var dashboard by mutableStateOf<JSONObject?>(null)
     var report by mutableStateOf<JSONObject?>(null)
     var week by mutableStateOf(LocalDate.now(korea))
@@ -236,7 +242,7 @@ internal class FamilyWorkspace(val context: Context, val family: FamilyDetails, 
             }
             "places" -> if (outings.browsingReviewArea) screen = "public" else outings.conditions()
             "community", "familyFavorites" -> outings.conditions()
-            "place" -> if (outings.placeFromFavorite) close() else screen = "places"
+            "place" -> if (outings.placeFromFavorite) close() else outings.returnToResults()
             "visit" -> {
                 finishEntry()
                 if (resumedFromList) close() else screen = if (outings.place == null) "outingConditions" else "place"
