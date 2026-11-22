@@ -45,22 +45,31 @@ class OutingFlowTest {
         val eligibleTypes=DemoOutingCatalog.all.filter { it.minAge<=2 && it.travel.getValue("상도역")<=30 && it.stroller==true && it.space=="실내" }.distinctBy { it.type }.size
         assertEquals(minOf(3,eligibleTypes),results.take(3).distinctBy { it.type }.size)
     }
-    @Test fun customStationAndPageSurviveReturningFromDetail() {
+    @Test fun onlyASelectedDemoStationCanSearchAndPagingSurvivesDetail() {
         val disk = OutingMemory()
+        disk.value = OutingLibrary(readers = mapOf("me" to OutingReader(screen = OutingScreen.RESULTS,
+            conditions = OutingConditions(station = "예전 별칭"))))
         val vm = model(disk)
-        vm.open()
-        vm.addStation("  사당 ")
-        vm.addStation("사당역")
-        vm.addStation(" ")
+        assertEquals(OutingScreen.CONDITIONS, vm.state.value.screen)
+        vm.editStation("없는역")
+        vm.search(); settle()
+        assertEquals(OutingScreen.CONDITIONS, vm.state.value.screen)
+        assertTrue(vm.state.value.places.isEmpty())
+        vm.editStation("상도역")
+        vm.search(); settle()
+        assertEquals(OutingScreen.CONDITIONS, vm.state.value.screen)
+        val station = OutingConditions.demoStations.first()
+        vm.selectStation(station)
+        vm.conditions { it.copy(minutes = 90, stroller = false, space = "무관") }
         settle()
-        assertEquals(listOf("사당역"), disk.value.readers.getValue("me").addedStations)
+        assertEquals(station.name, disk.value.readers.getValue("me").conditions.station)
         vm.search(); settle()
         val first = vm.state.value.visiblePlaces
         assertEquals(3, first.size)
         vm.changePage(1)
         val second = vm.state.value.visiblePlaces
         assertTrue(first.none { it in second })
-        assertTrue(second.all { it.travel["사당역"] == null })
+        assertTrue(second.isNotEmpty() && second.all { it.travel.getValue(station.name) <= 90 })
         vm.openPlace(second.first().id); settle()
         vm.back(); settle()
         assertEquals(second, vm.state.value.visiblePlaces)

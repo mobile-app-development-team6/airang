@@ -496,6 +496,7 @@ internal class HostedAccountModel(
     fun form(value: String?) {
         if (state.value.busy && !interruptRead()) return
         val origin = state.value.form
+        if (origin == "desk" && value != "desk") desk?.outings?.leaveResults()
         if (value == "household" && origin in listOf(null, "my", "together")) householdOrigin = origin
         if (value == "profile") profileOrigin = if (origin == "settings") "settings" else "my"
         if (value?.startsWith("child/") == true || value?.startsWith("supply/") == true) editorOrigin = origin

@@ -16,7 +16,7 @@ data class OutingState(val reader:OutingReader=OutingReader(), val favorites:Set
     val initializing:Boolean=true, val loading:Boolean=false, val busy:Boolean=false, val ready:Boolean=false,
     val error:String?=null, val message:String?=null, val places:List<OutingPlace> = emptyList(),
     val place:OutingPlace?=null, val reviews:List<OutingReview> = emptyList(), val review:OutingReview?=null,
-    val dialog:String?=null, val childName:String="", val age:Int=4, val page:Int=0) {
+    val stationInput: String? = null, val dialog:String?=null, val childName:String="", val age:Int=4, val page:Int=0) {
     val screen get()=reader.screen
     val lastPage get() = (places.size - 1).coerceAtLeast(0) / 3
     val visiblePlaces get() = places.drop(page * 3).take(3)
@@ -58,6 +58,10 @@ class OutingViewModel(private val repository:OutingRepository, private val recor
         update { it.copy(initializing=true,loading=true,error=null) }
         viewModelScope.launch { try {
             val all=repository.load();var reader=all.readers[family.userId] ?: OutingReader()
+            if (OutingConditions.demoStations.none { it.name == reader.conditions.station }) {
+                val screen = if (reader.screen == OutingScreen.RESULTS && !reader.favoritesOnly) OutingScreen.CONDITIONS else reader.screen
+                reader = reader.copy(screen = screen, conditions = reader.conditions.copy(station = ""))
+            }
             if(closedDuringLoad) reader=reader.copy(screen=null) else if(requestedOpen) reader=reader.copy(screen=OutingScreen.CONDITIONS)
             favoriteStore?.importLegacy(ActivityType.OUTING, all.favorites)
             val ids = favoriteStore?.entries?.value?.filter { it.type == ActivityType.OUTING }?.map { it.id }?.toSet() ?: all.favorites
@@ -67,20 +71,19 @@ class OutingViewModel(private val repository:OutingRepository, private val recor
     }
     fun syncFamily(value:FamilyPlayContext) { family=value;update { it.copy(childName=value.child.name,age=value.child.age()) } }
     fun conditions(change:(OutingConditions)->OutingConditions) = edit { it.copy(conditions=change(it.conditions)) }
-    fun addStation(input: String) {
-        val name = OutingConditions.stationName(input) ?: return
-        edit { reader ->
-            val known = OutingConditions.stations + reader.addedStations
-            val existing = known.firstOrNull { it.equals(name, ignoreCase = true) }
-            reader.copy(addedStations = if (existing == null) reader.addedStations + name else reader.addedStations,
-                conditions = reader.conditions.copy(station = existing ?: name))
-        }
+    fun editStation(input: String) {
+        update { it.copy(stationInput = input.take(80), error = null, message = null) }
+    }
+    internal fun selectStation(station: OutingStation) {
+        if (station !in OutingConditions.demoStations) return
+        conditions { it.copy(station = station.name) }
+        update { it.copy(stationInput = null) }
     }
     fun changePage(number: Int) = update { it.copy(page = number.coerceIn(0, it.lastPage)) }
     fun show(screen:OutingScreen?) {
         if(state.value.busy) return
         if (!state.value.ready && screen==null) { requestedOpen=false;closedDuringLoad=true }
-        query?.cancel();update { it.copy(loading=false,dialog=null,error=null,message=null) }
+        query?.cancel();update { it.copy(loading=false,dialog=null,error=null,message=null,stationInput=null) }
         if (state.value.ready) edit { it.copy(screen=screen) } else update { it.copy(reader=it.reader.copy(screen=screen)) }
     }
     fun open() {
@@ -112,7 +115,7 @@ class OutingViewModel(private val repository:OutingRepository, private val recor
     }
     fun search(favorites:Boolean=false) {
         if(!state.value.ready || state.value.busy) return
-        if(!favorites && !state.value.reader.conditions.valid) { message("출발 기준역과 이동 조건을 선택해주세요.");return }
+        if(!favorites && (!state.value.reader.conditions.valid || state.value.stationInput != null)) { message("출발 기준역과 이동 조건을 선택해주세요.");return }
         edit { it.copy(screen=OutingScreen.RESULTS,favoritesOnly=favorites) };update { it.copy(places=emptyList(),page=0) };recommend()
     }
     private fun recommend() {

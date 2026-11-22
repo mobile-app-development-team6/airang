@@ -100,7 +100,7 @@ class HostedFamilyServicesTest {
                 waitFor("이번 주, 함께한 순간")
                 openTab("함께하기")
                 click("장소와 후기 둘러보기")
-                tapEnabled("우리 가족 장소 찾기")
+                tapEnabled("지역으로 장소 찾기")
                 tapEnabled("이 장소 자세히 보기")
                 captureOuting("OT-03")
                 tapEnabled("다녀왔어요 · 기록 남기기")
@@ -215,7 +215,8 @@ class HostedFamilyServicesTest {
                 assertTrue(f.my.items!!.isEmpty())
             }
             f.outings.search(true)
-            f.outings.neighborhood = "없는지역"
+            f.outings.conditions()
+            f.outings.neighborhood("없는지역")
             f.outings.search(false)
             assertTrue(f.outings.places.items!!.isEmpty())
             f.outings.community()

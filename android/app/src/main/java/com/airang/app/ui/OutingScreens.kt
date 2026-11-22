@@ -83,13 +83,15 @@ import java.time.LocalDate
     val r=s.reader;val p=s.place
     when(s.screen) {
         OutingScreen.CONDITIONS -> {
-            Intro("주말에는\n어디로 가볼까요?","우리 가족에게 맞는 곳을 찾아요.")
-            StationPicker(OutingConditions.stations + r.addedStations, r.conditions.station, !s.busy,
-                "이 기기에 기준역을 저장해요.", { name -> vm.conditions { it.copy(station = name) } }, vm::addStation)
-            val knownTravel = r.conditions.station in OutingConditions.stations
-            AText(if (knownTravel) "현재 위치 대신 기준역을 골라요." else "추가한 역은 예시 이동시간이 없어 연령·공간·유모차 조건으로 찾아요.", 11, color = AirangColors.Muted)
-            if (knownTravel)
-            Choices(listOf("30분","1시간","90분"),if(r.conditions.minutes==60) "1시간" else "${r.conditions.minutes}분",{ value -> vm.conditions { it.copy(minutes=when(value) { "1시간"->60;"30분"->30;else->90 }) } },"이동할 수 있는 시간")
+            OutingSearchIntro()
+            val selected = OutingConditions.demoStations.find { s.stationInput == null && it.name == r.conditions.station }
+            val query = s.stationInput ?: selected?.name.orEmpty()
+            val key = query.trim()
+            val options = if (key.length >= 2) OutingConditions.demoStations.filter { key in it.name } else null
+            StationAutocomplete(query, selected, options, loading = false, error = null, enabled = !s.busy,
+                onQueryChange = vm::editStation, onSelect = vm::selectStation)
+            AText("예시 기준역은 상도역·서울역·강남역이에요.", 12, color = AirangColors.Secondary)
+            TravelTimePicker(r.conditions.minutes, !s.busy) { minutes -> vm.conditions { it.copy(minutes = minutes) } }
             Choices(listOf("실내","실외","무관"),r.conditions.space,{ value -> vm.conditions { it.copy(space=value) } },"어떤 공간이 좋나요?")
             Choices(listOf("가져가요","안 가져가요"),if(r.conditions.stroller) "가져가요" else "안 가져가요",{ value -> vm.conditions { it.copy(stroller=value=="가져가요") } },"유모차를 가져가나요?")
             PrimaryButton("다른 부모들의 나들이 보기",vm::openFeed,secondary=true)
@@ -187,6 +189,7 @@ import java.time.LocalDate
     }
     if(action!=null) Column(Modifier.fillMaxWidth().background(Color.White).padding(horizontal=24.dp,vertical=16.dp)) {
         PrimaryButton(action.first,action.second,enabled=s.ready && !s.loading && !s.busy &&
+            (s.screen != OutingScreen.CONDITIONS || (s.reader.conditions.valid && s.stationInput == null)) &&
             (s.screen!=OutingScreen.MEMORY || (s.reader.draft?.error()==null && s.reader.draft!=null && s.place!=null)),loading=s.busy,tag="outing_primary")
     }
 }
