@@ -21,6 +21,26 @@ const upload =
 const activity =
   'play/story는 종류에 맞는 contentId가 필수이며 title은 보내지 않습니다. outing은 장소 contentId 또는 직접 입력한 title 중 하나를 사용합니다. memory는 title이 필수입니다. neighborhood는 outing에서만 허용됩니다. durationSeconds는 초 단위입니다. photoMediaIds는 같은 가족의 준비된 이미지 최대 5개입니다.';
 export const operationContracts: Record<string, OperationContract> = {
+  TransitController_search: [
+    '출발 기준역 검색',
+    'query에 2~80자 역 이름, limit(기본20·최대50)을 보냅니다. ODsay 지하철역 ID·역명·노선·WGS84 좌표를 반환합니다. 같은 이름·환승 노선은 ID와 line으로 선택하고 id를 originStationId로 사용하세요. 구·동 별칭이나 앱이 만든 좌표를 보내지 않습니다.',
+    'TransitStationSearch',
+    {
+      503: 'TRANSIT_NOT_CONFIGURED: ODSAY_API_KEY 미설정 또는 TRANSIT_UNAVAILABLE: 공급자 조회 실패',
+      429: '역 검색은 분당 30회로 제한됩니다.',
+    },
+  ],
+  TransitController_station: [
+    '선택한 기준역 상세 조회',
+    '역 검색의 odsay 접두사 ID(예: odsay:222)를 전달합니다. 저장한 ID는 다른 기기·서버 재시작 후에도 공급자 상세 조회로 해석됩니다. 클라이언트 좌표를 신뢰하거나 동네 이름으로 출발점을 추정하지 않습니다.',
+    'TransitStation',
+    {
+      400: 'INVALID_STATION_ID: 역 ID 형식 오류',
+      404: 'STATION_NOT_FOUND: 역 없음',
+      503: 'TRANSIT_NOT_CONFIGURED 또는 TRANSIT_UNAVAILABLE',
+      429: '역 조회 요청 횟수 초과',
+    },
+  ],
   IdentityController_options: [
     '로그인·가입 기능과 약관 조회',
     '로그인 전 기능 활성 상태와 현재 약관 문서 id·URL·버전을 조회합니다. 수업용 기본 설정에서는 문서 없이도 신규 가입이 가능합니다. AUTH_REQUIRE_POLICY_DOCUMENTS=true인 공개 모드에서 문서가 비면 신규 이메일·Google 가입만 비활성화하며 기존 로그인은 유지합니다. Google web client ID는 공개 식별자이며 비밀 키가 아닙니다.',
@@ -405,8 +425,12 @@ export const operationContracts: Record<string, OperationContract> = {
   ],
   OutingsController_list: [
     '나들이 장소 목록',
-    '공개 장소를 조회합니다. 미확인 연령·소요 시간은 null입니다. 필터 없이 목록을 볼 수 있으며 연령·시간 필터는 추천 검토가 끝난 장소만 포함합니다.',
+    '공개 장소를 조회합니다. originStationId와 maxTravelMinutes(30/60/90)는 함께 전달합니다. 역→장소의 TMAP 버스·지하철 경로 중 도보 포함 totalTime(초)의 최소값으로 필터한 뒤 UUID 오름차순 페이지를 구성합니다. 30분은 1800초 포함·1801초 제외입니다. estimatedTravelMinutes는 표시용 분 단위 올림이며 이동 필터가 없으면 null입니다. 좌표 미확인·경로 없음은 제외, 공급자 실패는 503입니다. maxDurationMinutes는 기존 장소 체류시간 조건이며 별개입니다. 연령·체류시간 필터는 추천 검토가 끝난 장소만 포함합니다.',
     'PlacePage',
+    {
+      503: 'TRANSIT_NOT_CONFIGURED: 서버 키 미설정, TRANSIT_UNAVAILABLE: 경로 조회 실패·시간 초과, TRANSIT_BUSY: 요청 대기 한도 초과',
+      404: 'STATION_NOT_FOUND: 기준역 없음',
+    },
   ],
   OutingsController_get: [
     '나들이 장소 상세',
@@ -415,8 +439,12 @@ export const operationContracts: Record<string, OperationContract> = {
   ],
   OutingsController_recommend: [
     '아이 기준 장소 추천',
-    'childId가 필수이며 월령은 저장된 생년월일로 서버에서 계산합니다. ageMonths 입력은 허용하지 않습니다. 현재 조사 장소는 입장·시간 조건 검토 중이므로 빈 items와 검토 사유가 반환될 수 있습니다.',
+    'childId가 필수이며 월령은 저장된 생년월일로 서버에서 계산합니다. ageMonths 입력은 허용하지 않습니다. originStationId와 maxTravelMinutes=30/60/90을 함께 보내 도보 포함 최소 총 이동시간으로 필터한 뒤 페이지를 나눕니다. 경계는 초 단위(1800 포함·1801 제외), estimatedTravelMinutes는 표시용 올림입니다. maxDurationMinutes는 장소 체류시간으로 유지합니다. 좌표 미확인·경로 없음은 제외하고 공급자 실패는 503입니다. 현재 조사 장소는 입장·시간 조건 검토 중이므로 빈 items와 검토 사유가 반환될 수 있습니다. liveProviderConnected는 외부 장소 카탈로그 연결 여부이며 대중교통 연결 상태를 뜻하지 않습니다.',
     'PlaceRecommendations',
+    {
+      503: 'TRANSIT_NOT_CONFIGURED 또는 TRANSIT_UNAVAILABLE 또는 TRANSIT_BUSY',
+      404: '가족·아이 접근 권한 없음 또는 STATION_NOT_FOUND',
+    },
   ],
   OutingsController_record: [
     '나들이 완료 기록',

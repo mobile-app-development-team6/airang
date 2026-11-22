@@ -61,6 +61,13 @@ export async function createApiContext(prefix = 'api', options = {}) {
     builder.overrideProvider(ConfigService).useValue(config);
     if (options.aiAdapter)
       builder.overrideProvider(AI_ADAPTER).useValue(options.aiAdapter);
+    if (options.transitProvider)
+      builder
+        .overrideProvider(
+          (await import('../../dist/transit/transit.types.js'))
+            .TRANSIT_PROVIDER,
+        )
+        .useValue(options.transitProvider);
     if (options.googleIdentity)
       builder
         .overrideProvider(

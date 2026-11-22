@@ -479,8 +479,47 @@ export const responseSchemas: Record<string, SchemaObject> = {
       ...catalog,
       kind: { ...text('장소 콘텐츠', 'place'), enum: ['place'] },
       details: ref('PlaceDetails'),
+      estimatedTravelMinutes: nullable(
+        integer(
+          '기준역에서 도보 포함 최소 총 이동시간을 분 단위 올림. 이동 필터 없으면 null; 필터 판정은 초 단위',
+          30,
+        ),
+      ),
     },
     '장소. 확인되지 않은 연령·시간·요금은 추정하지 않습니다.',
+    [...Object.keys(catalog), 'details'],
+  ),
+  TransitStation: object(
+    {
+      id: text(
+        '공급자 접두사가 포함된 역 ID; originStationId로 전달',
+        'odsay:222',
+      ),
+      name: text('역 이름', '예시역'),
+      line: text(
+        '선택한 역의 노선명; 환승 노선은 별도 ID일 수 있음',
+        '예시노선',
+      ),
+      longitude: {
+        type: 'number',
+        minimum: -180,
+        maximum: 180,
+        example: 127.027,
+        description: 'WGS84 역 경도',
+      },
+      latitude: {
+        type: 'number',
+        minimum: -90,
+        maximum: 90,
+        example: 37.497,
+        description: 'WGS84 역 위도',
+      },
+    },
+    '정확한 출발 좌표를 가진 역; 동네 별칭과 다릅니다.',
+  ),
+  TransitStationSearch: object(
+    { items: array(ref('TransitStation')) },
+    '역 검색 결과. 같은 이름은 노선과 ID로 구분합니다.',
   ),
   CatalogPage: page('CatalogItem', true),
   PlacePage: page('Place', true),

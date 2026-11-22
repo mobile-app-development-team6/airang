@@ -75,6 +75,13 @@ export function validateEnvironment(env: Environment): Environment {
   }
 
   const aiTimeout = integer(env, 'AI_TIMEOUT_MS', AI_TIMEOUT_MS, 100, 60000);
+  for (const name of ['ODSAY_API_KEY', 'TMAP_TRANSIT_API_KEY']) {
+    if (
+      env[name] !== undefined &&
+      (typeof env[name] !== 'string' || /[\r\n]/.test(env[name] as string))
+    )
+      throw new Error(`${name} must be a single-line string`);
+  }
 
   return {
     ...env,
@@ -82,6 +89,21 @@ export function validateEnvironment(env: Environment): Environment {
     PORT: port,
     CORS_ORIGINS: corsOrigins,
     TRUST_PROXY: integer(env, 'TRUST_PROXY', 0, 0, 5),
+    TRANSIT_TIMEOUT_MS: integer(env, 'TRANSIT_TIMEOUT_MS', 3000, 100, 10000),
+    TRANSIT_SEARCH_TIMEOUT_MS: integer(
+      env,
+      'TRANSIT_SEARCH_TIMEOUT_MS',
+      15000,
+      100,
+      60000,
+    ),
+    TRANSIT_CACHE_TTL_SECONDS: integer(
+      env,
+      'TRANSIT_CACHE_TTL_SECONDS',
+      120,
+      0,
+      300,
+    ),
     AI_TIMEOUT_MS: aiTimeout,
     AI_REGISTER_TIMEOUT_MS: integer(
       env,
