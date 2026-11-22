@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
+import com.airang.app.domain.OutingTravelMode
 import com.airang.app.ui.AirangTheme
 import java.io.File
 import java.io.IOException
@@ -34,7 +35,13 @@ class HostedPlaceAreasTest {
     private val line9 = "krrail:222222222222222222222222"
     private val cursor = "11111111-1111-4111-8111-111111111111"
     private val requests = CopyOnWriteArrayList<Uri>()
-    private var stationSearch: (String) -> List<JSONObject> = { query ->
+    private val cityHallId = "place:chuncheon-hall"
+    private val cityHall = json("id" to cityHallId, "name" to "춘천시청", "address" to "강원특별자치도 춘천시 시청길 11",
+        "latitude" to 37.8813, "longitude" to 127.7298)
+    private var originSearch: (String) -> List<JSONObject> = { query ->
+        if (query == "춘천") listOf(cityHall) else emptyList()
+    }
+    private val stationSearch: (String) -> List<JSONObject> = { query ->
         if (query == "동작") listOf(station(line4, "서울 도시철도 4호선"), station(line9, "서울 도시철도 9호선")) else emptyList()
     }
     private var restore: (String) -> JSONObject = { id ->
@@ -53,7 +60,7 @@ class HostedPlaceAreasTest {
         val uri = Uri.parse("https://fixture.invalid/$path")
         requests += uri
         when (uri.path) {
-            "/places/areas" -> """{"items":[{"district":"동작구","unassignedNeighborhoodCount":0,"neighborhoods":[{"name":"상도동"}]}]}"""
+            "/transit/origins" -> json("items" to JSONArray(originSearch(requireNotNull(uri.getQueryParameter("query"))))).toString()
             "/transit/stations" -> json("items" to JSONArray(stationSearch(requireNotNull(uri.getQueryParameter("query"))))).toString()
             "/places", "/families/f/place-recommendations" -> places(uri)
             "/places/a" -> """{"id":"a","title":"첫 번째 장소","details":{}}"""
@@ -72,10 +79,10 @@ class HostedPlaceAreasTest {
         return FamilyWorkspace(context, family, actor, api, MyServices(api, request), request) {}
     }
 
-    private fun selectStation(o: OutingWorkspace) = runBlocking {
-        o.transit.edit("동작")
+    private fun selectOrigin(o: OutingWorkspace) = runBlocking {
+        o.transit.edit("춘천")
         o.transit.lookup()
-        o.transit.choose(o.transit.options!!.single { it.id == line9 })
+        o.transit.choose(o.transit.options!!.single { it.id == cityHallId })
     }
 
     @After fun cleanup() {
@@ -84,24 +91,27 @@ class HostedPlaceAreasTest {
         edit.commit()
     }
 
-    @Test fun placesAndFamilyRecommendationApplySameOfficialStationAndKeepStayDurationSeparate() {
+    @Test fun bothCatalogsApplyConfirmedOriginAndModeAndKeepStayDurationSeparate() {
         val f = workspace()
         val o = f.outings
         o.conditions()
-        o.area("동작구")
-        o.neighborhood("상도동")
-        selectStation(o)
+        selectOrigin(o)
         for ((index, minutes) in listOf(30, 60, 90).withIndex()) {
+            val mode = listOf(OutingTravelMode.TRANSIT, OutingTravelMode.CAR, OutingTravelMode.WALK)[index]
+            o.transit.setMode(mode)
             o.transit.setMinutes(minutes)
             val recommended = index == 1
             o.search(recommended)
             val first = requests.last()
             assertEquals(if (recommended) "/families/f/place-recommendations" else "/places", first.path)
             assertEquals(if (recommended) "kid" else null, first.getQueryParameter("childId"))
-            assertEquals(line9, first.getQueryParameter("originStationId"))
+            assertNull(first.getQueryParameter("originStationId"))
+            assertEquals("37.8813", first.getQueryParameter("originLatitude"))
+            assertEquals("127.7298", first.getQueryParameter("originLongitude"))
+            assertEquals(mode.wire, first.getQueryParameter("travelMode"))
             assertEquals(minutes.toString(), first.getQueryParameter("maxTravelMinutes"))
-            assertEquals("상도동", first.getQueryParameter("neighborhood"))
-            assertEquals("동작구", first.getQueryParameter("district"))
+            assertNull(first.getQueryParameter("neighborhood"))
+            assertNull(first.getQueryParameter("district"))
             assertNull(first.getQueryParameter("cursor"))
             assertNull(first.getQueryParameter("maxDurationMinutes"))
             assertEquals(0, o.places.index)
@@ -117,18 +127,22 @@ class HostedPlaceAreasTest {
         }
         val restored = workspace().outings.transit
         runBlocking { restored.lookup() }
-        assertEquals(line9, restored.selected!!.id)
+        assertNull(restored.selected)
+        assertFalse(restored.canSearch)
         assertEquals(90, restored.minutes)
-        assertEquals(line9, requests.last().lastPathSegment)
+        assertTrue(requests.none { it.path == "/places/areas" })
         assertNull(workspace("other-$user").outings.transit.selected)
-        assertFalse(prefs.all.entries.any { it.key.startsWith("$user/") && it.value.toString().contains("estimatedTravelMinutes") })
+        val saved = prefs.all.filterKeys { it.startsWith("$user/") }.values.joinToString()
+        for (privateValue in listOf("estimatedTravelMinutes", cityHallId, "시청길", "37.8813", "127.7298")) {
+            assertFalse(saved.contains(privateValue))
+        }
     }
 
     @Test fun failedNextPageAndQuotaKeepConditionsAndAnEmptyResponseRemainsDistinct() {
         val f = workspace()
         val o = f.outings
         o.conditions()
-        selectStation(o)
+        selectOrigin(o)
         o.search(false)
         val normal = places
         places = { throw IOException("offline") }
@@ -147,7 +161,7 @@ class HostedPlaceAreasTest {
             o.search(false)
             assertEquals(start + 1, requests.size)
             assertNull(o.places.items)
-            assertEquals(line9, o.transit.selected!!.id)
+            assertEquals(cityHallId, o.transit.selected!!.id)
             requireNotNull(o.placeError)
         }
         assertNotEquals(errors.first(), errors.last())
@@ -199,34 +213,76 @@ class HostedPlaceAreasTest {
         assertEquals(line9, prefs.getString(stationKey, null))
     }
 
-    @Test fun lateStationResponseCannotOverwriteNewerInput() = runBlocking {
+    @Test fun oldDeploymentSupportsConfirmedTransitStationsWithoutSilentlyChangingOtherModes() = runBlocking {
+        originSearch = { throw ApiError(404, "NOT_FOUND") }
+        val o = workspace().outings
+        o.transit.edit("동작")
+        o.transit.lookup()
+        assertEquals(listOf(line4, line9), o.transit.options.orEmpty().map { it.id })
+        o.transit.choose(o.transit.options!!.single { it.id == line9 })
+        o.search(false)
+        val legacy = requests.last()
+        assertEquals(line9, legacy.getQueryParameter("originStationId"))
+        assertEquals("60", legacy.getQueryParameter("maxTravelMinutes"))
+        assertNull(legacy.getQueryParameter("originLatitude"))
+        assertNull(legacy.getQueryParameter("travelMode"))
+        val restored = workspace().outings.transit
+        restored.lookup()
+        assertEquals(line9, restored.selected?.id)
+
+        o.transit.setMode(OutingTravelMode.CAR)
+        o.transit.edit("춘천")
+        val stationCalls = requests.count { it.path == "/transit/stations" }
+        val placeCalls = requests.count { it.path == "/places" }
+        o.transit.lookup()
+        o.search(false)
+        assertFalse(o.transit.canSearch)
+        assertEquals(stationCalls, requests.count { it.path == "/transit/stations" })
+        assertEquals(placeCalls, requests.count { it.path == "/places" })
+    }
+
+    @Test fun transientOriginFailureRemainsRetryableWithoutSwitchingToStationSearch() = runBlocking {
+        originSearch = { throw IOException("offline") }
+        val o = workspace().outings
+        o.transit.edit("춘천")
+        o.transit.lookup()
+        assertTrue(o.transit.canRetry)
+        assertFalse(o.transit.canSearch)
+        assertTrue(requests.none { it.path == "/transit/stations" })
+        originSearch = { listOf(cityHall) }
+        o.transit.retry()
+        o.transit.lookup()
+        assertEquals(cityHallId, o.transit.options!!.single().id)
+    }
+
+    @Test fun lateOriginResponseCannotOverwriteNewerInput() = runBlocking {
         val o = workspace().outings
         val entered = CountDownLatch(1)
         val release = CountDownLatch(1)
-        stationSearch = { query ->
+        originSearch = { query ->
             if (query == "사당") {
                 entered.countDown()
                 check(release.await(10, TimeUnit.SECONDS))
-                listOf(station(line4, "서울 도시철도 4호선"))
-            } else listOf(station(line9, "서울 도시철도 9호선"))
+                listOf(JSONObject(cityHall.toString()).put("id", "old-location"))
+            } else listOf(cityHall)
         }
         o.transit.edit("사당")
         val older = async(Dispatchers.Default) { o.transit.lookup() }
         try {
             assertTrue(entered.await(6, TimeUnit.SECONDS))
-            o.transit.edit("동작")
+            o.transit.edit("춘천")
             o.transit.lookup()
         } finally { release.countDown() }
         older.await()
-        assertEquals("동작", o.transit.query)
-        assertEquals(listOf(line9), o.transit.options!!.map { it.id })
+        assertEquals("춘천", o.transit.query)
+        assertEquals(listOf(cityHallId), o.transit.options!!.map { it.id })
         assertFalse(o.transit.canSearch)
     }
 
     @Test fun slowPlacePageCannotReplaceNewFiltersOrTheirEmptyResult() = runBlocking {
         val o = workspace().outings
         o.conditions()
-        selectStation(o)
+        selectOrigin(o)
         val entered = CountDownLatch(1)
         val release = CountDownLatch(1)
         val normal = places
@@ -250,9 +306,10 @@ class HostedPlaceAreasTest {
         assertNull(o.placeError)
         o.conditions()
         o.transit.clear()
+        val before = requests.size
         o.search(false)
-        assertNull(requests.last().getQueryParameter("originStationId"))
-        assertNull(requests.last().getQueryParameter("maxTravelMinutes"))
+        o.search(true)
+        assertEquals(before, requests.size)
     }
 
     private fun capture(name: String, screen: String) {
@@ -262,29 +319,35 @@ class HostedPlaceAreasTest {
         }
     }
 
-    @Test fun dropdownRequiresAnOfficialStationAndShowsServerTravelMinutes() {
+    @Test fun modeAndTimePrecedeAConfirmedAddressAndResultsShowTheSelectedMode() {
         val f = workspace()
         f.outings.conditions()
         compose.setContent { AirangTheme { HostedOutingSearch(f, false, null) {} } }
         capture("conditions", "OT-01")
-        val field = compose.onNodeWithTag("outing_station_input")
-        field.performScrollTo().performTextInput("없는역")
+        compose.onNodeWithText("검색 지역").assertDoesNotExist()
+        for (mode in OutingTravelMode.entries) {
+            compose.onNodeWithTag("outing_mode_${mode.wire}").performScrollTo().assertIsEnabled().performClick().assertIsSelected()
+        }
+        compose.onNodeWithTag("outing_mode_car").performClick()
+        compose.onNodeWithTag("outing_travel_30").performScrollTo().assertIsEnabled().performClick().assertIsSelected()
+        val field = compose.onNodeWithTag("outing_origin_input")
+        field.performScrollTo().performTextInput("없는주소")
         compose.waitUntil(8_000) { f.outings.transit.options?.isEmpty() == true }
         compose.onNodeWithText("우리 가족 장소 찾기").assertIsNotEnabled()
         assertTrue(requests.none { it.path == "/places" })
-        field.performTextReplacement("동작")
-        compose.waitUntil(8_000) { f.outings.transit.options?.size == 2 }
-        compose.onNodeWithTag("outing_station_$line4").assertExists()
-        val chosen = compose.onNodeWithTag("outing_station_$line9")
+        field.performTextReplacement("춘천")
+        compose.waitUntil(8_000) { f.outings.transit.options?.size == 1 }
+        compose.onNodeWithText(cityHall.getString("address")).assertExists()
+        val chosen = compose.onNodeWithTag("outing_origin_$cityHallId")
         chosen.assertExists()
-        capture("stations", "OT-01")
+        capture("origins", "OT-01")
         chosen.performClick()
-        compose.onNodeWithTag("outing_travel_30").performScrollTo().performClick()
         compose.onNodeWithText("우리 가족 장소 찾기").assertIsEnabled().performClick()
-        compose.onNodeWithText("17분", substring = true).assertExists()
+        compose.onNodeWithText("자동차 약 17분", substring = true).assertExists()
         capture("results", "OT-02")
         val path = requests.last { it.path == "/places" }
-        assertEquals(line9, path.getQueryParameter("originStationId"))
+        assertEquals("car", path.getQueryParameter("travelMode"))
+        assertEquals("37.8813", path.getQueryParameter("originLatitude"))
         assertEquals("30", path.getQueryParameter("maxTravelMinutes"))
     }
 }

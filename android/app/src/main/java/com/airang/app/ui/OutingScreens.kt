@@ -84,26 +84,27 @@ import java.time.LocalDate
     when(s.screen) {
         OutingScreen.CONDITIONS -> {
             OutingSearchIntro()
-            val selected = OutingConditions.demoStations.find { s.stationInput == null && it.name == r.conditions.station }
-            val query = s.stationInput ?: selected?.name.orEmpty()
-            val key = query.trim()
-            val options = if (key.length >= 2) OutingConditions.demoStations.filter { key in it.name } else null
-            StationAutocomplete(query, selected, options, loading = false, error = null, enabled = !s.busy,
-                onQueryChange = vm::editStation, onSelect = vm::selectStation)
-            AText("예시 기준역은 상도역·서울역·강남역이에요.", 12, color = AirangColors.Secondary)
+            TravelModePicker(r.conditions.mode, !s.busy) { mode -> vm.conditions { it.copy(mode = mode) } }
             TravelTimePicker(r.conditions.minutes, !s.busy) { minutes -> vm.conditions { it.copy(minutes = minutes) } }
             Choices(listOf("실내","실외","무관"),r.conditions.space,{ value -> vm.conditions { it.copy(space=value) } },"어떤 공간이 좋나요?")
             Choices(listOf("가져가요","안 가져가요"),if(r.conditions.stroller) "가져가요" else "안 가져가요",{ value -> vm.conditions { it.copy(stroller=value=="가져가요") } },"유모차를 가져가나요?")
+            val selected = r.conditions.origin.takeIf { s.originInput == null }
+            val query = s.originInput ?: selected?.name.orEmpty()
+            val key = query.trim()
+            val options = if (key.length >= 2) OutingConditions.demoOrigins.filter { key in it.name || key in it.address } else null
+            OriginAutocomplete(query, selected, options, loading = false, error = null, enabled = !s.busy,
+                onQueryChange = vm::editOrigin, onSelect = vm::selectOrigin)
+            AText("예시 출발지로 상도역이나 평창군청을 검색해 보세요.", 12, color = AirangColors.Secondary)
             PrimaryButton("다른 부모들의 나들이 보기",vm::openFeed,secondary=true)
             PrimaryButton("가족 찜 목록 · ${s.favorites.size}",{vm.search(true)},secondary=true)
             if(r.drafts.values.any { !it.saved }) Notice("작성 중인 기억이 있어요","해당 장소의 ‘기록 남기기’를 누르면 이어 쓸 수 있어요.")
-            Notice("가상 장소로 둘러보는 데모","30곳의 창작 예시예요. 이동시간도 예시이며 실제 방문 정보가 아니에요. 위치 권한은 사용하지 않아요.")
+            Notice("가상 장소로 둘러보는 데모","가상 장소와 예시 이동시간으로 조건을 비교할 수 있어요.")
         }
         OutingScreen.RESULTS -> {
             Intro(if(r.favoritesOnly) "가족이 담아둔 곳" else "같이 가면 더 좋은 곳","${s.childName}와 새로운 추억을 만들어봐요.",if(r.favoritesOnly) "가족 찜 · 로컬" else r.conditions.summary)
             if(s.places.isEmpty() && s.error==null) { Notice(if(r.favoritesOnly) "아직 찜한 장소가 없어요" else "조건에 맞는 장소가 없어요","이동시간이나 공간 조건을 바꿔보세요.");PrimaryButton("조건 바꾸기",{vm.show(OutingScreen.CONDITIONS)},secondary=true) }
             s.visiblePlaces.forEachIndexed { index,place ->
-                val travel = place.travel[r.conditions.station]?.let { "이동 약 ${it}분" } ?: "이동시간 미확인"
+                val travel = place.travelMinutes(r.conditions)?.let { "${r.conditions.mode.label} 약 ${it}분 · 예시" } ?: "이동시간 미확인"
                 if(index==0) {
                     PlaceFeature(place.title,"$travel · 만 ${place.minAge}–${place.maxAge}세\n${if(place.stroller==true) "유모차 이용 가능" else "유모차 정보 확인"} · 요금 확인 필요 · 예시",88)
                     PrimaryButton("이 장소 자세히 보기",{vm.openPlace(place.id)})
@@ -114,7 +115,7 @@ import java.time.LocalDate
         }
         OutingScreen.PLACE -> if (p != null) {
             PlaceDetailContent(p.title, p.description, listOf("${p.minAge}–${p.maxAge}세", p.space, if (p.stroller == true) "유모차" else "유모차 확인"),
-                listOf("기준역 이동" to (p.travel[r.conditions.station]?.let { "약 ${it}분 · 예시" } ?: "정보 없음"),
+                listOf("출발지에서 ${r.conditions.mode.label} 이동" to (p.travelMinutes(r.conditions)?.let { "약 ${it}분 · 예시" } ?: "정보 없음"),
                     "예상 머무는 시간" to "${p.stayMinutes}분 · 예시", "요금" to (p.fee ?: "확인 필요"), "운영시간" to (p.hours ?: "방문 전 확인")),
                 p.address, p.source, p.checkedOn, p.sourceUrl, vm::message) {
                 PrimaryButton(if (p.id in s.favorites) "가족 찜 해제" else "가족 찜 목록에 저장", vm::favorite, secondary = true, enabled = !s.busy)
@@ -189,7 +190,7 @@ import java.time.LocalDate
     }
     if(action!=null) Column(Modifier.fillMaxWidth().background(Color.White).padding(horizontal=24.dp,vertical=16.dp)) {
         PrimaryButton(action.first,action.second,enabled=s.ready && !s.loading && !s.busy &&
-            (s.screen != OutingScreen.CONDITIONS || (s.reader.conditions.valid && s.stationInput == null)) &&
+            (s.screen != OutingScreen.CONDITIONS || (s.reader.conditions.valid && s.originInput == null)) &&
             (s.screen!=OutingScreen.MEMORY || (s.reader.draft?.error()==null && s.reader.draft!=null && s.place!=null)),loading=s.busy,tag="outing_primary")
     }
 }

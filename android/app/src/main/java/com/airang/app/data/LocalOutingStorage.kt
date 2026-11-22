@@ -18,7 +18,12 @@ class LocalOutingStorage(context:Context, name:String) : OutingStorage {
         OutingLibrary(o.getJSONArray("favorites").strings().toSet(),o.getJSONObject("readers").objects { r ->
             val c=r.getJSONObject("conditions");val f=r.getJSONObject("filter")
             OutingReader(r.optString("screen").takeIf { it.isNotEmpty() }?.let(OutingScreen::valueOf),
-                OutingConditions(c.getString("station"),c.getInt("minutes"),c.getString("space"),c.getBoolean("stroller")),
+                OutingConditions(
+                    originId = if (c.has("originId")) c.getString("originId") else
+                        OutingConditions.demoOrigins.find { it.name == c.getString("station") }?.id.orEmpty(),
+                    minutes = c.getInt("minutes"), space = c.getString("space"), stroller = c.getBoolean("stroller"),
+                    mode = OutingTravelMode.entries.find { it.wire == c.optString("mode") } ?: OutingTravelMode.TRANSIT,
+                ),
                 r.getString("selectedPlace"),OutingScreen.valueOf(r.getString("placeOrigin")),
                 r.getJSONObject("drafts").objects { d -> OutingDraft(d.getString("id"),d.getString("placeId"),d.getString("visitedOn"),
                     d.getString("reaction"),d.getString("memo"),d.getString("stroller"),d.getString("photoUri"),d.getBoolean("saved"), d.optString("initialDay", d.getString("visitedOn"))) },
@@ -32,7 +37,7 @@ class LocalOutingStorage(context:Context, name:String) : OutingStorage {
         val readers=JSONObject()
         library.readers.forEach { (id,r) -> readers.put(id,JSONObject().apply {
             put("screen",r.screen?.name ?: "");put("selectedPlace",r.selectedPlace);put("placeOrigin",r.placeOrigin.name)
-            put("conditions",JSONObject().apply { put("station",r.conditions.station);put("minutes",r.conditions.minutes);put("space",r.conditions.space);put("stroller",r.conditions.stroller) })
+            put("conditions",JSONObject().apply { put("originId",r.conditions.originId);put("mode",r.conditions.mode.wire);put("minutes",r.conditions.minutes);put("space",r.conditions.space);put("stroller",r.conditions.stroller) })
             put("filter",JSONObject().apply { put("ageBand",r.filter.ageBand);put("neighborhood",r.filter.neighborhood) })
             put("selectedReview",r.selectedReview);put("favoritesOnly",r.favoritesOnly);put("helpful",JSONArray(r.helpful.toList()))
             put("reports",JSONObject(r.reports));put("reportDrafts",JSONObject(r.reportDrafts))

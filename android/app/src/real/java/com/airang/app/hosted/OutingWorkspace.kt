@@ -110,17 +110,12 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
     val mine = ServerList()
     var place by mutableStateOf<JSONObject?>(null)
     var child by mutableStateOf(f.family.children.firstOrNull()?.id.orEmpty())
-    val transit = TransitStationSearch(f, ::invalidateCatalog)
-    var neighborhood by mutableStateOf("")
-    var district by mutableStateOf("")
-        private set
+    val transit = OutingOriginSearch(f, ::invalidateCatalog)
     var placeError by mutableStateOf<String?>(null)
         private set
     var canRetryPlaces by mutableStateOf(false)
         private set
     private var failedNext = false
-    private var filteredByTravel = false
-    var areas by mutableStateOf<List<JSONObject>?>(null)
     var recommended by mutableStateOf(false)
         private set
     var policy by mutableStateOf<Boolean?>(null)
@@ -139,7 +134,6 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
         invalidateCatalog()
         browsingReviewArea = false
         f.screen = "outingConditions"
-        if (areas == null) f.request { areas = f.get("places/areas").getJSONArray("items").rows() }
     }
 
     private fun invalidateCatalog() {
@@ -151,7 +145,7 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
 
     /** Route estimates belong to the visible search; returning from detail requests a new result. */
     fun leaveResults() {
-        if (filteredByTravel) {
+        if (!browsingReviewArea) {
             catalog.clear()
             failedNext = false
             // A quota or configuration failure still applies after the user returns from a place.
@@ -162,7 +156,7 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
 
     fun returnToResults() {
         f.screen = "places"
-        if (!browsingReviewArea && filteredByTravel && catalog.items == null && placeError == null) search(recommended)
+        if (!browsingReviewArea && catalog.items == null && placeError == null) search(recommended)
     }
 
     fun previousPage() {
@@ -184,19 +178,14 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
     }
 
     fun search(matches: Boolean) {
-        if (!transit.canSearch || (matches && child.isBlank())) return
+        val route = transit.routeQuery() ?: return
+        if (matches && child.isBlank()) return
+        val path = if (matches) "${f.familyPath}/place-recommendations?childId=${Uri.encode(child)}&limit=3&$route"
+            else "places?limit=6&$route"
         f.request {
+            if (route != transit.routeQuery()) return@request
             browsingReviewArea = false
             recommended = matches
-            val station = transit.selected
-            filteredByTravel = station != null
-            val path = buildString {
-                if (matches) append("${f.familyPath}/place-recommendations?childId=${Uri.encode(child)}&limit=3")
-                else append("places?limit=6")
-                if (neighborhood.isNotBlank()) append("&neighborhood=${Uri.encode(neighborhood.trim())}")
-                if (district.isNotBlank()) append("&district=${Uri.encode(district)}")
-                if (station != null) append("&originStationId=${Uri.encode(station.id)}&maxTravelMinutes=${transit.minutes}")
-            }
             f.screen = "places"
             readCatalog(more = false) { catalog.first(path, f::get) }
         }
@@ -212,33 +201,26 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
             throw e
         } catch (e: Exception) {
             if (e is ApiError && e.code == "SESSION_EXPIRED") throw e
-            if (e is ApiError && e.code in setOf("STATION_NOT_FOUND", "INVALID_STATION_ID")) {
+            if (e is ApiError && e.code in setOf("STATION_NOT_FOUND", "INVALID_STATION_ID", "ORIGIN_NOT_FOUND", "INVALID_ORIGIN")) {
                 transit.invalidateSelection()
                 f.screen = "outingConditions"
                 return
             }
             failedNext = more
             val code = (e as? ApiError)?.code
-            canRetryPlaces = code !in setOf("TRANSIT_QUOTA_EXCEEDED", "TRANSIT_NOT_CONFIGURED")
-            placeError = when (code) {
-                "TRANSIT_NOT_CONFIGURED" -> "이동시간 조회를 준비 중이에요. 지역만 선택해 장소를 찾아볼 수 있어요."
+            val unsupported = (e is ApiError && e.status == 501) || code in setOf("UNSUPPORTED_TRAVEL_MODE", "TRAVEL_MODE_UNSUPPORTED")
+            canRetryPlaces = !unsupported && code !in setOf("TRANSIT_QUOTA_EXCEEDED", "TRANSIT_NOT_CONFIGURED")
+            placeError = if (unsupported) "현재 서버에서 ${transit.mode.label} 경로를 지원하지 않아요. 조건에서 다른 이동수단을 선택해주세요."
+            else when (code) {
+                "TRANSIT_NOT_CONFIGURED" -> "${transit.mode.label} 경로 조회를 준비하고 있어요."
                 "TRANSIT_BUSY" -> "이동시간을 조회하는 사람이 많아요. 잠시 후 다시 시도해주세요."
-                "TRANSIT_UNAVAILABLE" -> "대중교통 경로를 불러오지 못했어요. 잠시 후 다시 시도해주세요."
-                "TRANSIT_QUOTA_EXCEEDED" -> "현재 이동시간 조회 한도를 모두 사용했어요. 나중에 다시 시도하거나 지역만 선택해주세요."
+                "TRANSIT_UNAVAILABLE" -> "${transit.mode.label} 경로를 불러오지 못했어요. 잠시 후 다시 시도해주세요."
+                "TRANSIT_QUOTA_EXCEEDED" -> "오늘의 이동시간 조회 한도를 모두 사용했어요. 나중에 다시 시도해주세요."
                 else -> errorText(e)
             }
         }
     }
 
-    private fun changeArea(region: String, local: String) {
-        invalidateCatalog()
-        district = region
-        neighborhood = local
-        if (f.screen == "places" && !browsingReviewArea) search(recommended)
-    }
-    fun area(value: String) = changeArea(value, "")
-    fun neighborhood(value: String) = changeArea(district, value)
-    fun resetArea() = changeArea("", "")
     var placeFromFavorite by mutableStateOf(false)
         private set
     fun detail(id: String, fromFavorite: Boolean = false) = f.request {

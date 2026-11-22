@@ -36,7 +36,7 @@ class MockOutingRepository(private val storage: OutingStorage, private val actor
         storage.write(all.copy(favorites=next));next
     }
     override suspend fun recommend(conditions:OutingConditions,age:Int,records:List<ActivityRecord>,today:LocalDate):List<OutingPlace> {
-        delay(latencyMs);check(conditions.valid) { "출발 기준역과 이동 조건을 확인해주세요." }
+        delay(latencyMs);check(conditions.valid) { "출발 위치와 이동 조건을 확인해주세요." }
         check(!consume(OutingSimulation.RESULTS_ERROR)) { "장소를 불러오지 못했어요. 조건은 그대로예요." }
         if(consume(OutingSimulation.EMPTY_RESULTS)) return emptyList()
         return OutingRules.rank(DemoOutingCatalog.all,conditions,age,records,today)

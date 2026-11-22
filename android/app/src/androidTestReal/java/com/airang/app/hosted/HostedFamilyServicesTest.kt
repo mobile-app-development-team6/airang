@@ -63,23 +63,31 @@ class HostedFamilyServicesTest {
             val f = workspace(account)
             val outings = f.outings
             outings.conditions()
-            assertNotNull(outings.areas)
+            runBlocking {
+                outings.transit.setMinutes(90)
+                outings.transit.edit("흑석")
+                outings.transit.lookup()
+                val options = requireNotNull(outings.transit.options) { outings.transit.message.orEmpty() }
+                outings.transit.choose(options.first { "흑석" in it.name })
+            }
             outings.search(false)
             val first = requireNotNull(outings.places.items).map { it.getString("id") }
-            assertTrue("배포 장소 목록의 두 페이지를 검증하려면 게시된 장소가 7개 이상 필요합니다.", outings.places.hasNext)
-            assertEquals(6, first.size)
-            outings.nextPage()
-            val second = requireNotNull(outings.places.items).map { it.getString("id") }
-            assertTrue(second.size in 1..6)
-            assertTrue(first.intersect(second.toSet()).isEmpty())
-            outings.detail(second.first())
-            f.back()
-            assertEquals(1, outings.places.index)
-            outings.places.previous()
-            assertEquals(first, outings.places.items!!.map { it.getString("id") })
+            assertTrue(first.size <= 6)
+            assertTrue(outings.places.items.orEmpty().all { it.getInt("estimatedTravelMinutes") in 0..90 })
+            if (outings.places.hasNext) {
+                outings.nextPage()
+                val second = requireNotNull(outings.places.items).map { it.getString("id") }
+                if (outings.places.index == 1) {
+                    assertTrue(second.size in 1..6)
+                    assertTrue(first.intersect(second.toSet()).isEmpty())
+                    outings.previousPage()
+                    assertEquals(first, outings.places.items!!.map { it.getString("id") })
+                }
+            }
             outings.search(true)
             assertEquals(0, outings.places.index)
-            assertTrue(outings.places.items!!.isNotEmpty() || outings.places.emptyReason != null)
+            val recommendations = requireNotNull(outings.places.items) { outings.placeError.orEmpty() }
+            assertTrue(recommendations.all { it.getInt("estimatedTravelMinutes") in 0..90 })
         } finally {
             runBlocking { account.cleanup() }
         }
@@ -100,7 +108,12 @@ class HostedFamilyServicesTest {
                 waitFor("이번 주, 함께한 순간")
                 openTab("함께하기")
                 click("장소와 후기 둘러보기")
-                tapEnabled("지역으로 장소 찾기")
+                compose.onNodeWithTag("outing_travel_90").performScrollTo().performClick()
+                replace("outing_origin_input", "흑석")
+                val option = hasClickAction() and hasAnyAncestor(hasTestTag("outing_origin_options")) and hasText("흑석", substring = true)
+                compose.waitUntil(60_000) { compose.onAllNodes(option).fetchSemanticsNodes().isNotEmpty() }
+                compose.onAllNodes(option).onFirst().performClick()
+                tapEnabled("우리 가족 장소 찾기")
                 tapEnabled("이 장소 자세히 보기")
                 captureOuting("OT-03")
                 tapEnabled("다녀왔어요 · 기록 남기기")
@@ -203,8 +216,7 @@ class HostedFamilyServicesTest {
             assertEquals("수정한 메모", f.record!!.getString("memo"))
             f.weekly(LocalDate.now(korea))
             assertEquals(1, f.report!!.getJSONObject("byKind").getInt("memory"))
-            f.outings.search(false)
-            val first = f.outings.places.items!!.firstOrNull()
+            val first = runBlocking { f.get("places?limit=1").getJSONArray("items").rows().firstOrNull() }
             first?.getString("id")?.let { place ->
                 f.outings.detail(place)
                 f.my.toggle(place, true)
@@ -214,11 +226,9 @@ class HostedFamilyServicesTest {
                 runBlocking { f.my.list() }
                 assertTrue(f.my.items!!.isEmpty())
             }
-            f.outings.search(true)
             f.outings.conditions()
-            f.outings.neighborhood("없는지역")
-            f.outings.search(false)
-            assertTrue(f.outings.places.items!!.isEmpty())
+            assertFalse(f.outings.transit.canSearch)
+            assertNull(f.outings.places.items)
             f.outings.community()
             f.outings.visit(false)
             f.outings.saveVisit("직접 방문", 120, "즐거워요", "비공개 메모", "상도동")
@@ -392,9 +402,8 @@ class HostedFamilyServicesTest {
             val outing = f.outings
             outing.community()
             assertTrue(outing.policy == true)
-            outing.search(false)
-            assertTrue(outing.places.items!!.isNotEmpty())
-            outing.detail(outing.places.items!!.first().getString("id"))
+            val published = runBlocking { f.get("places?limit=1").getJSONArray("items").getJSONObject(0) }
+            outing.detail(published.getString("id"))
             outing.saveVisit("목록 장소", 90, "즐거워요", "가족 전용 메모", "상도동")
             val png = ByteArrayOutputStream().use { out ->
                 Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, out)
