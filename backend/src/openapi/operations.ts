@@ -23,21 +23,19 @@ const activity =
 export const operationContracts: Record<string, OperationContract> = {
   TransitController_search: [
     '출발 기준역 검색',
-    'query에 2~80자 역 이름, limit(기본20·최대50)을 보냅니다. ODsay 지하철역 ID·역명·노선·WGS84 좌표를 반환합니다. 같은 이름·환승 노선은 ID와 line으로 선택하고 id를 originStationId로 사용하세요. 구·동 별칭이나 앱이 만든 좌표를 보내지 않습니다.',
+    'query에 2~80자 역 이름, limit(기본20·최대50)을 보냅니다. 서버에 포함한 국가철도공단 전국 도시철도 역 목록의 ID·역명·노선·위경도를 반환합니다. 외부 API 키·고정 IP가 필요 없으며 실시간 개통·폐역 정보를 보장하지 않습니다. 같은 이름·환승 노선은 ID와 line으로 선택하고 id를 originStationId로 사용하세요. 구·동 별칭이나 앱이 만든 좌표를 보내지 않습니다.',
     'TransitStationSearch',
     {
-      503: 'TRANSIT_NOT_CONFIGURED: ODSAY_API_KEY 미설정 또는 TRANSIT_UNAVAILABLE: 공급자 조회 실패',
       429: '역 검색은 분당 30회로 제한됩니다.',
     },
   ],
   TransitController_station: [
     '선택한 기준역 상세 조회',
-    '역 검색의 odsay 접두사 ID(예: odsay:222)를 전달합니다. 저장한 ID는 다른 기기·서버 재시작 후에도 공급자 상세 조회로 해석됩니다. 클라이언트 좌표를 신뢰하거나 동네 이름으로 출발점을 추정하지 않습니다.',
+    '역 검색의 krrail: 접두사와 24자리 소문자 16진수 ID를 전달합니다. 검색 이력이 없어도 서버의 공식 역 목록에서 좌표를 복구합니다. 외부 API 키·고정 IP가 필요 없습니다. 이전 odsay: ID는 사용할 수 없으므로 역을 다시 선택합니다. 클라이언트 좌표를 신뢰하거나 동네 이름으로 출발점을 추정하지 않습니다.',
     'TransitStation',
     {
       400: 'INVALID_STATION_ID: 역 ID 형식 오류',
       404: 'STATION_NOT_FOUND: 역 없음',
-      503: 'TRANSIT_NOT_CONFIGURED 또는 TRANSIT_UNAVAILABLE',
       429: '역 조회 요청 횟수 초과',
     },
   ],

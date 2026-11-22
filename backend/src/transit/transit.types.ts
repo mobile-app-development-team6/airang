@@ -15,7 +15,7 @@ export interface TransitProvider {
   ): Promise<number | null>;
 }
 export const TRANSIT_PROVIDER = Symbol('TRANSIT_PROVIDER');
-export const STATION_ID_PATTERN = /^odsay:[1-9]\d{0,9}$/;
+export const STATION_ID_PATTERN = /^krrail:[0-9a-f]{24}$/;
 export type TransitQuery = {
   originStationId?: string;
   maxTravelMinutes?: number;

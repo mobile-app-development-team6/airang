@@ -14,6 +14,7 @@ COPY --from=build /app/dist ./dist
 COPY scripts/start-hosted.mjs ./scripts/start-hosted.mjs
 COPY certs ./certs
 COPY data/places ./data/places
+COPY data/transit ./data/transit
 USER node
 EXPOSE 3000
 CMD ["node", "dist/main.js"]

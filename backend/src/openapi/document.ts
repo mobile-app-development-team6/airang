@@ -46,7 +46,7 @@ const tagDescriptions: Record<string, string> = {
   play: '규칙 기반 놀이 추천',
   activities: '가족 활동 기록',
   outings: '장소 조회·아이 기준 필터·나들이 기록',
-  transit: '출발 기준역 검색·역 좌표 조회 (ODsay 서버 키 필요)',
+  transit: '출발 기준역 검색·역 좌표 조회 (서버에 포함한 공식 역 목록, API 키 불필요)',
   reports: '가족 홈·주간 통계',
   stories: '동화·문장·배역',
   voices: '음성 등록과 동의 철회 (AI 연결 필요)',

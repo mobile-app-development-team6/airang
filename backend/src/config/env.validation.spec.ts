@@ -20,7 +20,7 @@ describe('validateEnvironment: tunable limits', () => {
     ] as const) {
       expect(() => validateEnvironment({ [name]: value })).toThrow(name);
     }
-    for (const name of ['ODSAY_API_KEY', 'TMAP_TRANSIT_API_KEY']) {
+    for (const name of ['TMAP_TRANSIT_API_KEY']) {
       expect(() =>
         validateEnvironment({ [name]: 'sensitive-test-value\r\ninjected' }),
       ).toThrow(`${name} must be a single-line string`);

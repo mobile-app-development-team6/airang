@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-22T13:15:33.206Z",
+  "generatedAt": "2026-11-22T13:40:55.305Z",
   "routeCount": 112,
   "routes": [
     "DELETE /api/v1/families/{familyId}/activities/{id}",

@@ -212,8 +212,8 @@ const queryFields: Record<string, SchemaObject> = {
   },
   originStationId: {
     type: 'string',
-    pattern: '^odsay:[1-9][0-9]{0,9}$',
-    example: 'odsay:222',
+    pattern: '^krrail:[0-9a-f]{24}$',
+    example: 'krrail:20c8c8884578bb97a67509a6',
     description:
       '역 검색 응답 id. maxTravelMinutes와 함께 전달하며 출발 좌표는 서버에서 조회',
   },
@@ -300,8 +300,8 @@ export function describeParameter(parameter: ParameterObject) {
       parameter.description = '역 검색에서 받은 공급자 역 ID';
       parameter.schema = {
         type: 'string',
-        pattern: '^odsay:[1-9][0-9]{0,9}$',
-        example: 'odsay:222',
+        pattern: '^krrail:[0-9a-f]{24}$',
+        example: 'krrail:20c8c8884578bb97a67509a6',
       };
       return;
     }

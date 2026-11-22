@@ -25,7 +25,7 @@ export class FamilyFavoritesQueryDto extends PickType(FavoritesQueryDto, [
 ] as const) {}
 export class PlaceQueryDto extends CatalogQueryDto {
   @ApiPropertyOptional({
-    example: 'odsay:222',
+    example: 'krrail:20c8c8884578bb97a67509a6',
     description: '역 검색에서 선택한 ID. maxTravelMinutes와 함께 전달',
   })
   @ValidateIf(
