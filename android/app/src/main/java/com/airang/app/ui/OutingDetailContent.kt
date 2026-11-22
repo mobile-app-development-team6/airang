@@ -5,9 +5,17 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import androidx.core.net.toUri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
@@ -64,6 +72,47 @@ import java.time.LocalDate
     ContentRow(title, author, detail, "pin", illustrationFile = "outing_pin_40")
     content()
     Notice("아이의 정보는 담지 않아요", "이름·생년월·가족 관계·목소리는 자동으로 담지 않아요. 직접 쓴 글과 고른 사진도 확인해주세요.")
+}
+
+@Composable internal fun ReviewStatusCard(title: String, body: String, actionLabel: String, enabled: Boolean,
+    onAction: () -> Unit) {
+    RevealOnScroll {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(AirangColors.Feature).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                // Keep Korean titles legible when the available space cannot accommodate the illustration alongside them.
+                if (maxWidth < 340.dp || LocalDensity.current.fontScale > 1.2f) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SvgAsset("outing_pin_96", 80.dp)
+                        AText(title, 22, true, modifier = Modifier.semantics { heading() })
+                    }
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        AText(title, 22, true, modifier = Modifier.weight(1f).semantics { heading() })
+                        SvgAsset("outing_pin_96", 96.dp)
+                    }
+                }
+            }
+            AText(body, 14, color = AirangColors.Secondary)
+            PrimaryButton(actionLabel, onAction, enabled = enabled)
+        }
+    }
+}
+
+@Composable internal fun PausedReviewsCard(actionLabel: String, enabled: Boolean, onAction: () -> Unit) {
+    ReviewStatusCard("공개 후기를 준비 중이에요", "가족이 다녀온 곳은 기록으로 남기고, 공유할 글과 사진도 미리 볼 수 있어요.",
+        actionLabel, enabled, onAction)
+}
+
+@Composable internal fun EmptyReviewFeed(filtered: Boolean, enabled: Boolean, resetFilters: () -> Unit, openRecords: () -> Unit) {
+    if (filtered) {
+        ReviewStatusCard("조건에 맞는 후기가 없어요", "다른 동네나 연령대를 선택하거나, 전체 후기를 둘러보세요.",
+            "전체 후기 보기", enabled, resetFilters)
+        LinkButton("우리 가족 나들이 기록 보기", openRecords, Modifier.fillMaxWidth(), enabled = enabled)
+    } else {
+        ReviewStatusCard("아직 공개된 후기가 없어요", "다른 부모들이 남긴 나들이 후기가 이곳에 모여요. 우리 가족이 다녀온 곳은 기록에서 볼 수 있어요.",
+            "우리 가족 나들이 기록 보기", enabled, openRecords)
+    }
 }
 
 internal data class ReviewCard(val id: String, val title: String, val body: String, val author: String)

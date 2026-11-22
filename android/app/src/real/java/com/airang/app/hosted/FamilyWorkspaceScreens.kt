@@ -28,7 +28,7 @@ import java.time.LocalDate
             HostedRecordDetail(serverActivity(r), f, busy, { f.editor(true) }, f::remove)
             if (r.getString("authorId") == f.user && r.getString("kind") == "outing")
                 PrimaryButton("공개 후기 작성", f.outings::draft, enabled = !busy, secondary = true)
-            PrimaryButton("최신 기록 다시 조회", { f.detail(r.getString("id")) }, enabled = !busy, secondary = true)
+            ScreenRefresh(busy) { f.detail(r.getString("id")) }
         }
         else -> OutingScreens(f, busy)
     }
@@ -56,7 +56,7 @@ import java.time.LocalDate
     }
     PrimaryButton("주간 리포트", { f.weekly(LocalDate.now(korea)) }, enabled = !busy, secondary = true)
     PrimaryButton("가족 기억 작성", { f.editor(false) }, enabled = !busy && f.family.children.isNotEmpty())
-    PrimaryButton("홈 새로고침", f::home, enabled = !busy, secondary = true)
+    ScreenRefresh(busy, onRefresh = f::home)
 }
 
 @Composable internal fun ConfirmWrite(label: String, message: String, busy: Boolean, action: () -> Unit) {

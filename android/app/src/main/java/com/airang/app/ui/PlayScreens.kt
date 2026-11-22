@@ -47,6 +47,7 @@ internal data class PlaySuggestion(val id: String, val title: String, val descri
 
 @Composable internal fun RecommendationContent(eyebrow: String, minutes: Int, space: String, plays: List<PlaySuggestion>,
     loading: Boolean, loaded: Boolean, error: String?, conditions: () -> Unit, refresh: () -> Unit, open: (String) -> Unit) {
+    ScreenRefresh(loading, onRefresh = refresh)
     val firstLoading = loading && plays.isEmpty()
     Intro(if (firstLoading) "지금 맞는 놀이를 찾고 있어요" else "지금 우리에게 맞는 놀이",
         if (firstLoading) "잠시만 기다려주세요." else "시간과 준비물에 맞춰 골라봤어요.", eyebrow, size = 22)
@@ -73,8 +74,6 @@ internal data class PlaySuggestion(val id: String, val title: String, val descri
     Row(verticalAlignment = Alignment.CenterVertically) {
         AText("오늘의 추천 ${plays.size}", 16, true, modifier = Modifier.weight(1f))
         if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-        else AText("다시 추천 ↻", 11, color = AirangColors.Muted,
-            modifier = Modifier.clickable(role = Role.Button) { refresh() }.padding(vertical = 12.dp).testTag("refresh_recommendations"))
     }
     if (plays.size < 3) AText("지금 조건에 맞는 ${plays.size}개 놀이를 찾았어요. 나이와 준비물 조건은 유지했어요.", 12, color = AirangColors.Secondary)
     val first = plays.first()

@@ -71,7 +71,9 @@ class HostedOutingDetailsTest {
             path == "public/reviews/r" -> review.toString()
             path.startsWith("public/reviews?") -> {
                 feedReadError?.let { throw it }
-                json("items" to JSONArray().put(review)).toString()
+                val items = JSONArray()
+                if ("ageBand=6-8" !in path) items.put(review)
+                json("items" to items).toString()
             }
             path == "reviews/r/helpful" && method == "GET" -> {
                 helpfulReadError?.let { throw it }
@@ -122,15 +124,18 @@ class HostedOutingDetailsTest {
         node.performClick()
     }
     private fun field(tag: String, value: String) = compose.onNodeWithTag(tag).performScrollTo().performTextReplacement(value)
-    private fun shot(id: String) {
+    private fun shot(id: String, name: String = id) {
         val screen = compose.onNodeWithTag("screen_$id")
         screen.assertExists()
         if (InstrumentationRegistry.getArguments().getString("captureOutings") == "true") {
             compose.runOnIdle { focus.clearFocus(); keyboard?.hide() }
             compose.waitForIdle()
-            compose.onAllNodes(hasScrollAction()).onFirst().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.ScrollBy) { it(0f, -10000f) }
+            val scroller = compose.onAllNodes(hasScrollAction()).onFirst()
+            val offset = scroller.fetchSemanticsNode().config
+                .get(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange).value()
+            if (offset > 0f) scroller.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.ScrollBy) { it(0f, -offset) }
             compose.mainClock.advanceTimeBy(500)
-            File(context.filesDir, "$id.png").outputStream().use { screen.captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
+            File(context.filesDir, "$name.png").outputStream().use { screen.captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
     }
 
@@ -251,6 +256,26 @@ class HostedOutingDetailsTest {
         click("후기 공개 게시")
         assertTrue(published)
         assertTrue(posts.last().getBoolean("imageConsent"))
+    }
+
+    @Test fun preparingFeedCanBeRefreshedAndEmptyFiltersCanBeCleared() {
+        policy = false
+        f.outings.community()
+        host()
+        compose.onNodeWithText("공개 후기를 준비 중이에요").assertExists()
+        compose.onNodeWithText("우리 가족 나들이 기록 보기").assertIsEnabled()
+        compose.onNodeWithText("내 후기 관리").assertIsEnabled()
+        compose.onNodeWithText("동네 선택 · 전체").assertDoesNotExist()
+        shot("CM-01", "CM-01-preparing")
+
+        policy = true
+        compose.onNodeWithTag("pull_to_refresh").performTouchInput { swipeDown() }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("나들이 후기 읽기").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("공개 후기를 준비 중이에요").assertDoesNotExist()
+        click("6–8세")
+        compose.onNodeWithText("조건에 맞는 후기가 없어요").assertExists()
+        click("전체 후기 보기")
+        compose.onNodeWithText("나들이 후기 읽기").assertIsEnabled()
     }
 
     @Test fun publicFeedFiltersReviewDetailAndReturnsFromNeighborhood() {

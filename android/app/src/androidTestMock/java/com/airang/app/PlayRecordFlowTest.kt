@@ -82,7 +82,7 @@ class PlayRecordFlowTest {
         f.click("다시 시도"); f.text("이 놀이 해보기")
         val previous = f.model.state.value.recommendations
         compose.runOnIdle { f.repository.simulation = Simulation.RECOMMENDATION_ERROR }
-        compose.onNodeWithTag("refresh_recommendations").performScrollTo().performClick()
+        compose.onNodeWithTag("pull_to_refresh").performTouchInput { swipeDown() }
         f.text("잠시 연결이 어려워요")
         assertEquals(previous, f.model.state.value.recommendations)
         compose.runOnIdle { f.repository.simulation = Simulation.EMPTY_RESULTS }

@@ -170,9 +170,24 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
         voiceReturn = page
         statusNotice = null
         page = StoryPage.VOICES
-        refreshVoices()
+        request { loadVoiceList() }
     }
-    fun refreshVoices() = request { voices = server.voices(); statusNotice = null }
+
+    private suspend fun loadVoiceList() {
+        try {
+            voices = server.voices()
+        } catch (e: ApiError) {
+            if (e.status == 403 || e.status == 404) voices = null
+            throw e
+        }
+        statusNotice = null
+    }
+
+    fun refreshVoices() = request {
+        loadVoiceList()
+        // A ready voice can also disappear at the provider. Recheck it when the family explicitly refreshes.
+        readVoiceStatuses(voices.orEmpty().filter { it.state != "failed" })
+    }
     fun voiceAction(v: Voice, action: String) = request {
         var cleaningUp = false
         when (action) {
@@ -470,9 +485,9 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
         else -> false
     }
 
-    private suspend fun readPendingVoices() {
+    private suspend fun readVoiceStatuses(candidates: List<Voice>) {
         var failure: Exception? = null
-        for (voice in voices.orEmpty().filter { it.isPending() }) {
+        for (voice in candidates) {
             val fresh = try {
                 server.voiceStatus(voice.id)
             } catch (e: CancellationException) {
@@ -495,7 +510,9 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
         var quiet = 0
         while (needsStatus) {
             try {
-                if (page == StoryPage.VOICES || page == StoryPage.CHOICE) readPendingVoices() else readJob()
+                if (page == StoryPage.VOICES || page == StoryPage.CHOICE)
+                    readVoiceStatuses(voices.orEmpty().filter { it.isPending() })
+                else readJob()
                 // Most work finishes within half a minute. After that, ask less often instead of every 3 seconds.
                 quiet++
                 interval = when {

@@ -58,6 +58,8 @@ import java.time.format.DateTimeFormatter
                 holder.SaveableStateProvider("${screen.name}_${if (screen == StoryScreen.SHELF) "" else s.reader.selectedBook}") {
                     Column(Modifier.fillMaxSize().screenEntrance(screen).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 12.dp, bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(if (screen in listOf(StoryScreen.LINE_RECORD, StoryScreen.REVIEW)) 12.dp else 16.dp)) {
+                        if (screen == StoryScreen.SHELF || screen == StoryScreen.VOICE)
+                            ScreenRefresh(s.loading, enabled = !s.busy && !s.recording, onRefresh = vm::load)
                         if (s.loading) SkeletonRows()
                         else {
                             if (s.error != null) ErrorNotice(s.error!!, vm::retry)

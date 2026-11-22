@@ -88,7 +88,7 @@ internal const val devicePlaybackHint = "기기 소리 설정을 확인하고 �
                 StoryShelfItem(b.title, b.description, index == 0, enabled = !busy) { f.open(b.id) }
             }
             if (f.next != null) PrimaryButton("다음 동화 보기", { f.shelf(true) }, enabled = !busy, arrow = false)
-            PrimaryButton("책장 새로고침", { f.shelf() }, enabled = !busy, secondary = true)
+            ScreenRefresh(busy) { f.shelf() }
         }
         StoryPage.BOOK -> BookSetup(f, busy, my)
         StoryPage.CAST -> HostedCasting(f, busy)
@@ -129,7 +129,6 @@ internal const val devicePlaybackHint = "기기 소리 설정을 확인하고 �
                         AText(f.family.members.find { it.id == v.owner }?.name ?: "가족", 16, true)
                         AText(stateText(v.state) + if (v.simulated) " · 서버 모의 처리" else "")
                         if (v.state == "failed") AText(StoryWav.voiceFailureHint(v.errorCode), 12)
-                        PrimaryButton("상태 확인", { f.voiceAction(v, "status") }, secondary = true, enabled = !busy)
                         // A recording that is too short or has no speech fails again, so no retry is offered for it.
                         if (v.owner == f.user && v.state == "failed" && !StoryWav.needsNewSample(v.errorCode))
                             PrimaryButton("등록 재시도", { f.voiceAction(v, "retry") }, enabled = !busy, arrow = false)
@@ -138,7 +137,7 @@ internal const val devicePlaybackHint = "기기 소리 설정을 확인하고 �
                 }
                 if (voices.none { it.owner == f.user } || f.target == "voice") CaptureForm(f, "voice", busy, player, failed)
             }
-            PrimaryButton("목소리 목록 새로고침", f::refreshVoices, enabled = !busy, secondary = true)
+            ScreenRefresh(busy, enabled = f.recorder.destination == null, onRefresh = f::refreshVoices)
         }
     }
     if (f.target != null) {

@@ -230,6 +230,42 @@ class HostedStoryRecoveryTest {
         assertEquals(StoryPage.BOOK, flow.page)
     }
 
+    @Test fun voiceListRefreshReconcilesOngoingRegistrationsAndRemovalsEvenAfterOneStatusFails() {
+        val calls = mutableListOf<String>()
+        val initial = mapOf("active" to "ready", "stopped" to "failed", "slow" to "pending",
+            "sample" to "registering", "removed" to "deletion_pending", "cleanup" to "deletion_failed")
+        fun voice(id: String, state: String) = json("id" to id, "state" to state, "ownerId" to id, "simulated" to false)
+        var familyVisible = true
+        val f = flow(api(Transport { method, path, _, _ ->
+            calls += "$method $path"
+            when (path) {
+                "families/family/voices" -> {
+                    if (!familyVisible) throw ApiError(404, "FAMILY_NOT_FOUND")
+                    org.json.JSONArray(initial.map { (id, state) -> voice(id, state) }).toString()
+                }
+                "voices/active" -> voice("active", "failed").toString()
+                "voices/slow" -> throw ApiError(503, "VOICE_LOOKUP_FAILED")
+                "voices/sample" -> voice("sample", "ready").toString()
+                "voices/removed" -> throw ApiError(404, "VOICE_NOT_FOUND")
+                "voices/cleanup" -> voice("cleanup", "deleted").toString()
+                else -> error("Unexpected voice read $path")
+            }
+        }))
+        f.showVoices()
+        assertEquals(listOf("GET families/family/voices"), calls)
+        calls.clear()
+
+        assertEquals("VOICE_LOOKUP_FAILED", assertThrows(ApiError::class.java) { f.refreshVoices() }.code)
+        assertEquals(listOf("GET families/family/voices", "GET voices/active", "GET voices/slow", "GET voices/sample", "GET voices/removed",
+            "GET voices/cleanup"), calls)
+        assertEquals(mapOf("active" to "failed", "stopped" to "failed", "slow" to "pending", "sample" to "ready"),
+            f.voices!!.associate { it.id to it.state })
+
+        familyVisible = false
+        assertThrows(ApiError::class.java) { f.refreshVoices() }
+        assertNull(f.voices)
+    }
+
     @Test fun checksPendingVoicesOnlyAndStopsAfterReadyOrFailure() {
         val calls = mutableListOf<String>()
         val flow = flow(api(Transport { method, path, _, _ ->

@@ -98,7 +98,7 @@ import com.airang.app.ui.*
             // Audio whose time ran out, was lost, or was replaced by a newer job only has to be asked for again.
             if (job.expired) PrimaryButton("가족 음성 다시 준비", { f.prepare() }, enabled = !busy && f.voiceSetting.enabled, arrow = false)
             else if (job.state == "invalidated") PrimaryButton("가족 캐스팅 다시 확인", f::openCast, secondary = true, enabled = !busy)
-            PrimaryButton("생성 상태 확인", f::refreshJob, secondary = true, enabled = !busy)
+            ScreenRefresh(busy, onRefresh = f::refreshJob)
         }
         f.previousJob != null -> AText("이전 음성 작업을 확인하고 있어요.")
         f.canGenerate -> PrimaryButton("가족 목소리 동화 준비", { f.prepare() }, enabled = !busy, arrow = false)
