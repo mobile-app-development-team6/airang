@@ -423,10 +423,10 @@ export const operationContracts: Record<string, OperationContract> = {
   ],
   OutingsController_list: [
     '나들이 장소 목록',
-    '공개 장소를 조회합니다. originStationId와 maxTravelMinutes(30/60/90)는 함께 전달합니다. 역→장소의 TMAP 버스·지하철 경로 중 도보 포함 totalTime(초)의 최소값으로 필터한 뒤 UUID 오름차순 페이지를 구성합니다. 30분은 1800초 포함·1801초 제외입니다. estimatedTravelMinutes는 표시용 분 단위 올림이며 이동 필터가 없으면 null입니다. 좌표 미확인·경로 없음은 제외, 공급자 실패는 503입니다. maxDurationMinutes는 기존 장소 체류시간 조건이며 별개입니다. 연령·체류시간 필터는 추천 검토가 끝난 장소만 포함합니다.',
+    '공개 장소를 조회합니다. originStationId와 maxTravelMinutes(30/60/90)는 함께 전달합니다. 역→장소의 카카오맵 버스·지하철 경로 중 도보 포함 totalTime(초)의 최소값으로 필터한 뒤 UUID 오름차순 페이지를 구성합니다. 30분은 1800초 포함·1801초 제외입니다. estimatedTravelMinutes는 표시용 분 단위 올림이며 이동 필터가 없으면 null입니다. 좌표 미확인·경로 없음은 제외, 공급자 실패는 503입니다. maxDurationMinutes는 기존 장소 체류시간 조건이며 별개입니다. 연령·체류시간 필터는 추천 검토가 끝난 장소만 포함합니다. 경로 결과는 요청 시점에 조회하며 응답은 private, no-store입니다. 앱도 경로 응답을 디스크·DB에 저장하거나 다음 검색에 재사용하지 않습니다.',
     'PlacePage',
     {
-      503: 'TRANSIT_NOT_CONFIGURED: 서버 키 미설정, TRANSIT_UNAVAILABLE: 경로 조회 실패·시간 초과, TRANSIT_BUSY: 요청 대기 한도 초과',
+      503: 'TRANSIT_NOT_CONFIGURED: KAKAO_REST_API_KEY 미설정, TRANSIT_UNAVAILABLE: 경로 조회 실패·시간 초과·호출 속도 제한, TRANSIT_BUSY: 요청 대기 한도 초과, TRANSIT_QUOTA_EXCEEDED: 서버 일일 호출 예산 또는 카카오 쿼터 소진. 자동 반복 재시도 금지',
       404: 'STATION_NOT_FOUND: 기준역 없음',
     },
   ],
@@ -440,7 +440,7 @@ export const operationContracts: Record<string, OperationContract> = {
     'childId가 필수이며 월령은 저장된 생년월일로 서버에서 계산합니다. ageMonths 입력은 허용하지 않습니다. originStationId와 maxTravelMinutes=30/60/90을 함께 보내 도보 포함 최소 총 이동시간으로 필터한 뒤 페이지를 나눕니다. 경계는 초 단위(1800 포함·1801 제외), estimatedTravelMinutes는 표시용 올림입니다. maxDurationMinutes는 장소 체류시간으로 유지합니다. 좌표 미확인·경로 없음은 제외하고 공급자 실패는 503입니다. 현재 조사 장소는 입장·시간 조건 검토 중이므로 빈 items와 검토 사유가 반환될 수 있습니다. liveProviderConnected는 외부 장소 카탈로그 연결 여부이며 대중교통 연결 상태를 뜻하지 않습니다.',
     'PlaceRecommendations',
     {
-      503: 'TRANSIT_NOT_CONFIGURED 또는 TRANSIT_UNAVAILABLE 또는 TRANSIT_BUSY',
+      503: 'TRANSIT_NOT_CONFIGURED 또는 TRANSIT_UNAVAILABLE 또는 TRANSIT_BUSY 또는 TRANSIT_QUOTA_EXCEEDED. 카카오 경로 응답은 private, no-store이며 다음 검색에 재사용하거나 저장하지 않습니다.',
       404: '가족·아이 접근 권한 없음 또는 STATION_NOT_FOUND',
     },
   ],

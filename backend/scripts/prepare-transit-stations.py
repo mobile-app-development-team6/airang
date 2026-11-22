@@ -84,7 +84,7 @@ def build(rows, raw_sha):
         "licenseUrl": "https://www.data.go.kr/data/15013205/standard.do",
         "licenseDescription": "공공데이터포털 표시: 무료, 이용허락범위 제한 없음. 원 출처 명시.",
         "retrievedOn": "2026-11-22", "sha256": raw_sha,
-        "coordinateDescription": "원본 역위도·역경도(지리 좌표)를 그대로 보존하여 TMAP WGS84 입력에 사용; 입구 좌표를 보장하지 않음",
+        "coordinateDescription": "원본 역위도·역경도(지리 좌표)를 그대로 보존하여 카카오맵 WGS84 입력에 사용; 입구 좌표를 보장하지 않음",
         "sourceRowCount": len(rows), "stationCount": len(entries), "duplicateRowsMerged": len(rows) - len(entries),
         "limitations": "원본 기준일은 행마다 다름. 최신 개통·폐역·역명 변경을 실시간 확인하지 않음. 원본의 비표준 날짜 문자열도 보존."},
         "stations": sorted(entries.values(), key=lambda entry: entry["id"])}

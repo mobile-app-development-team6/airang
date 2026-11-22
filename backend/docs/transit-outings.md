@@ -49,12 +49,14 @@ originStationId와 maxTravelMinutes는 **둘 다 생략하거나 둘 다 전달*
 
 1. 기존 게시·구동·월령·체류시간·추천 검토 조건으로 후보를 조회합니다.
 2. 역 WGS84 좌표와 후보의 `details.location`을 사용합니다. 장소 대표점을 검증된 입구로 단정하지 않습니다.
-3. TMAP 대중교통 요약 API를 count=10으로 호출하고 반환된 pathType **1(지하철)·2(버스)·3(버스+지하철)**만 대상으로 합니다. 기차·고속버스·항공·해운은 제외합니다.
-4. 도보가 이미 포함된 **totalTime(초)**의 최소값으로 판정합니다. 도보를 빼거나 다시 더하지 않습니다. 공급자가 반환한 경로 집합의 최소값이며 모든 가능한 경로를 완전 탐색한다는 뜻은 아닙니다.
+3. 카카오맵 `GET https://dapi.kakao.com/v2/routing/publictraffic`에 `start_x/start_y/end_x/end_y`, `input_coord=WGS84`, `output_coord=WGS84`를 보냅니다. 서버의 REST API 키를 `Authorization: KakaoAK ...` 헤더에만 전달합니다. 키를 URL이나 앱에 넣지 않습니다.
+4. 반환된 `routes[].properties.type`이 **BUS·SUBWAY·BUS_AND_SUBWAY**인 경로의 `properties.totalTime(초)` 최소값으로 판정합니다. 도보 구간이 포함된 경로의 총시간이므로 도보를 빼거나 다시 더하지 않습니다. 공급자가 반환한 경로 집합의 최소값이며 모든 가능한 경로를 완전 탐색한다는 뜻은 아닙니다.
 5. `minimumSeconds <= maxTravelMinutes * 60`인 장소만 남깁니다. **1800초는 30분 포함, 1801초는 제외**입니다. 60·90분도 같은 규칙입니다.
 6. 탈락한 후보 뒤의 카탈로그 청크도 계속 검사하여 요청한 페이지와 다음 적격 항목 존재 여부를 계산합니다. 카탈로그 페이지를 먼저 잘라 놓고 그 안에서만 필터하지 않습니다.
 
 좌표 미확인·잘못된 좌표·다른 좌표계·경로 없음은 시간 필터 결과에서 제외합니다. 직선거리/속도 추정이나 0분으로 대체하지 않습니다. 공급자 오류·제한·타임아웃은 빈 목록·부분 결과로 바꾸지 않고 503을 반환합니다.
+
+`NO_RESULTS`, `STARTNODES_NULL`, `ENDNODES_NULL`, `EQUAL_POINTS`는 사용할 수 있는 대중교통 경로가 없는 것으로 처리합니다. `EQUAL_POINTS`를 임의의 0분 경로로 만들지 않습니다. `INVALID_REQUEST`, 알 수 없는 상태·잘못된 응답·HTTP 오류는 정상 빈 결과와 구분합니다.
 
 ## 응답과 페이지
 
@@ -63,7 +65,8 @@ originStationId와 maxTravelMinutes는 **둘 다 생략하거나 둘 다 전달*
 - 판정에는 표시용 분이나 기존 durationMinutes를 사용하지 않습니다. durationMinutes는 계속 체류시간입니다.
 - 응답은 기존 `{items,nextCursor}`입니다. 다음 페이지에는 같은 역·시간·기타 조건과 cursor를 전달하고 조건 변경 시 cursor를 초기화합니다.
 - 추천의 liveProviderConnected는 기존 **외부 장소 카탈로그 연결** 여부이며 대중교통 연결 여부가 아닙니다. 기존 조사 장소의 추천 보류 상태도 유지합니다. 현재 조사 자료의 연령·체류시간이 미확인이라면 이동 조건을 추가해도 가족 추천이 비어 있을 수 있습니다.
-- 공급자의 예상 시간과 짧은 캐시를 사용합니다. 요청 사이에 시간이 갱신될 수 있으며 고정 스냅샷 페이지나 실시간 승차 추적은 제공하지 않습니다.
+- 요청마다 공급자의 예상 시간을 새로 조회합니다. 요청 사이에 시간이 갱신될 수 있으며 고정 스냅샷 페이지나 실시간 승차 추적은 제공하지 않습니다.
+- 장소 목록·가족 추천 응답에 `Cache-Control: private, no-store`를 보냅니다. 앱은 현재 검색 화면에 표시하는 동안만 경로 결과를 사용하고, 결과를 디스크·Room DB·파일에 저장하거나 다음 검색·다른 사용자 요청에 재사용하지 않습니다.
 
 ## 오류
 
@@ -72,9 +75,10 @@ originStationId와 maxTravelMinutes는 **둘 다 생략하거나 둘 다 전달*
 | 400 | 역·시간 필드 쌍/형식/허용 값 또는 기존 필터 오류 |
 | 404 STATION_NOT_FOUND | 포함된 목록에 없는 ID. 역 다시 선택 |
 | 404 | 가족·아이 접근 불가. 외부 호출 전 차단 |
-| 503 TRANSIT_NOT_CONFIGURED | TMAP 서버 키 미설정. 역 검색·상세에는 발생하지 않음 |
+| 503 TRANSIT_NOT_CONFIGURED | KAKAO_REST_API_KEY 미설정. 역 검색·상세에는 발생하지 않음 |
 | 503 TRANSIT_UNAVAILABLE | 공급자 HTTP/응답 형식 오류·타임아웃. 조건 유지 후 재시도 |
 | 503 TRANSIT_BUSY | 인스턴스의 경로 요청 대기 한도 초과 |
+| 503 TRANSIT_QUOTA_EXCEEDED | 서버 일일 호출 예산 또는 카카오 쿼터 소진. 조건을 유지하되 자동 반복 재시도하지 않음 |
 | 429 | 역 검색/상세 요청 횟수 제한 |
 | 200 빈 items | 정상 조회했지만 조건에 맞는 장소 없음 |
 
@@ -85,27 +89,41 @@ originStationId와 maxTravelMinutes는 **둘 다 생략하거나 둘 다 전달*
 Render의 `airang-backend → Environment`에 서버 전용으로 등록합니다. 키는 앱이나 저장소에 넣지 않습니다.
 
 ```dotenv
-TMAP_TRANSIT_API_KEY=<TMAP 대중교통 API appKey>
+KAKAO_REST_API_KEY=<카카오디벨로퍼스의 REST API 키>
 TRANSIT_TIMEOUT_MS=3000
 TRANSIT_SEARCH_TIMEOUT_MS=15000
-TRANSIT_CACHE_TTL_SECONDS=120
+TRANSIT_DAILY_CALL_LIMIT=900
 ```
 
-- 무료 Render에서 역 검색·상세는 환경 변수 설정 없이 동작합니다. ODsay를 호출하지 않으며 `ODSAY_API_KEY`는 제거해도 됩니다. 유료 고정 IP나 프록시를 추가하지 않습니다.
-- **이동시간 필터에만 TMAP 키가 필요**합니다. 키 미설정이어도 서버 기동·기존 장소 조회·역 검색·상세는 유지되고 이동시간 필터 호출만 503입니다.
-- TMAP 대중교통 상품 이용 권한·할당량은 실제 계정 콘솔에서 확인해야 합니다. 다른 상품 키가 자동으로 이 권한을 준다고 가정하지 않습니다. 키 발급·상품 이용 신청/결제는 수행하지 않았으며 TMAP 비용·무료량을 고정 수치로 약속하지 않습니다.
+- 무료 Render에서 역 검색·상세는 환경 변수 설정 없이 동작합니다. ODsay·TMAP을 호출하지 않으며 `ODSAY_API_KEY`, `TMAP_TRANSIT_API_KEY`, `TRANSIT_CACHE_TTL_SECONDS`는 제거해도 됩니다. 예전 키만 등록해 두어도 카카오 키로 대체되지 않습니다. 유료 고정 IP나 프록시는 필요 없습니다.
+- **이동시간 필터에만 카카오 REST API 키가 필요**합니다. 키 미설정이어도 서버 기동·기존 장소 조회·역 검색·상세는 유지되고 이동시간 필터 호출만 503입니다. JavaScript·네이티브·어드민 키와 혼동하지 않습니다.
 - 외부 호출별 제한: TRANSIT_TIMEOUT_MS 100~10000ms, 기본 3000.
 - 역 해석 후 후보 필터의 전체 제한: TRANSIT_SEARCH_TIMEOUT_MS 100~60000ms, 기본 15000. 초과하면 진행 중 호출·대기를 취소하고 503입니다.
-- 경로 캐시: TRANSIT_CACHE_TTL_SECONDS 0~300초, 기본120. 0은 비활성화입니다. 좌표별 키이며 경로 없음은 캐시하지만 공급자 장애는 저장하지 않습니다.
+- 카카오 공식 답변에 따라 경로 원문·계산된 총시간·경로 없음 모두 **요청 간 TTL 캐시·DB·Redis·파일에 보관하지 않습니다.** TMAP의 기존 캐시와 관련 설정을 제거했습니다. 같은 사용자의 한 번의 목록 조회 안에서만 동일 목적지 좌표의 진행 중 호출·결과를 합치며, 요청이 끝나면 폐기합니다. 다른 HTTP 요청·다른 사용자 사이에는 합치지 않습니다.
+- `TRANSIT_DAILY_CALL_LIMIT`은 1~1000, 기본900입니다. 프로세스별 호출 시도 예산을 한국 시간 자정에 초기화하며, 실패도 소비하고 예약을 동기 처리해 동시 요청의 초과 예약을 막습니다. 프로세스 재시작 시 초기화되며 다중 인스턴스·같은 키를 쓰는 다른 서비스와 공유되지 않습니다. 카카오 계정의 전역 쿼터나 결제 차단을 보장하는 장치가 아닙니다. 무료 범위만 쓰려면 **카카오 콘솔의 유료 API를 활성화하지 않습니다.**
+- 카카오 `code=-10`은 쿼터 소진으로 구분해 해당 프로세스에서 그날 추가 호출을 중지합니다. 서버의 다음 한국 시간 날짜에 다시 확인하며, 카카오의 실제 일·월 쿼터가 여전히 소진됐다면 다시 차단됩니다. HTTP429는 30초 동안 호출을 쉬고 `TRANSIT_UNAVAILABLE`을 반환합니다. 자동 재시도·다른 키로 회피는 없습니다.
 - 역 목록은 프로세스 시작 시 읽고 검증합니다. 소스·컴파일 결과에서 같은 파일을 사용하며 Docker 프로덕션 이미지에도 포함합니다. 외부 검색 캐시에 의존하지 않습니다.
 - 인스턴스 전체 진행 중 경로 호출은 최대4개, 대기는 최대64개입니다. 여러 인스턴스의 전역 공급자 쿼터를 보장하는 분산 제한기는 아닙니다.
 
 ## 검증과 실연동 제한
 
-공식 역 스냅샷의 모든 ID·좌표·중복을 검증하고 흑석·동작·이수 별칭·환승·전국 검색과 검색 없이 저장 ID 복원을 검사합니다. TMAP HTTP 응답을 주입해 도보 포함 최소값, 초 단위 경계, 비버스/비지하철 제외, 장애·취소·캐시를 검사합니다. 격리 PostgreSQL API 테스트는 키 없는 실제 역 검색·상세, 100개 이상 후보 뒤의 적격 장소까지 페이지를 채우는 동작, UUID 누락·중복, 가족/아이 권한, 기존 체류시간 조건 유지 여부를 확인합니다.
+공식 역 스냅샷의 모든 ID·좌표·중복을 검증하고 흑석·동작·이수 별칭·환승·전국 검색과 검색 없이 저장 ID 복원을 검사합니다. 카카오 HTTP 응답을 주입해 도보 포함 최소값, 초 단위 경계, 비대상 교통수단 제외, 장애·취소·캐시 미사용·일일 예산·쿼터 차단·429 대기를 검사합니다. 격리 PostgreSQL API 테스트는 실제 카카오 provider와 공식 역 목록을 연결한 응답 계약, 한 요청 안에서만 중복 좌표 합치기, 다음 요청 시 재조회, 쿼터 소진 503 전파를 검증합니다. 기존 100개 이상 후보 뒤 페이지 채움·UUID 누락/중복·가족/아이 권한·체류시간 조건도 유지합니다. 외부 응답은 가상 fixture이며 실제 경로 결과를 테스트 저장소에 보관하지 않습니다.
 
-실제 TMAP 키가 없어 **TMAP 실계정 인증·할당량·실제 경로 품질은 미검증**입니다. 키 등록 후 같은 역/장소 좌표로 공급자 스모크 검증이 필요합니다. 역 검색·상세에는 이 설정이 필요 없습니다. 이번 요청은 기존 PR #207 수정까지이며 merge·배포하지 않습니다.
+실제 카카오 키가 없어 **카카오 실계정 인증·실제 경로 품질·응답시간은 미검증**입니다. 키 등록 후 아래 절차로 스모크 검증이 필요합니다. 역 검색·상세에는 이 설정이 필요 없습니다. 이번 요청은 기존 PR #207 수정까지이며 merge·배포하지 않습니다.
 
-검증 결과: Node 24.22.3·로컬 PostgreSQL 17에서 전체 HTTP API 44스위트 **270/270**, 단위 **70/70**, typecheck·build 통과. lint 오류는 없고 기존 `family-membership`·`retry-safety` 테스트의 sort 비교 함수 경고 2건만 있습니다. 공식 XLSX에서 동일 JSON 재생성, 원본 행 순서 변경 시 결과 일치, 역명·좌표 변경 시 ID 유지 및 동일 식별자의 좌표 충돌 거부를 확인했습니다. 컴파일 결과도 backend 바깥 실행 디렉터리에서 역 파일을 읽었습니다. Swagger inventory는 **112개 경로**입니다.
+Swagger inventory는 **112개 경로**이며 요청·응답 필드명과 역 ID는 provider 교체 전과 같습니다. 코드·전체 회귀 검증 결과는 PR #207의 확인 방법에 기록합니다.
 
-공식 출처·계약: [국가철도공단 전체 도시철도 역사정보](https://data.kric.go.kr/rips/M_01_01/detail.do?id=32), [공공데이터포털 이용 조건](https://www.data.go.kr/data/15013205/standard.do), [TMAP 요약 경로·초 단위 totalTime·pathType](https://transit.tmapmobility.com/docs/routes/sub), [TMAP appKey·이용절차](https://transit.tmapmobility.com/guide/procedure).
+2026-11-22 검증: Node 24.22.3·격리 PostgreSQL 17에서 전체 HTTP API **45스위트 271/271**, 단위 **76/76**, typecheck·build 통과. lint 오류0, 기존 `family-membership`·`retry-safety` 테스트 경고2건 유지. 역 데이터 메타데이터 변경 후 공식 XLSX에서 동일 JSON 재생성도 확인했습니다.
+
+공식 출처·계약: [국가철도공단 전체 도시철도 역사정보](https://data.kric.go.kr/rips/M_01_01/detail.do?id=32), [공공데이터포털 이용 조건](https://www.data.go.kr/data/15013205/standard.do), [카카오맵 대중교통 REST API](https://developers.kakao.com/docs/ko/kakaomap/rest-api#public-transit), [쿼터](https://developers.kakao.com/docs/ko/getting-started/quota), [단기 캐시 불허 답변](https://devtalk.kakao.com/t/api-totaltime-caching/151653), [요청 시점 서버 중계·동일 작업의 중복 합치기·국외 IP 공식 답변](https://devtalk.kakao.com/t/api/152828).
+
+## 운영자가 할 설정과 배포 후 확인
+
+1. [카카오디벨로퍼스](https://developers.kakao.com/)에 로그인하고 AIRANG 앱을 생성하거나 기존 앱을 선택합니다. `[카카오맵] → [사용 설정] → ON`으로 활성화합니다. 앱 정보에서 **카카오맵 무료 쿼터** 배지를 확인합니다. 개발자 계정 기준 첫 활성화 앱에만 무료 쿼터가 적용되므로, 배지가 없다면 기존 무료 적용 앱을 확인해야 합니다. 유료 API·비즈월렛 결제 설정은 활성화하지 않습니다. [공식 설정 안내](https://developers.kakao.com/docs/ko/kakaomap/common)
+2. `[앱] → [플랫폼 키] → [REST API 키]`를 확인해 Render 백엔드 Environment의 `KAKAO_REST_API_KEY`에 넣습니다. 키를 채팅·앱 소스·Git에 올리지 않습니다. 카카오 로그인이나 Android SDK를 새로 붙일 필요는 없습니다.
+3. REST API 키의 호출 허용 IP 제한을 사용한다면, Render 서비스 `Connect → Outbound`에서 **현재** CIDR을 확인해 등록합니다. 사용자가 제공한 현재 값은 `74.220.52.0/24`, `74.220.60.0/24`입니다. 카카오는 CIDR·Subnet Mask 등록을 지원합니다. JavaScript SDK 도메인 등록과 혼동하지 않습니다. [공식 IP 설정](https://developers.kakao.com/docs/ko/app-setting/app#allow-ip)
+4. 무료 한도는 2026-11-22 공식 문서 기준 대중교통 경로 조회 **일1,000건**, 전체 API 공통 **월300만건**입니다. 실제 적용 값·소모량은 앱 `[통계] → [쿼터]`에서 확인합니다. 앱 목록 검색 1회가 목적지 수만큼 여러 호출을 소비하며 1,000번의 앱 검색을 의미하지 않습니다. 무료 쿼터와 속도 제한은 변경될 수 있습니다. [공식 쿼터](https://developers.kakao.com/docs/ko/getting-started/quota)
+5. PR 병합 및 Render의 변경 커밋 재배포 후 Bearer 인증으로 `GET /transit/stations?query=흑석` → 반환된 ID로 `GET /places?originStationId=...&maxTravelMinutes=30&limit=5`를 확인합니다. 적은 후보부터 검증하려면 기존 neighborhood 조건을 함께 사용합니다. 같은 역·좌표로 60·90분도 확인하고 표시 시간·초 단위 필터·다음 페이지를 점검합니다. 같은 동네라도 좌표가 없는 장소나 추천 검토 보류 데이터는 기존 규칙대로 제외됩니다.
+6. 프론트는 기존 필드 그대로 연결하고, `TRANSIT_QUOTA_EXCEEDED`에서 “현재 이동시간 조회 한도를 사용했습니다” 등으로 안내하며 자동 반복 재시도를 중지합니다. 현재 검색 화면용 결과 외에 경로·예상 소요시간을 영구 저장하거나 다음 검색에 재사용하지 않습니다.
+
+Render 환경 변수 등록·실제 키 검증·병합·배포는 이 PR 코드 수정만으로 완료되지 않습니다. `TRANSIT_DAILY_CALL_LIMIT=900`은 기본값이므로 별도 입력하지 않아도 됩니다.

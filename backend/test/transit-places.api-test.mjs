@@ -365,9 +365,9 @@ describe('station-coordinate transit filters before response pagination', () => 
   });
 });
 
-it('searches and restores bundled stations without a TMAP key; only routing is unavailable', async () => {
+it('searches and restores bundled stations without a Kakao key; only routing is unavailable', async () => {
   const ctx = await createApiContext('transitmissing', {
-    config: { TMAP_TRANSIT_API_KEY: '' },
+    config: { KAKAO_REST_API_KEY: '' },
   });
   try {
     const u = await ctx.user('missing');

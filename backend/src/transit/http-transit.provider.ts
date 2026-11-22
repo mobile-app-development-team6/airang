@@ -12,77 +12,59 @@ const record = (v: unknown): Json | undefined =>
   v !== null && typeof v === 'object' && !Array.isArray(v)
     ? (v as Json)
     : undefined;
-const numeric = (v: unknown): number =>
-  typeof v === 'number'
-    ? v
-    : typeof v === 'string' && v.trim() !== ''
-      ? Number(v)
-      : NaN;
+const kstDay = () => Math.floor((Date.now() + 9 * 60 * 60 * 1000) / 86400000);
 export function transitUnavailable() {
   return new ServiceUnavailableException({
     code: 'TRANSIT_UNAVAILABLE',
     message: 'Transit provider is unavailable; retry later',
   });
 }
-/** Bounded, expiring public-data cache. Failures are never stored. */
-class Cache<T> {
-  private readonly entries = new Map<string, { until: number; value: T }>();
-  get(key: string): { value: T } | undefined {
-    const item = this.entries.get(key);
-    if (!item) return;
-    if (item.until <= Date.now()) {
-      this.entries.delete(key);
-      return;
-    }
-    return item;
-  }
-  set(key: string, value: T, ttl: number) {
-    if (this.entries.size >= 1000)
-      this.entries.delete(this.entries.keys().next().value!);
-    this.entries.set(key, { value, until: Date.now() + ttl * 1000 });
-  }
+function quotaExceeded() {
+  return new ServiceUnavailableException({
+    code: 'TRANSIT_QUOTA_EXCEEDED',
+    message:
+      'Transit request allowance is exhausted; retry after the allowance resets',
+  });
 }
+
+/** Kakao responses are used for this request only; no response/TTL cache. */
 @Injectable()
 export class HttpTransitProvider implements TransitProvider {
-  private readonly routes = new Cache<number | null>();
+  private usageDay = kstDay();
+  private calls = 0;
+  private quotaBlocked = false;
+  private cooldownUntil = 0;
   constructor(
     @Inject(ConfigService) private readonly config: ConfigService,
     @Inject(StationCatalog) private readonly catalog: StationCatalog,
   ) {}
   ensureRouting() {
-    this.key('TMAP_TRANSIT_API_KEY');
+    this.apiKey();
   }
-  private key(name: string) {
-    const value = this.config.get<string>(name);
-    if (!value)
+  private apiKey() {
+    const value = this.config.get<string>('KAKAO_REST_API_KEY');
+    if (!value?.trim())
       throw new ServiceUnavailableException({
         code: 'TRANSIT_NOT_CONFIGURED',
-        message: 'Transit service keys are not configured',
+        message: 'KAKAO_REST_API_KEY is not configured',
       });
-    return value;
+    return value.trim();
   }
-  private async json(
-    url: URL,
-    init: RequestInit = {},
-    signal?: AbortSignal,
-  ): Promise<Json> {
-    try {
-      const timeout = AbortSignal.timeout(
-        this.config.get<number>('TRANSIT_TIMEOUT_MS') ?? 3000,
-      );
-      const response = await fetch(url, {
-        ...init,
-        redirect: 'error',
-        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-      });
-      if (!response.ok) throw transitUnavailable();
-      const body: unknown = await response.json();
-      const result = record(body);
-      if (!result) throw transitUnavailable();
-      return result;
-    } catch {
-      throw transitUnavailable();
+  private reserveCall() {
+    const day = kstDay();
+    if (day !== this.usageDay) {
+      this.usageDay = day;
+      this.calls = 0;
+      this.quotaBlocked = false;
     }
+    if (
+      this.quotaBlocked ||
+      this.calls >= (this.config.get<number>('TRANSIT_DAILY_CALL_LIMIT') ?? 900)
+    )
+      throw quotaExceeded();
+    if (Date.now() < this.cooldownUntil) throw transitUnavailable();
+    // Reserve synchronously before fetch. Failed requests also consume budget.
+    this.calls++;
   }
   async search(query: string, limit: number) {
     return this.catalog.search(query, limit);
@@ -95,71 +77,70 @@ export class HttpTransitProvider implements TransitProvider {
     destination: Coordinates,
     signal: AbortSignal,
   ) {
-    const apiKey = this.key('TMAP_TRANSIT_API_KEY');
-    const key = JSON.stringify([
-      origin.longitude,
-      origin.latitude,
-      destination.longitude,
-      destination.latitude,
-    ]);
-    const cached = this.routes.get(key);
-    if (cached) return cached.value;
-    const body = await this.json(
-      new URL('https://apis.openapi.sk.com/transit/routes/sub'),
-      {
-        method: 'POST',
+    const apiKey = this.apiKey();
+    if (signal.aborted) throw transitUnavailable();
+    this.reserveCall();
+    const url = new URL('https://dapi.kakao.com/v2/routing/publictraffic');
+    url.search = new URLSearchParams({
+      start_x: String(origin.longitude),
+      start_y: String(origin.latitude),
+      end_x: String(destination.longitude),
+      end_y: String(destination.latitude),
+      input_coord: 'WGS84',
+      output_coord: 'WGS84',
+    }).toString();
+    let response: Response, body: Json | undefined;
+    try {
+      response = await fetch(url, {
+        method: 'GET',
         headers: {
-          appKey: apiKey,
-          'Content-Type': 'application/json',
+          Authorization: `KakaoAK ${apiKey}`,
           Accept: 'application/json',
         },
-        body: JSON.stringify({
-          startX: String(origin.longitude),
-          startY: String(origin.latitude),
-          endX: String(destination.longitude),
-          endY: String(destination.latitude),
-          count: 10,
-          format: 'json',
-        }),
-      },
-      signal,
-    );
-    const error = record(body.result);
-    if (error) {
-      if ([11, 12, 13, 14].includes(numeric(error.status))) {
-        this.routes.set(
-          key,
-          null,
-          this.config.get<number>('TRANSIT_CACHE_TTL_SECONDS') ?? 120,
-        );
-        return null;
-      }
+        redirect: 'error',
+        cache: 'no-store',
+        signal: AbortSignal.any([
+          signal,
+          AbortSignal.timeout(
+            this.config.get<number>('TRANSIT_TIMEOUT_MS') ?? 3000,
+          ),
+        ]),
+      });
+      if (response.status === 429) this.cooldownUntil = Date.now() + 30000;
+      body = record(await response.json());
+    } catch {
       throw transitUnavailable();
     }
-    const plan = record(record(body.metaData)?.plan);
-    if (!Array.isArray(plan?.itineraries)) throw transitUnavailable();
+    if (body?.code === -10) {
+      this.quotaBlocked = true;
+      throw quotaExceeded();
+    }
+    if (!response.ok || !body || body.code !== undefined)
+      throw transitUnavailable();
+    if (
+      [
+        'NO_RESULTS',
+        'STARTNODES_NULL',
+        'ENDNODES_NULL',
+        'EQUAL_POINTS',
+      ].includes(body.status as string)
+    )
+      return null;
+    if (body.status !== 'OK' || !Array.isArray(body.routes))
+      throw transitUnavailable();
     const seconds: number[] = [];
-    for (const value of plan.itineraries) {
-      const path = record(value);
-      if (!path || !Number.isInteger(path.pathType)) throw transitUnavailable();
-      if (![1, 2, 3].includes(path.pathType as number)) continue;
-      // Provider totalTime already includes access, transfer and egress walking.
+    for (const value of body.routes) {
+      const path = record(record(value)?.properties);
+      if (!path || typeof path.type !== 'string') throw transitUnavailable();
+      if (!['BUS', 'SUBWAY', 'BUS_AND_SUBWAY'].includes(path.type)) continue;
+      // Route totalTime includes walking. Do not add/subtract walking steps.
       if (
         !Number.isSafeInteger(path.totalTime) ||
-        (path.totalTime as number) < 0 ||
-        !Number.isSafeInteger(path.totalWalkTime) ||
-        (path.totalWalkTime as number) < 0 ||
-        (path.totalWalkTime as number) > (path.totalTime as number)
+        (path.totalTime as number) < 0
       )
         throw transitUnavailable();
       seconds.push(path.totalTime as number);
     }
-    const answer = seconds.length ? Math.min(...seconds) : null;
-    this.routes.set(
-      key,
-      answer,
-      this.config.get<number>('TRANSIT_CACHE_TTL_SECONDS') ?? 120,
-    );
-    return answer;
+    return seconds.length ? Math.min(...seconds) : null;
   }
 }

@@ -92,23 +92,37 @@ export class TransitService {
       } else this.active--;
     };
   }
-  private async route(origin: Coordinates, place: Place, signal: AbortSignal) {
+  private async route(
+    origin: Coordinates,
+    place: Place,
+    signal: AbortSignal,
+    routes: Map<string, Promise<number | null>>,
+  ) {
     const point = coordinates(place.details?.location);
     if (!point) return null;
-    const release = await this.acquire(signal);
-    try {
-      if (signal.aborted) throw transitUnavailable();
-      const seconds = await this.provider.shortestSeconds(
-        origin,
-        point,
-        signal,
-      );
-      if (seconds !== null && (!Number.isSafeInteger(seconds) || seconds < 0))
-        throw transitUnavailable();
-      return seconds;
-    } finally {
-      release();
-    }
+    const key = JSON.stringify([point.longitude, point.latitude]);
+    const existing = routes.get(key);
+    if (existing) return existing;
+    // Only coalesce duplicate coordinates in this user's current query.
+    // No result survives this operation or is shared with another request.
+    const pending = (async () => {
+      const release = await this.acquire(signal);
+      try {
+        if (signal.aborted) throw transitUnavailable();
+        const seconds = await this.provider.shortestSeconds(
+          origin,
+          point,
+          signal,
+        );
+        if (seconds !== null && (!Number.isSafeInteger(seconds) || seconds < 0))
+          throw transitUnavailable();
+        return seconds;
+      } finally {
+        release();
+      }
+    })();
+    routes.set(key, pending);
+    return pending;
   }
   async places(query: Query) {
     if (
@@ -133,6 +147,7 @@ export class TransitService {
     );
     const signal = controller.signal;
     const matches: (Place & { estimatedTravelMinutes: number })[] = [];
+    const routes = new Map<string, Promise<number | null>>();
     let cursor: string | null | undefined = query.cursor;
     try {
       // Catalog chunks are internal scans, not response pages. Keep scanning past
@@ -158,7 +173,7 @@ export class TransitService {
             while (index < rows.length) {
               if (signal.aborted) throw transitUnavailable();
               const at = index++;
-              seconds[at] = await this.route(origin, rows[at]!, signal);
+              seconds[at] = await this.route(origin, rows[at]!, signal, routes);
             }
           }),
         );
@@ -187,6 +202,7 @@ export class TransitService {
       throw error;
     } finally {
       clearTimeout(timeout);
+      routes.clear();
     }
   }
 }
