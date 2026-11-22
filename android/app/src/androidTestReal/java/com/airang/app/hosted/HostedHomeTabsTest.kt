@@ -35,7 +35,8 @@ class HostedHomeTabsTest {
 
     private fun launch(noFamily: Boolean = false, signedIn: Boolean = true, beforeRequest: (String) -> Unit = {}) {
         val session = MemorySessions().apply { if (signedIn) save(Tokens("a", "r", Long.MAX_VALUE)) }
-        val api = HostedApi(Transport { _, path, body, _ ->
+        var savedPlay: org.json.JSONObject? = null
+        val api = HostedApi(Transport { method, path, body, _ ->
             beforeRequest(path)
             when (path) {
                 "invites/preview" -> {
@@ -63,9 +64,15 @@ class HostedHomeTabsTest {
                 "families/b/dashboard" -> """{"weekly":{"byKind":{"play":0,"story":0},"activityCount":0}}"""
                 "families/a/review-policy" -> """{"enabled":false}"""
                 "families/a/weekly-report" -> """{"byKind":{"play":1,"story":1},"activityCount":3}"""
+                "families/a/activities" -> {
+                    check(method == "POST" && body != null)
+                    activity("play", "어제의 놀이").put("id", "saved-play").put("happenedAt", body.getString("happenedAt"))
+                        .put("durationSeconds", body.getInt("durationSeconds")).also { savedPlay = it }.toString()
+                }
                 "families/a/activities?limit=20", "families/a/activities?limit=20&kind=outing" -> {
                     val rows = org.json.JSONArray()
                     if (!path.contains("kind=outing")) {
+                        savedPlay?.let { rows.put(it) }
                         rows.put(activity("play", "종이접기 기억")).put(activity("story", "하늘 동화 완독"))
                     }
                     if (hasOutingRecord) rows.put(activity("outing", "가족 박물관 방문"))
@@ -205,7 +212,7 @@ class HostedHomeTabsTest {
         } finally { release.countDown() }
     }
 
-    @Test fun reopenedPlayReflectionShowsTheDateItFinishedInSeoul() {
+    @Test fun reopenedPlayKeepsSeoulDateAndOpensAllFamilyRecordsAfterSaving() {
         val store = HostedPlayDraftStore(app, user, "a")
         val timer = PlayTimer(accumulatedMs = 60_000, bootCount = store.boot)
         try {
@@ -216,6 +223,15 @@ class HostedHomeTabsTest {
             compose.onNodeWithTag("tab_함께하기").performClick()
             click("지금 맞는 놀이 찾기")
             waitFor("2026.01.01 · 1분")
+            click("즐거워요")
+            click("우리 가족 기록에 저장")
+            waitFor("전체 기록 보기")
+            compose.onAllNodesWithText("전체 기록 보기").assertCountEquals(1)
+            click("전체 기록 보기")
+            waitFor("하늘 동화 완독")
+            compose.onNodeWithText("✓ 전체").assertIsSelected()
+            compose.onNodeWithText("어제의 놀이").assertExists()
+            compose.onNodeWithText("가족 박물관 방문").assertExists()
         } finally {
             store.clear()
         }

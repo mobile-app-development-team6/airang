@@ -81,7 +81,7 @@ import com.airang.app.domain.*
             if (state.message != null) {
                 SnackbarHost(snackbar, Modifier.fillMaxWidth().padding(horizontal = AirangSpacing.Lg, vertical = AirangSpacing.Sm))
             }
-            FixedAction(state, vm, onStories)
+            FixedAction(state, vm)
             if (state.screen in listOf(Screen.HOME, Screen.TOGETHER, Screen.RECOMMENDATIONS, Screen.RECORDS, Screen.MY)) BottomTabs(state.screen, navigate = vm::tab)
         }
     }
@@ -178,13 +178,13 @@ import com.airang.app.domain.*
     }
 }
 
-@Composable private fun FixedAction(s: AppState, vm: AirangViewModel, onStories: ((Boolean) -> Unit)? = null) {
+@Composable private fun FixedAction(s: AppState, vm: AirangViewModel) {
     val action: Pair<String, () -> Unit>? = when (s.screen) {
         Screen.CONDITIONS -> "우리에게 맞는 놀이 찾기" to { vm.recommend() }
         Screen.PLAY_DETAIL -> if (s.play != null) "함께 놀이 시작" to vm::startPlay else null
         Screen.TIMER -> "놀이 마치고 기록" to vm::finishPlay
         Screen.REFLECTION -> (if (s.saving) "기록을 저장하고 있어요" else if (s.draft?.editing == true) "수정한 기록 저장" else "우리 가족 기록에 저장") to vm::save
-        Screen.COMPLETE -> "가족 목소리 동화 듣기" to { onStories?.invoke(true) ?: vm.comingSoon("가족 목소리 동화") }
+        Screen.COMPLETE -> "전체 기록 보기" to { vm.filter("전체"); vm.tab(Screen.RECORDS) }
         Screen.RECORDS -> "새로운 기억 남기기" to { vm.openExtra(Screen.MEMORY) }
         else -> null
     }

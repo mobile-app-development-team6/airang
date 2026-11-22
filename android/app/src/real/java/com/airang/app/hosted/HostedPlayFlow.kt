@@ -93,7 +93,9 @@ internal class HostedPlayFlow(
     }
     fun step(delta: Int) {
         val d = draft ?: return
-        if (d.steps.isNotEmpty()) persist(d.copy(step = (d.step + delta).coerceIn(d.steps.indices)))
+        if (d.steps.isEmpty()) return
+        val current = d.step.coerceIn(d.steps.indices)
+        persist(d.copy(step = (current + delta).coerceIn(d.steps.indices)))
     }
     fun toggle() {
         val d = draft ?: return

@@ -150,11 +150,18 @@ internal data class PlaySuggestion(val id: String, val title: String, val descri
         AText(listOfNotNull(minutes?.let { "${it}분 놀이" }, if (running) "함께하는 중" else "잠시 쉬는 중").joinToString(" · "), 12, color = AirangColors.Secondary)
     }
     if (minutes != null && elapsed >= minutes * 60 && showNotice) Notice("충분히 함께했어요", "원하면 조금 더 놀아도 괜찮아요. 준비되면 놀이를 마치고 기록해 주세요.")
-    if (step in steps.indices) {
-        Notice("${step+1}단계 · ${listOf("마음을 열어요", "함께 즐겨요", "따뜻하게 마무리해요")[step.coerceAtMost(2)]}", steps[step])
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StepButton("이전 단계", { onStep(-1) }, Modifier.weight(1f), step > 0)
-            StepButton("다음 단계", { onStep(1) }, Modifier.weight(1f), step < steps.lastIndex)
+    if (steps.isNotEmpty()) {
+        val current = step.coerceIn(steps.indices)
+        val stage = when (current) {
+            steps.lastIndex -> "마지막 단계"
+            0 -> "마음을 열어요"
+            else -> "함께 즐겨요"
+        }
+        Notice("${current + 1}/${steps.size}단계 · $stage", steps[current],
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        if (steps.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (current > 0) StepButton("이전 단계", { onStep(-1) }, Modifier.weight(1f))
+            if (current < steps.lastIndex) StepButton("다음 단계", { onStep(1) }, Modifier.weight(1f))
         }
     }
     PrimaryButton(if (running) "잠깐 멈추기" else "계속하기", onToggle, secondary = true, tag = "toggle_timer")
@@ -184,10 +191,10 @@ internal data class PlaySuggestion(val id: String, val title: String, val descri
     AirangField("기억할 한 줄 · 선택", memo, onMemo, "${memo.length} / 200자", enabled = enabled, tag = "memo_input")
 }
 
-@Composable private fun StepButton(label: String, onClick: () -> Unit, modifier: Modifier, enabled: Boolean) {
+@Composable private fun StepButton(label: String, onClick: () -> Unit, modifier: Modifier) {
     Box(modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).background(Color.White)
-        .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(12.dp),
+        .clickable(role = Role.Button, onClick = onClick).padding(12.dp),
         contentAlignment = Alignment.Center) {
-        AText(label, 12, color = if (enabled) AirangColors.Secondary else AirangColors.Muted, align = TextAlign.Center)
+        AText(label, 12, color = AirangColors.Secondary, align = TextAlign.Center)
     }
 }
