@@ -3,6 +3,28 @@ import { exampleId, exampleTime, schemaExample } from './schemas.js';
 import type { SchemaObject } from './schemas.js';
 
 const fields: Record<string, readonly [string, unknown?]> = {
+  purpose: [
+    'Google 브라우저 인증 목적: login은 로그인, link/delete는 같은 Bearer 세션 재인증',
+    'login',
+  ],
+  appState: [
+    '앱이 생성한 43자 BASE64URL 무작위 값; 서버 OAuth state와 별개',
+    'A'.repeat(43),
+  ],
+  codeChallenge: ['BASE64URL(SHA256(codeVerifier)), 패딩 없음', 'B'.repeat(43)],
+  codeChallengeMethod: ['PKCE 방식; S256만 허용', 'S256'],
+  codeVerifier: [
+    '시작 시 앱이 만든 PKCE 원문 43~128자; 로그·URL에 남기지 않음',
+    'C'.repeat(43),
+  ],
+  code: [
+    '앱 복귀로 받은 AIRANG 43자 단회 코드; Google authorization code가 아님',
+    'D'.repeat(43),
+  ],
+  googleReauthToken: [
+    '브라우저 link/delete 교환에서 받은 동일 세션·목적의 단회 증명',
+    'E'.repeat(43),
+  ],
   idToken: [
     'Google에서 발급한 실제 ID token (비밀 값); AIRANG 토큰과 다릅니다.',
     'google-id-token-example',
@@ -193,6 +215,11 @@ export function describeRequests(schemas: Record<string, SchemaObject>) {
     if (name === 'DeleteAccountDto') {
       delete example.idToken;
       delete example.challengeId;
+      delete example.googleReauthToken;
+    }
+    if(name==='GoogleLinkDto') {
+      delete example.idToken;
+      delete example.challengeId;
     }
     if (name === 'CreateActivityDto' || name === 'CreateOutingDto')
       delete example.contentId;
@@ -352,11 +379,13 @@ export function describeParameter(parameter: ParameterObject) {
       schema = {
         ...schema,
         description:
-          parameter.name === 'ageBand'
+          parameter.description ??
+          schema.description ??
+          (parameter.name === 'ageBand'
             ? '공개용 만 나이 구간 (세)'
             : parameter.name === 'kind'
               ? '콘텐츠 또는 활동 종류 (허용 값 참고)'
-              : '신고 처리 상태 필터',
+              : '신고 처리 상태 필터'),
         example: schema.enum?.[0],
       };
     parameter.schema = schema;

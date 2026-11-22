@@ -116,6 +116,17 @@ export function assertResponse(document, method, path, response) {
     assert.equal(contract.content, undefined);
     return;
   }
+  if (response.status === 302) {
+    assert.equal(contract.content, undefined);
+    assertSchema(
+      response.headers.location,
+      contract.headers.Location.schema,
+      document.components.schemas,
+      'Location',
+    );
+    assert.equal(response.headers['cache-control'], 'no-store');
+    return;
+  }
   const media =
     contract.content[response.headers['content-type'].split(';')[0]];
   assert.ok(

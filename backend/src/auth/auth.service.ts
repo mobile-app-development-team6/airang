@@ -286,34 +286,12 @@ export class AuthService {
     try {
       return await this.db.transaction(async (m) => {
         await this.consume(m, input.challengeId, claims);
-        let [user]: UserRow[] = await m.query(
-          'SELECT u.id,u.email,u.display_name FROM google_identities g JOIN users u ON u.id=g.user_id WHERE g.subject=$1',
-          [claims.subject],
+        return this.finishGoogleLogin(
+          m,
+          claims,
+          input.consents,
+          unknownPassword,
         );
-        if (!user) {
-          this.policies.requireRegistration();
-          const existing = await m.query(
-            'SELECT id FROM users WHERE email=$1',
-            [claims.email],
-          );
-          if (existing.length)
-            throw new ConflictException({
-              code: 'GOOGLE_LINK_REQUIRED',
-              message: 'Sign in to the existing account before linking Google',
-            });
-          // The identity was unlinked between the check above and this transaction.
-          unknownPassword ??= await unusedPassword();
-          [user] = await m.query(
-            'INSERT INTO users(email,password_hash,display_name,password_enabled) VALUES($1,$2,$3,false) RETURNING id,email,display_name',
-            [claims.email, unknownPassword, claims.name],
-          );
-          await this.policies.record(m, user!.id, input.consents);
-          await m.query(
-            'INSERT INTO google_identities(user_id,subject) VALUES($1,$2)',
-            [user!.id, claims.subject],
-          );
-        }
-        return this.issue(m, user!);
       });
     } catch (e) {
       if ((e as { code?: string }).code === '23505')
@@ -324,10 +302,66 @@ export class AuthService {
       throw e;
     }
   }
-  async linkGoogle(userId: string, input: GoogleLinkDto) {
-    const claims = await this.googleIdentity.verify(input.idToken);
+  /** Shared account lookup/registration/session path for verified native and browser identities. */
+  async finishGoogleLogin(
+    m: EntityManager,
+    claims: GoogleClaims,
+    consents?: GoogleLoginDto['consents'],
+    unknownPassword?: string,
+  ) {
+    let [user]: UserRow[] = await m.query(
+      'SELECT u.id,u.email,u.display_name FROM google_identities g JOIN users u ON u.id=g.user_id WHERE g.subject=$1',
+      [claims.subject],
+    );
+    if (!user) {
+      this.policies.requireRegistration();
+      const existing = await m.query('SELECT id FROM users WHERE email=$1', [
+        claims.email,
+      ]);
+      if (existing.length)
+        throw new ConflictException({
+          code: 'GOOGLE_LINK_REQUIRED',
+          message: 'Sign in to the existing account before linking Google',
+        });
+      // The identity was unlinked between the check above and this transaction.
+      unknownPassword ??= await hashPassword(
+        randomBytes(48).toString('base64url'),
+      );
+      [user] = await m.query(
+        'INSERT INTO users(email,password_hash,display_name,password_enabled) VALUES($1,$2,$3,false) RETURNING id,email,display_name',
+        [claims.email, unknownPassword, claims.name],
+      );
+      await this.policies.record(m, user!.id, consents);
+      await m.query(
+        'INSERT INTO google_identities(user_id,subject) VALUES($1,$2)',
+        [user!.id, claims.subject],
+      );
+    }
+    return this.issue(m, user!);
+  }
+  async linkGoogle(userId: string, input: GoogleLinkDto, sessionId?: string) {
+    if (
+      input.googleReauthToken &&
+      (input.idToken !== undefined || input.challengeId !== undefined)
+    )
+      throw new BadRequestException({
+        code: 'REAUTH_REQUIRED',
+        message: 'Use one Google authentication method',
+      });
+    const nativeClaims = input.googleReauthToken
+      ? undefined
+      : await this.googleIdentity.verify(input.idToken!);
     try {
       return await this.db.transaction(async (m) => {
+        const claims =
+          nativeClaims ??
+          (await this.consumeBrowserReauth(
+            m,
+            userId,
+            sessionId,
+            input.googleReauthToken!,
+            'link',
+          ));
         const [user] = await m.query(
           'SELECT email,password_hash,password_enabled FROM users WHERE id=$1 FOR UPDATE',
           [userId],
@@ -342,7 +376,7 @@ export class AuthService {
             code: 'GOOGLE_EMAIL_MISMATCH',
             message: 'Use the same email as the signed-in account',
           });
-        await this.consume(m, input.challengeId, claims);
+        if (nativeClaims) await this.consume(m, input.challengeId!, claims);
         const rows = await m.query(
           'SELECT subject,user_id FROM google_identities WHERE user_id=$1 OR subject=$2 FOR UPDATE',
           [userId, claims.subject],
@@ -384,8 +418,40 @@ export class AuthService {
   }
   async reauthenticate(
     userId: string,
-    input: { password?: string; idToken?: string; challengeId?: string },
+    input: {
+      password?: string;
+      idToken?: string;
+      challengeId?: string;
+      googleReauthToken?: string;
+    },
+    sessionId?: string,
   ) {
+    if (input.googleReauthToken !== undefined) {
+      if (
+        input.password !== undefined ||
+        input.idToken !== undefined ||
+        input.challengeId !== undefined
+      )
+        throw new BadRequestException({
+          code: 'REAUTH_REQUIRED',
+          message: 'Use one reauthentication method',
+        });
+      await this.db.transaction(async (m) => {
+        const claims = await this.consumeBrowserReauth(
+          m,
+          userId,
+          sessionId,
+          input.googleReauthToken!,
+          'delete',
+        );
+        const rows = await m.query(
+          'SELECT 1 FROM google_identities WHERE user_id=$1 AND subject=$2',
+          [userId, claims.subject],
+        );
+        if (!rows.length) throw unauthorized();
+      });
+      return;
+    }
     if (input.password !== undefined && !input.idToken) {
       const [user] = await this.db.query(
         'SELECT password_hash,password_enabled FROM users WHERE id=$1',
@@ -414,5 +480,33 @@ export class AuthService {
       code: 'REAUTH_REQUIRED',
       message: 'Use password or a fresh Google challenge and ID token',
     });
+  }
+  private async consumeBrowserReauth(
+    m: EntityManager,
+    userId: string,
+    sessionId: string | undefined,
+    token: string,
+    purpose: 'link' | 'delete',
+  ): Promise<GoogleClaims> {
+    if (!sessionId) throw unauthorized();
+    const [proof] = await m.query(
+      `WITH changed AS (UPDATE google_browser_reauth p SET consumed_at=now()
+      WHERE token_hash=$1 AND p.user_id=$2 AND p.session_id=$3 AND purpose=$4 AND consumed_at IS NULL AND expires_at>now()
+      AND EXISTS(SELECT 1 FROM auth_sessions s WHERE s.id=p.session_id AND s.user_id=p.user_id AND s.revoked_at IS NULL AND s.access_expires_at>now() AND s.refresh_expires_at>now())
+      RETURNING google_subject,google_email,google_name) SELECT * FROM changed`,
+      [tokenHash(token), userId, sessionId, purpose],
+    );
+    if (!proof)
+      throw new UnauthorizedException({
+        code: 'GOOGLE_CHALLENGE_INVALID',
+        message:
+          'Google reauthentication expired, used or belongs to another session',
+      });
+    return {
+      subject: proof.google_subject,
+      email: proof.google_email,
+      name: proof.google_name,
+      nonce: '',
+    };
   }
 }

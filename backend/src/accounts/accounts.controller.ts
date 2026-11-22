@@ -28,7 +28,7 @@ export class AccountsController {
   @UseGuards(AuthGuard, ThrottlerGuard)
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   remove(@CurrentPrincipal() p: Principal, @Body() b: DeleteAccountDto) {
-    return this.service.request(p.user.id, b);
+    return this.service.request(p.user.id, b, p.sessionId);
   }
   @Get('account-deletions/:id')
   @ApiHeader({ name: 'X-Deletion-Receipt', required: true })

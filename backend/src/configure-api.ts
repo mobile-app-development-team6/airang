@@ -7,6 +7,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { documentApi } from './openapi/document.js';
 import { registerResetPage } from './auth/reset-page.js';
 import { registerLegalPages } from './legal/legal-pages.js';
+import { registerGoogleBrowserPages } from './auth/google-browser.pages.js';
 import { ControlCharacterPipe } from './common/validators.js';
 export function configureApi(app: INestApplication) {
   const config = app.get(ConfigService);
@@ -23,6 +24,7 @@ export function configureApi(app: INestApplication) {
   app.setGlobalPrefix('api/v1');
   registerResetPage(app);
   registerLegalPages(app);
+  registerGoogleBrowserPages(app);
   app.useGlobalPipes(
     new ControlCharacterPipe(),
     new ValidationPipe({

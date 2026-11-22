@@ -181,6 +181,9 @@ export const responseSchemas: Record<string, SchemaObject> = {
   AuthOptions: object(
     {
       googleEnabled: boolean('Google 로그인 사용 가능 여부'),
+      googleBrowserEnabled: boolean(
+        '브라우저 로그인과 HTTPS 앱 복귀 설정 완료 여부; Android 브라우저 버튼은 이 값 사용',
+      ),
       googleClientId: nullable(
         text(
           'Credential Manager에 사용할 Google web client ID',
@@ -215,6 +218,32 @@ export const responseSchemas: Record<string, SchemaObject> = {
     },
     'Google 로그인 nonce',
   ),
+  GoogleBrowserStart: object(
+    {
+      authorizationUrl: text(
+        '외부 브라우저로 열 Google 인증 URL. state/nonce 포함; 로그·공유·영구 저장 금지',
+        'https://accounts.google.com/o/oauth2/v2/auth?client_id=123-example.apps.googleusercontent.com&response_type=code',
+      ),
+      expiresIn: integer('인증 시도 만료까지 초', 600),
+    },
+    'Google 외부 브라우저 인증 시작 결과',
+  ),
+  GoogleBrowserReauth: object(
+    {
+      reauthToken: text(
+        '현재 사용자·세션·목적에 묶인 단회 재인증 증명. URL에 넣지 않음',
+        'A'.repeat(43),
+      ),
+      expiresIn: integer('재인증 증명 유효 시간(초)', 120),
+      purpose: choice('재인증 용도', ['link', 'delete']),
+    },
+    '현재 계정·세션·목적에 묶인 단회 재인증 증명',
+  ),
+  GoogleBrowserExchange: {
+    oneOf: [ref('TokenResponse'), ref('GoogleBrowserReauth')],
+    description:
+      'login 목적은 기존 로그인 세션, link/delete 목적은 재인증 증명',
+  },
   GoogleLinked: object(
     { linked: { ...boolean('연결 성공', true), enum: [true] } },
     'Google 연결 결과',

@@ -52,7 +52,28 @@ export class GoogleLoginDto extends GoogleCredentialDto {
   @Type(() => PolicyConsentDto)
   consents?: PolicyConsentDto[];
 }
-export class GoogleLinkDto extends GoogleCredentialDto {
+export class GoogleLinkDto {
+  @ApiPropertyOptional({ writeOnly: true, maxLength: 8192 })
+  @ValidateIf(
+    (o: GoogleLinkDto, v) =>
+      o.googleReauthToken === undefined || v !== undefined,
+  )
+  @IsString()
+  @Length(1, 8192)
+  idToken?: string;
+  @ApiPropertyOptional({ format: 'uuid' })
+  @ValidateIf(
+    (o: GoogleLinkDto, v) =>
+      o.googleReauthToken === undefined || v !== undefined,
+  )
+  @IsUUID('4')
+  challengeId?: string;
+  @ApiPropertyOptional({ writeOnly: true, pattern: '^[A-Za-z0-9_-]{43}$' })
+  @ValidateIf((_o, v) => v !== undefined)
+  @IsString()
+  @Matches(/^[A-Za-z0-9_-]{43}$/)
+  @Length(43, 43)
+  googleReauthToken?: string;
   @ApiProperty({ writeOnly: true, minLength: 8, maxLength: 128 })
   @IsString()
   @Length(8, 128)
