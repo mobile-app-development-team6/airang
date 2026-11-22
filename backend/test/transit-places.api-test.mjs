@@ -6,7 +6,7 @@ import { createApiContext } from './support/api-context.mjs';
 import { assertResponse } from './support/openapi-contract.mjs';
 
 const station = {
-  id: 'odsay:101',
+  id: 'krrail:000000000000000000000101',
   name: '중앙',
   line: '1호선',
   longitude: 126.9,
@@ -14,7 +14,7 @@ const station = {
 };
 const interchange = {
   ...station,
-  id: 'odsay:201',
+  id: 'krrail:000000000000000000000201',
   line: '4호선',
   longitude: 127.1,
 };
@@ -100,7 +100,7 @@ const get = (path, u = user) =>
     .set('Authorization', 'Bearer ' + u.token)
     .expect((res) => assertResponse(c.swagger, 'get', '/api/v1' + path, res));
 const filters =
-  '&originStationId=odsay:101&maxTravelMinutes=30&maxDurationMinutes=30';
+  '&originStationId=krrail:000000000000000000000101&maxTravelMinutes=30&maxDurationMinutes=30';
 const plain = '/places?ageMonths=48';
 const rec = () =>
   `/families/${family.id}/place-recommendations?childId=${child.id}`;
@@ -187,10 +187,14 @@ describe('station-coordinate transit filters before response pagination', () => 
     ).expect(200);
     expect(result.body).toEqual({ items: [station, interchange] });
     expect(result.headers['cache-control']).toBe('private, no-store');
-    expect((await get('/transit/stations/odsay:201').expect(200)).body).toEqual(
-      interchange,
-    );
-    await get('/transit/stations/odsay:999').expect(404);
+    expect(
+      (
+        await get('/transit/stations/krrail:000000000000000000000201').expect(
+          200,
+        )
+      ).body,
+    ).toEqual(interchange);
+    await get('/transit/stations/krrail:000000000000000000000999').expect(404);
     await get('/transit/stations/central').expect(400);
     await get('/transit/stations?query=x').expect(400);
     await get('/transit/stations?query=central&limit=51').expect(400);
@@ -240,7 +244,7 @@ describe('station-coordinate transit filters before response pagination', () => 
     ]) {
       const result = (
         await get(
-          `${plain}&originStationId=odsay:101&maxTravelMinutes=${minutes}&limit=100`,
+          `${plain}&originStationId=krrail:000000000000000000000101&maxTravelMinutes=${minutes}&limit=100`,
         ).expect(200)
       ).body;
       expect(
@@ -255,7 +259,7 @@ describe('station-coordinate transit filters before response pagination', () => 
     ).toBeDefined();
     const empty = (
       await get(
-        `${plain}&originStationId=odsay:101&maxTravelMinutes=30&maxDurationMinutes=10`,
+        `${plain}&originStationId=krrail:000000000000000000000101&maxTravelMinutes=30&maxDurationMinutes=10`,
       ).expect(200)
     ).body;
     expect(empty).toEqual({ items: [], nextCursor: null });
@@ -294,7 +298,12 @@ describe('station-coordinate transit filters before response pagination', () => 
   it('changes the origin coordinate only by selecting a different real station ID', async () => {
     const result = (
       await get(
-        plain + filters.replace('odsay:101', 'odsay:201') + '&limit=100',
+        plain +
+          filters.replace(
+            'krrail:000000000000000000000101',
+            'krrail:000000000000000000000201',
+          ) +
+          '&limit=100',
       ).expect(200)
     ).body;
     expect(result.items.some((p) => p.id === id(1))).toBe(true);
@@ -305,16 +314,22 @@ describe('station-coordinate transit filters before response pagination', () => 
   });
   it('requires paired parameters, allowed minute values and a real resolvable station', async () => {
     for (const query of [
-      'originStationId=odsay:101',
+      'originStationId=krrail:000000000000000000000101',
       'maxTravelMinutes=30',
-      'originStationId=odsay:101&maxTravelMinutes=31',
-      'originStationId=odsay:101&maxTravelMinutes=30.1',
+      'originStationId=krrail:000000000000000000000101&maxTravelMinutes=31',
+      'originStationId=krrail:000000000000000000000101&maxTravelMinutes=30.1',
       'originStationId=강남&maxTravelMinutes=30',
-      'originStationId=odsay:101&maxTravelMinutes=',
-      'originStationId=odsay:101&maxTravelMinutes=30&maxTravelMinutes=60',
+      'originStationId=krrail:000000000000000000000101&maxTravelMinutes=',
+      'originStationId=krrail:000000000000000000000101&maxTravelMinutes=30&maxTravelMinutes=60',
     ])
       await get('/places?' + encodeURI(query)).expect(400);
-    await get(plain + filters.replace('odsay:101', 'odsay:999')).expect(404);
+    await get(
+      plain +
+        filters.replace(
+          'krrail:000000000000000000000101',
+          'krrail:000000000000000000000999',
+        ),
+    ).expect(404);
   });
   it('keeps legacy queries working and marks the unavailable estimate null without calling the route provider', async () => {
     calls = [];
@@ -350,9 +365,9 @@ describe('station-coordinate transit filters before response pagination', () => 
   });
 });
 
-it('keeps non-transit endpoints available when provider keys are not configured', async () => {
+it('searches and restores bundled stations without a TMAP key; only routing is unavailable', async () => {
   const ctx = await createApiContext('transitmissing', {
-    config: { ODSAY_API_KEY: '', TMAP_TRANSIT_API_KEY: '' },
+    config: { TMAP_TRANSIT_API_KEY: '' },
   });
   try {
     const u = await ctx.user('missing');
@@ -364,13 +379,35 @@ it('keeps non-transit endpoints available when provider keys are not configured'
     expect(
       (
         await call(
-          '/places?originStationId=odsay:101&maxTravelMinutes=30',
+          '/places?originStationId=krrail:000000000000000000000101&maxTravelMinutes=30',
         ).expect(503)
       ).body.code,
     ).toBe('TRANSIT_NOT_CONFIGURED');
+    const response = await call(
+      '/transit/stations?query=' + encodeURIComponent('흑석역'),
+    ).expect(200);
+    assertResponse(ctx.swagger, 'get', '/api/v1/transit/stations', response);
+    expect(response.body.items).toHaveLength(1);
+    const selected = response.body.items[0];
+    expect(selected).toMatchObject({
+      id: 'krrail:20c8c8884578bb97a67509a6',
+      name: '흑석(중앙대입구)',
+      line: '서울 도시철도 9호선',
+      longitude: 126.963611,
+      latitude: 37.508889,
+    });
     expect(
-      (await call('/transit/stations?query=central').expect(503)).body.code,
-    ).toBe('TRANSIT_NOT_CONFIGURED');
+      (await call('/transit/stations/' + selected.id).expect(200)).body,
+    ).toEqual(selected);
+    expect(
+      (
+        await call('/transit/stations?query=nonexistent-station-xyz').expect(
+          200,
+        )
+      ).body.items,
+    ).toEqual([]);
+    await call('/transit/stations/odsay:222').expect(400);
+    await call('/transit/stations/krrail:' + '0'.repeat(24)).expect(404);
   } finally {
     await ctx.close();
   }
@@ -391,7 +428,9 @@ it('cancels a filtered search on its overall deadline and releases provider slot
     );
     const call = () =>
       request(ctx.http)
-        .get('/api/v1/places?originStationId=odsay:101&maxTravelMinutes=30')
+        .get(
+          '/api/v1/places?originStationId=krrail:000000000000000000000101&maxTravelMinutes=30',
+        )
         .set('Authorization', 'Bearer ' + u.token);
     hang = true;
     try {

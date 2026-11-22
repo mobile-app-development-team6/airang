@@ -8,35 +8,37 @@ Bearer 인증이 필요합니다.
 
 ```http
 GET /api/v1/transit/stations?query=흑석&limit=20
-GET /api/v1/transit/stations/odsay:222
+GET /api/v1/transit/stations/krrail:20c8c8884578bb97a67509a6
 ```
 
-검색어는 NFC 정규화·공백 제거 후 2~80자, limit은 기본 20·최대 50입니다. ODsay의 stationClass=2 지하철역만 검색합니다. 아래는 가상 응답입니다. 실제 ID·좌표는 검색 결과를 사용하세요.
+검색어는 NFC 정규화·앞뒤 공백 제거 후 2~80자, limit은 기본 20·최대 50입니다. 검색 비교 시 내부 공백과 끝의 `역`도 제거하고 별칭을 함께 검색하며, 정확 일치·괄호 앞 이름 일치·접두사·부분 일치 순으로 정렬합니다. 서버에 포함된 국가철도공단 전국 도시철도 역 목록을 사용하므로 **API 키·고정 IP·외부 호출이 필요 없습니다.** 아래는 포함된 흑석역의 실제 응답입니다.
 
 ```json
 {
   "items": [{
-    "id": "odsay:222",
-    "name": "예시역",
-    "line": "예시노선",
-    "longitude": 127.027,
-    "latitude": 37.497
+    "id": "krrail:20c8c8884578bb97a67509a6",
+    "name": "흑석(중앙대입구)",
+    "line": "서울 도시철도 9호선",
+    "longitude": 126.963611,
+    "latitude": 37.508889
   }]
 }
 ```
 
-상세 GET은 항목 하나를 반환합니다. 같은 이름·환승 노선은 별도 ID일 수 있으므로 **역명과 노선을 표시하고 선택한 id를 저장**합니다. 서버 재시작·다른 기기에서도 ID로 공급자 상세를 조회해 좌표를 복구합니다. 앱에서 임의 ID·구동 별칭·클라이언트 출발 좌표를 보내지 않습니다. 두 API는 `Cache-Control: private, no-store`, 분당 30회 제한입니다.
+상세 GET은 항목 하나를 반환합니다. 같은 이름·환승 노선은 별도 ID이므로 **역명과 노선을 표시하고 선택한 id를 저장**합니다. 서버 재시작·다른 기기에서도 ID로 포함된 목록을 조회해 좌표를 복구합니다. ID는 원본 노선번호·역번호·노선명으로 생성하며 역명·좌표·행 순서에는 의존하지 않습니다. 앱은 ID를 불투명 문자열로 취급하고 생성하지 않습니다. 이전 PR 구현의 `odsay:` ID는 더 이상 유효하지 않아 실제 역을 다시 선택해야 합니다. 두 API는 `Cache-Control: private, no-store`, 분당 30회 제한입니다.
+
+목록은 `전체_도시철도역사정보_20260630` 원본 1,099행에서 같은 식별자의 중복·별칭 2행을 합친 **1,097개 노선별 역 항목**입니다. 물리적 환승역 수가 아닙니다. 원본 행마다 기준일이 다르고 최신 개통·폐역·역명 변경을 실시간 반영하지 않습니다. 원본 위경도는 역 대표점이며 출입구를 보장하지 않습니다. 출처·이용 조건·갱신 절차는 [역 데이터 안내](../data/transit/README.md)를 참고하세요.
 
 ## 이동시간 필터
 
 ```http
-GET /api/v1/places?originStationId=odsay:222&maxTravelMinutes=30&limit=20
-GET /api/v1/families/{familyId}/place-recommendations?childId={childId}&originStationId=odsay:222&maxTravelMinutes=60&maxDurationMinutes=90
+GET /api/v1/places?originStationId=krrail:20c8c8884578bb97a67509a6&maxTravelMinutes=30&limit=20
+GET /api/v1/families/{familyId}/place-recommendations?childId={childId}&originStationId=krrail:20c8c8884578bb97a67509a6&maxTravelMinutes=60&maxDurationMinutes=90
 ```
 
 | 필드 | 의미 |
 | --- | --- |
-| originStationId | 역 검색의 id. `odsay:<양의 정수>` |
+| originStationId | 역 검색의 id. `krrail:` + 24자리 소문자 16진수 |
 | maxTravelMinutes | **30·60·90** 중 하나. 도보 포함 대중교통 이동시간 |
 | maxDurationMinutes | 기존 **장소 체류시간**. 기존 검증·추천 보류 제외 조건 유지 |
 | district/neighborhood/ageMonths | 기존 장소 목록 필터 유지 |
@@ -68,9 +70,9 @@ originStationId와 maxTravelMinutes는 **둘 다 생략하거나 둘 다 전달*
 | 응답 | 의미 |
 | --- | --- |
 | 400 | 역·시간 필드 쌍/형식/허용 값 또는 기존 필터 오류 |
-| 404 STATION_NOT_FOUND | 공급자가 역 없음을 명시. 역 다시 선택 |
+| 404 STATION_NOT_FOUND | 포함된 목록에 없는 ID. 역 다시 선택 |
 | 404 | 가족·아이 접근 불가. 외부 호출 전 차단 |
-| 503 TRANSIT_NOT_CONFIGURED | 필요한 서버 키 미설정 |
+| 503 TRANSIT_NOT_CONFIGURED | TMAP 서버 키 미설정. 역 검색·상세에는 발생하지 않음 |
 | 503 TRANSIT_UNAVAILABLE | 공급자 HTTP/응답 형식 오류·타임아웃. 조건 유지 후 재시도 |
 | 503 TRANSIT_BUSY | 인스턴스의 경로 요청 대기 한도 초과 |
 | 429 | 역 검색/상세 요청 횟수 제한 |
@@ -83,27 +85,27 @@ originStationId와 maxTravelMinutes는 **둘 다 생략하거나 둘 다 전달*
 Render의 `airang-backend → Environment`에 서버 전용으로 등록합니다. 키는 앱이나 저장소에 넣지 않습니다.
 
 ```dotenv
-ODSAY_API_KEY=<ODsay 서버 애플리케이션 키>
 TMAP_TRANSIT_API_KEY=<TMAP 대중교통 API appKey>
 TRANSIT_TIMEOUT_MS=3000
 TRANSIT_SEARCH_TIMEOUT_MS=15000
 TRANSIT_CACHE_TTL_SECONDS=120
 ```
 
-- 역 검색·상세에는 ODsay, 이동시간 필터에는 **두 키 모두** 필요합니다. 미설정이어도 기존 조회와 서버 기동은 유지되고 새 기능 호출만 503입니다.
-- 공급자별 대중교통 상품 이용 권한·허용 IP/도메인·할당량은 실제 계정 콘솔에서 확인해야 합니다. 다른 상품 키가 자동으로 이 권한을 준다고 가정하지 않습니다. 키 발급·상품 이용 신청/결제는 수행하지 않았으며 가격·무료량을 고정 수치로 약속하지 않습니다.
+- 무료 Render에서 역 검색·상세는 환경 변수 설정 없이 동작합니다. ODsay를 호출하지 않으며 `ODSAY_API_KEY`는 제거해도 됩니다. 유료 고정 IP나 프록시를 추가하지 않습니다.
+- **이동시간 필터에만 TMAP 키가 필요**합니다. 키 미설정이어도 서버 기동·기존 장소 조회·역 검색·상세는 유지되고 이동시간 필터 호출만 503입니다.
+- TMAP 대중교통 상품 이용 권한·할당량은 실제 계정 콘솔에서 확인해야 합니다. 다른 상품 키가 자동으로 이 권한을 준다고 가정하지 않습니다. 키 발급·상품 이용 신청/결제는 수행하지 않았으며 TMAP 비용·무료량을 고정 수치로 약속하지 않습니다.
 - 외부 호출별 제한: TRANSIT_TIMEOUT_MS 100~10000ms, 기본 3000.
 - 역 해석 후 후보 필터의 전체 제한: TRANSIT_SEARCH_TIMEOUT_MS 100~60000ms, 기본 15000. 초과하면 진행 중 호출·대기를 취소하고 503입니다.
 - 경로 캐시: TRANSIT_CACHE_TTL_SECONDS 0~300초, 기본120. 0은 비활성화입니다. 좌표별 키이며 경로 없음은 캐시하지만 공급자 장애는 저장하지 않습니다.
-- 역 검색은 60초, 역 상세는 1시간 메모리 캐시이며 각각 최대1000개입니다. 캐시가 없어도 ID 상세 조회로 복구합니다.
+- 역 목록은 프로세스 시작 시 읽고 검증합니다. 소스·컴파일 결과에서 같은 파일을 사용하며 Docker 프로덕션 이미지에도 포함합니다. 외부 검색 캐시에 의존하지 않습니다.
 - 인스턴스 전체 진행 중 경로 호출은 최대4개, 대기는 최대64개입니다. 여러 인스턴스의 전역 공급자 쿼터를 보장하는 분산 제한기는 아닙니다.
 
 ## 검증과 실연동 제한
 
-공식 계약을 바탕으로 HTTP 응답을 주입해 역 검색·상세, 도보 포함 최소값, 초 단위 경계, 비버스/비지하철 제외, 장애·취소·캐시를 검사합니다. 격리 PostgreSQL API 테스트는 100개 이상 후보 뒤의 적격 장소까지 페이지를 채우고 UUID 누락·중복, 가족/아이 권한, 기존 체류시간 조건 유지 여부를 확인합니다.
+공식 역 스냅샷의 모든 ID·좌표·중복을 검증하고 흑석·동작·이수 별칭·환승·전국 검색과 검색 없이 저장 ID 복원을 검사합니다. TMAP HTTP 응답을 주입해 도보 포함 최소값, 초 단위 경계, 비버스/비지하철 제외, 장애·취소·캐시를 검사합니다. 격리 PostgreSQL API 테스트는 키 없는 실제 역 검색·상세, 100개 이상 후보 뒤의 적격 장소까지 페이지를 채우는 동작, UUID 누락·중복, 가족/아이 권한, 기존 체류시간 조건 유지 여부를 확인합니다.
 
-실제 외부 키가 없어 **실계정 인증·할당량·실제 경로 품질은 미검증**입니다. 키 등록 후 같은 역/장소 좌표로 공급자 스모크 검증이 필요합니다. 이번 요청은 PR 생성까지이며 merge·배포하지 않습니다.
+실제 TMAP 키가 없어 **TMAP 실계정 인증·할당량·실제 경로 품질은 미검증**입니다. 키 등록 후 같은 역/장소 좌표로 공급자 스모크 검증이 필요합니다. 역 검색·상세에는 이 설정이 필요 없습니다. 이번 요청은 기존 PR #207 수정까지이며 merge·배포하지 않습니다.
 
-검증 결과: Node 24.22.3·로컬 PostgreSQL 17에서 전체 HTTP API 44스위트 **270/270**, 단위 **66/66**, typecheck·build 통과. lint 오류는 없으며 기존 `family-membership`·`retry-safety` 테스트의 sort 비교 함수 경고 2건은 변경하지 않았습니다. Swagger의 실제 경로 inventory는 **112개**입니다.
+검증 결과: Node 24.22.3·로컬 PostgreSQL 17에서 전체 HTTP API 44스위트 **270/270**, 단위 **70/70**, typecheck·build 통과. lint 오류는 없고 기존 `family-membership`·`retry-safety` 테스트의 sort 비교 함수 경고 2건만 있습니다. 공식 XLSX에서 동일 JSON 재생성, 원본 행 순서 변경 시 결과 일치, 역명·좌표 변경 시 ID 유지 및 동일 식별자의 좌표 충돌 거부를 확인했습니다. 컴파일 결과도 backend 바깥 실행 디렉터리에서 역 파일을 읽었습니다. Swagger inventory는 **112개 경로**입니다.
 
-공식 계약: [ODsay 역 검색·상세](https://lab.odsay.com/guide/releaseReference), [TMAP 요약 경로·초 단위 totalTime·pathType](https://transit.tmapmobility.com/docs/routes/sub), [TMAP appKey·이용절차](https://transit.tmapmobility.com/guide/procedure).
+공식 출처·계약: [국가철도공단 전체 도시철도 역사정보](https://data.kric.go.kr/rips/M_01_01/detail.do?id=32), [공공데이터포털 이용 조건](https://www.data.go.kr/data/15013205/standard.do), [TMAP 요약 경로·초 단위 totalTime·pathType](https://transit.tmapmobility.com/docs/routes/sub), [TMAP appKey·이용절차](https://transit.tmapmobility.com/guide/procedure).

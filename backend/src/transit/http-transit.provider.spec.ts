@@ -1,27 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConfigService } from '@nestjs/config';
+import { StationCatalog } from './station-catalog.js';
 import { HttpTransitProvider } from './http-transit.provider.js';
 import { validateEnvironment } from '../config/env.validation.js';
 const origin = { longitude: 126.97, latitude: 37.5 };
 const destination = { longitude: 126.98, latitude: 37.51 };
 const settings = {
-  ODSAY_API_KEY: 'station-test-only',
   TMAP_TRANSIT_API_KEY: 'route-test-only',
 };
 const provider = (env = {}) =>
   new HttpTransitProvider(
     new ConfigService(validateEnvironment({ ...settings, ...env })),
+    new StationCatalog(),
   );
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status });
-const station = (id = 222, line = '2호선') => ({
-  stationClass: 2,
-  stationID: id,
-  stationName: '같은역',
-  laneName: line,
-  x: '126.97',
-  y: '37.5',
-});
 const route = (totalTime: number, pathType = 1, totalWalkTime = 120) => ({
   totalTime,
   pathType,
@@ -34,50 +27,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
-describe('ODsay station selection and TMAP transit contract', () => {
-  it('requests only subway stations and retains distinct IDs and lines for the same name', async () => {
-    const fetcher = vi
-      .fn()
-      .mockResolvedValue(
-        json({
-          result: {
-            totalCount: 3,
-            station: [station(), station(999, '9호선'), { stationClass: 1 }],
-          },
-        }),
-      );
-    vi.stubGlobal('fetch', fetcher);
-    const p = provider();
-    expect(await p.search('같은역', 20)).toEqual([
-      { id: 'odsay:222', name: '같은역', line: '2호선', ...origin },
-      { id: 'odsay:999', name: '같은역', line: '9호선', ...origin },
-    ]);
-    const url = fetcher.mock.calls[0]![0] as URL;
-    expect(url.origin).toBe('https://api.odsay.com');
-    expect(url.pathname).toBe('/v1/api/searchStation');
-    expect(url.searchParams.get('stationClass')).toBe('2');
-    expect(url.searchParams.get('stationName')).toBe('같은역');
-    expect(url.searchParams.get('displayCnt')).toBe('20');
-    expect(await p.station('odsay:999')).toMatchObject({
-      id: 'odsay:999',
-      line: '9호선',
-    });
-    await p.search('같은역', 20);
-    expect(fetcher).toHaveBeenCalledTimes(1);
-  });
-  it('resolves a saved station ID without a previous search or local persistence', async () => {
-    const fetcher = vi.fn().mockResolvedValue(json({ result: station() }));
-    vi.stubGlobal('fetch', fetcher);
-    expect(await provider().station('odsay:222')).toEqual({
-      id: 'odsay:222',
-      name: '같은역',
-      line: '2호선',
-      ...origin,
-    });
-    expect(
-      (fetcher.mock.calls[0]![0] as URL).searchParams.get('stationID'),
-    ).toBe('222');
-  });
+describe('Bundled station selection and TMAP transit contract', () => {
   it('keeps the provider total time in seconds, including walking, and takes the minimum local-transit path', async () => {
     const fetcher = vi
       .fn()
@@ -261,29 +211,20 @@ describe('ODsay station selection and TMAP transit contract', () => {
       provider().shortestSeconds(origin, destination, AbortSignal.abort()),
     ).rejects.toMatchObject({ response: { code: 'TRANSIT_UNAVAILABLE' } });
   });
-  it('requires only ODsay for station search, and both keys for routing, without fetching when missing', async () => {
+  it('searches and restores station IDs without keys or network calls, while routing still requires TMAP', async () => {
     const fetcher = vi.fn();
     vi.stubGlobal('fetch', fetcher);
-    await expect(
-      provider({ ODSAY_API_KEY: '' }).search('흑석', 20),
-    ).rejects.toMatchObject({ response: { code: 'TRANSIT_NOT_CONFIGURED' } });
-    expect(() =>
-      provider({ TMAP_TRANSIT_API_KEY: '' }).ensureRouting(),
-    ).toThrow('Transit service keys are not configured');
+    const p = provider({ TMAP_TRANSIT_API_KEY: '' });
+    const matches = await p.search('흑석', 20);
+    expect(matches.length).toBeGreaterThan(0);
+    expect(
+      await provider({ TMAP_TRANSIT_API_KEY: '' }).station(matches[0]!.id),
+    ).toEqual(matches[0]);
+    expect(await p.search('nonexistent-station-xyz', 20)).toEqual([]);
+    expect(await p.station('krrail:' + '0'.repeat(24))).toBeNull();
+    expect(() => p.ensureRouting()).toThrow(
+      'Transit service keys are not configured',
+    );
     expect(fetcher).not.toHaveBeenCalled();
-  });
-  it('distinguishes empty search, unknown station and malformed station coordinates', async () => {
-    const fetcher = vi
-      .fn()
-      .mockResolvedValueOnce(json({ result: { totalCount: 0 } }))
-      .mockResolvedValueOnce(json({ error: [{ code: '-99' }] }))
-      .mockResolvedValueOnce(json({ result: { ...station(), x: null } }));
-    vi.stubGlobal('fetch', fetcher);
-    const p = provider();
-    expect(await p.search('없는역', 20)).toEqual([]);
-    expect(await p.station('odsay:999')).toBeNull();
-    await expect(p.station('odsay:222')).rejects.toMatchObject({
-      response: { code: 'TRANSIT_UNAVAILABLE' },
-    });
   });
 });

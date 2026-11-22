@@ -492,8 +492,8 @@ export const responseSchemas: Record<string, SchemaObject> = {
   TransitStation: object(
     {
       id: text(
-        '공급자 접두사가 포함된 역 ID; originStationId로 전달',
-        'odsay:222',
+        '공식 역 목록의 krrail: 접두사 ID; originStationId로 전달. 역명·좌표 변경과 독립적인 노선·역 식별자',
+        'krrail:20c8c8884578bb97a67509a6',
       ),
       name: text('역 이름', '예시역'),
       line: text(

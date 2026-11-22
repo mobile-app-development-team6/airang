@@ -4,12 +4,8 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { coordinates } from './transit.types.js';
-import type {
-  Coordinates,
-  TransitProvider,
-  TransitStation,
-} from './transit.types.js';
+import { StationCatalog } from './station-catalog.js';
+import type { Coordinates, TransitProvider } from './transit.types.js';
 
 type Json = Record<string, unknown>;
 const record = (v: unknown): Json | undefined =>
@@ -22,13 +18,6 @@ const numeric = (v: unknown): number =>
     : typeof v === 'string' && v.trim() !== ''
       ? Number(v)
       : NaN;
-const errorCode = (body: Json) =>
-  numeric(
-    (
-      record(body.error) ??
-      (Array.isArray(body.error) ? record(body.error[0]) : undefined)
-    )?.code,
-  );
 export function transitUnavailable() {
   return new ServiceUnavailableException({
     code: 'TRANSIT_UNAVAILABLE',
@@ -55,12 +44,12 @@ class Cache<T> {
 }
 @Injectable()
 export class HttpTransitProvider implements TransitProvider {
-  private readonly stations = new Cache<TransitStation>();
-  private readonly searches = new Cache<TransitStation[]>();
   private readonly routes = new Cache<number | null>();
-  constructor(@Inject(ConfigService) private readonly config: ConfigService) {}
+  constructor(
+    @Inject(ConfigService) private readonly config: ConfigService,
+    @Inject(StationCatalog) private readonly catalog: StationCatalog,
+  ) {}
   ensureRouting() {
-    this.key('ODSAY_API_KEY');
     this.key('TMAP_TRANSIT_API_KEY');
   }
   private key(name: string) {
@@ -95,88 +84,11 @@ export class HttpTransitProvider implements TransitProvider {
       throw transitUnavailable();
     }
   }
-  private async odsay(endpoint: string, params: Record<string, string>) {
-    const url = new URL(`https://api.odsay.com/v1/api/${endpoint}`);
-    url.search = new URLSearchParams({
-      ...params,
-      apiKey: this.key('ODSAY_API_KEY'),
-      output: 'json',
-      lang: '0',
-    }).toString();
-    return this.json(url);
-  }
-  private parseStation(value: unknown): TransitStation {
-    const row = record(value);
-    const id = numeric(row?.stationID);
-    const point = coordinates({
-      longitude: numeric(row?.x),
-      latitude: numeric(row?.y),
-    });
-    if (
-      !row ||
-      !Number.isSafeInteger(id) ||
-      id <= 0 ||
-      !point ||
-      typeof row.stationName !== 'string' ||
-      !row.stationName.trim() ||
-      typeof row.laneName !== 'string' ||
-      !row.laneName.trim()
-    )
-      throw transitUnavailable();
-    return {
-      id: `odsay:${id}`,
-      name: row.stationName,
-      line: row.laneName,
-      ...point,
-    };
-  }
   async search(query: string, limit: number) {
-    this.key('ODSAY_API_KEY');
-    const key = JSON.stringify([query, limit]);
-    const cached = this.searches.get(key);
-    if (cached) return cached.value;
-    const body = await this.odsay('searchStation', {
-      stationName: query,
-      stationClass: '2',
-      displayCnt: String(limit),
-      startNO: '1',
-    });
-    if (errorCode(body) === -99) return [];
-    const result = record(body.result);
-    if (
-      body.error ||
-      !result ||
-      !Number.isInteger(result.totalCount) ||
-      (result.totalCount as number) < 0
-    )
-      throw transitUnavailable();
-    const rows = result.station;
-    if (result.totalCount === 0) {
-      this.searches.set(key, [], 60);
-      return [];
-    }
-    if (!Array.isArray(rows) || rows.length === 0) throw transitUnavailable();
-    const items = rows
-      .filter((row) => numeric(record(row)?.stationClass) === 2)
-      .map((row) => this.parseStation(row))
-      .slice(0, limit);
-    for (const item of items) this.stations.set(item.id, item, 3600);
-    this.searches.set(key, items, 60);
-    return items;
+    return this.catalog.search(query, limit);
   }
   async station(id: string) {
-    this.key('ODSAY_API_KEY');
-    const cached = this.stations.get(id);
-    if (cached) return cached.value;
-    const body = await this.odsay('subwayStationInfo', {
-      stationID: id.slice(6),
-    });
-    if (errorCode(body) === -99) return null;
-    if (body.error) throw transitUnavailable();
-    const item = this.parseStation(body.result);
-    if (item.id !== id) throw transitUnavailable();
-    this.stations.set(item.id, item, 3600);
-    return item;
+    return this.catalog.station(id);
   }
   async shortestSeconds(
     origin: Coordinates,
