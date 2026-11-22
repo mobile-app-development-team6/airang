@@ -192,7 +192,8 @@ class IdentityFlowTest {
         compose.onNodeWithTag("primary_action").performClick();f.screen("PL-06")
         val record=f.play!!.state.value.record!!
         assertEquals(owner,record.authorId);assertEquals("하루",record.childName);assertEquals("보호자",record.authorName)
-        f.click("오늘의 기록 보기");f.screen("RC-02");f.shot("RC-02-family")
+        f.click("전체 기록 보기");f.screen("RC-01");f.text(record.title)
+        f.click(record.title);f.screen("RC-02");f.shot("RC-02-family")
         compose.onNodeWithTag("back").performClick();f.screen("RC-01");compose.onNodeWithTag("tab_마이").performClick()
         f.click("로컬 계정 전환");f.click("계정 전환");f.screen("AU-01")
         f.primary();f.input("login_email","caregiver@example.com");f.input("login_password","airang-demo-2026");f.primary();f.screen("HM-01")

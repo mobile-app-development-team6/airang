@@ -17,18 +17,16 @@ private fun dateOf(epoch: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(
     CompletionArt()
     val r = s.record
     if (r != null) {
-        CompletedRecord(r, "기본 이야기 · 이 기기에 저장했어요.", true) { vm.openRecord(r.id) }
+        CompletedRecord(r, "기본 이야기 · 이 기기에 저장했어요.")
     } else if (s.recordsLoading) SkeletonRows()
     else if (s.recordsError != null) ErrorNotice(s.recordsError.orEmpty(), vm::loadRecords)
-    else { Notice("기록을 확인해 주세요", "기록 목록에서 함께한 순간을 확인할 수 있어요."); PrimaryButton("기록 목록 보기", { vm.tab(Screen.RECORDS) }, secondary = true) }
+    else Notice("기록을 확인해 주세요", "전체 기록에서 함께한 순간을 확인할 수 있어요.")
     BedtimeStoryLink(onStories == null) { onStories?.invoke(true) ?: vm.comingSoon("가족 목소리 동화") }
 }
 
-@Composable internal fun CompletedRecord(record: ActivityRecord, storage: String, enabled: Boolean, zone: ZoneId = ZoneId.systemDefault(), open: () -> Unit) {
+@Composable internal fun CompletedRecord(record: ActivityRecord, storage: String) {
     Notice("우리의 작은 이야기", TemplateStoryProvider().summarize(record))
     AText(storage, 12, color = AirangColors.Secondary)
-    val isToday = dateOf(record.createdAt, zone) == LocalDate.now(zone)
-    PrimaryButton(if (isToday) "오늘의 기록 보기" else "저장한 기록 보기", open, enabled = enabled, secondary = true)
 }
 
 @Composable internal fun CompletionArt() {

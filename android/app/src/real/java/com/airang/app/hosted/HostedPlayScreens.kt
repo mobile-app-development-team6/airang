@@ -70,7 +70,7 @@ import java.time.format.DateTimeFormatter
         Screen.REFLECTION -> (if (d?.submitted == true) "저장 결과 확인" else "우리 가족 기록에 저장") to {
             flow.submit { uri, key -> desk.attachPhoto(uri.toUri(), key) }
         }
-        Screen.COMPLETE -> "가족 목소리 동화 듣기" to shelf
+        Screen.COMPLETE -> "전체 기록 보기" to { flow.records(selectedKind = null) }
         Screen.RECORDS -> if (hasChild) "새로운 기억 남기기" to addMemory else null
         else -> null
     }
@@ -109,9 +109,8 @@ import java.time.format.DateTimeFormatter
                             }
                             Screen.COMPLETE -> flow.saved?.let { r ->
                                 CompletionArt()
-                                CompletedRecord(r.display(), "가족 기록에 저장했어요.", !busy, korea) { flow.openRecord(r.id) }
+                                CompletedRecord(r.display(), "가족 기록에 저장했어요.")
                                 BedtimeStoryLink(false, shelf)
-                                PrimaryButton("활동 기록 목록", { flow.records() }, enabled = !busy, secondary = true)
                             }
                             Screen.RECORDS -> {
                                 FamilyDraftButtons(desk, !busy) { slot -> vm.openDesk { it.resumeEntry(slot) } }

@@ -198,7 +198,13 @@ class AirangViewModel @JvmOverloads constructor(
             screen = if (draft.finished || draft.editing || draft.minutesInput.isNotBlank()) Screen.REFLECTION else Screen.TIMER,
             dialog = null, message = null)
     }
-    fun step(delta: Int) = change { s -> s.copy(draft = s.draft?.let { it.copy(step = (it.step + delta).coerceIn(0, (s.play?.steps?.size ?: 1) - 1)) }) }
+    fun step(delta: Int) = change { s ->
+        val draft = s.draft ?: return@change s
+        val steps = PlayCatalog.find(draft.playId)?.steps.orEmpty()
+        if (steps.isEmpty()) return@change s
+        val current = draft.step.coerceIn(steps.indices)
+        s.copy(draft = draft.copy(step = (current + delta).coerceIn(steps.indices)))
+    }
     fun toggleTimer() = change { s -> s.copy(draft = s.draft?.let { d ->
         d.copy(timer = if (d.timer.running) d.timer.pause(elapsedRealtime()) else d.timer.resume(elapsedRealtime()))
     }) }

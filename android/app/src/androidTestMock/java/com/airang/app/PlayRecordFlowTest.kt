@@ -30,7 +30,11 @@ class PlayRecordFlowTest {
         compose.onNodeWithTag("timer_value").assertTextEquals("01:02")
         f.recreate(); f.screen("PL-04")
         compose.onNodeWithTag("timer_value").assertTextEquals("01:02"); f.shot()
-        f.primary(); f.screen("PL-05")
+        val steps = checkNotNull(PlayCatalog.find(f.model.state.value.draft!!.playId)).steps
+        repeat(steps.lastIndex) { f.click("다음 단계") }
+        compose.onNodeWithText("다음 단계").assertDoesNotExist()
+        compose.onNodeWithText("놀이 마치고 기록").assertIsEnabled().performClick()
+        f.screen("PL-05")
         compose.onNodeWithTag("primary_action").assertIsNotEnabled()
         f.click("즐거워요")
         compose.onNodeWithTag("duration_input").performScrollTo().performTextReplacement("10")
@@ -48,7 +52,11 @@ class PlayRecordFlowTest {
         compose.onNodeWithTag("primary_action").performTouchInput { doubleClick() }
         f.screen("PL-06"); f.shot()
         assertEquals(1, runBlocking { f.storage.read().size })
-        f.click("오늘의 기록 보기"); f.screen("RC-02"); f.shot()
+        compose.runOnIdle { f.model.filter("동화") }
+        compose.onNodeWithTag("primary_action").assertTextEquals("전체 기록 보기").assertIsDisplayed().performClick()
+        f.screen("RC-01"); f.text("종이컵 마음 탑")
+        compose.onNodeWithText("✓ 전체").assertIsSelected()
+        f.click("종이컵 마음 탑"); f.screen("RC-02"); f.shot()
         f.click("기록 수정"); f.screen("PL-05")
         compose.onNodeWithTag("memo_input").performScrollTo().performTextReplacement("다시 함께 쌓았어요.")
         f.hideKeyboard(); f.primary(); f.screen("RC-02")

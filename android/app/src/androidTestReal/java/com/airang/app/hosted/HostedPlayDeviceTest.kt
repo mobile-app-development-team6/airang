@@ -107,16 +107,9 @@ class HostedPlayDeviceTest {
                 capture("PL-05")
                 compose.onNodeWithTag("memo_input").performScrollTo().performTextReplacement("함께한 놀이")
                 click("우리 가족 기록에 저장")
-                waitText("오늘의 기록 보기")
+                waitText("전체 기록 보기")
                 capture("PL-06")
-                click("오늘의 기록 보기")
-                waitText("함께한 놀이")
-                if (photo != null) compose.waitUntil(95_000) {
-                    compose.onAllNodesWithContentDescription("첨부 사진").fetchSemanticsNodes().isNotEmpty()
-                }
-                capture("RC-02")
-                compose.onNodeWithTag("back").performClick()
-                click("활동 기록 목록")
+                click("전체 기록 보기")
                 val record = runBlocking { repo.activities(null).items.single() }
                 assertEquals("구름", record.child)
                 assertEquals("즐거워요", record.reaction)
@@ -127,6 +120,7 @@ class HostedPlayDeviceTest {
                 }
                 waitText("놀이 1번 · 동화 0편 · 소중한 추억 1개")
                 waitText(record.title)
+                compose.onNodeWithText("✓ 전체").assertIsSelected()
                 capture("RC-01")
                 click("동화")
                 waitText("아직 동화 기록이 없어요")
@@ -134,6 +128,10 @@ class HostedPlayDeviceTest {
                 waitText(record.title)
                 click(record.title)
                 waitText("함께한 놀이")
+                if (photo != null) compose.waitUntil(95_000) {
+                    compose.onAllNodesWithContentDescription("첨부 사진").fetchSemanticsNodes().isNotEmpty()
+                }
+                capture("RC-02")
                 click("기록 수정")
                 waitText("기억할 이야기")
                 compose.onNodeWithTag("기억할 이야기").performScrollTo().performTextReplacement("수정한 놀이 기록")
