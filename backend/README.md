@@ -54,6 +54,7 @@ npm run test:contract
 - Swagger UI: `http://localhost:3000/api/docs` (활성화된 환경에서만)
 - [Swagger 연동 가이드](docs/swagger.md): 배포 문서, 인증, 요청·응답 예시, 파일 업로드와 문서 검증 방법
 - [Google·비밀번호 재설정·정식 약관 설정](docs/identity-setup.md): 외부 설정, 신규 가입 활성화 조건과 연동 API
+- [백엔드 CI/CD](docs/backend-cicd.md): backend 변경 검사와 develop 머지 후 Render 자동 배포
 - [초대·호칭·동네](docs/invite-profile.md), [가족 장소 찜](docs/family-favorites.md), [지역 선택 조회](docs/place-areas.md)
 
 ## Docker
@@ -71,4 +72,4 @@ docker run --rm -p 3000:3000 -e PORT=3000 -e DATABASE_URL="$DATABASE_URL" airang
 
 이슈·PR·실제 병합 SHA·검증 결과 및 미완료 영역은 [개발 진행 기록](docs/development-progress.md)에 유지합니다. 각 기능의 API와 정책은 `docs/`에 기록합니다. 실제 Android·AI·외부 콘텐츠 제공자 연결은 로컬 계약 검증과 구분합니다.
 
-시드는 프로젝트에서 작성한 개발용 놀이·짧은 동화 예제이며 실제 장소 데이터가 아닙니다. [AI 계약](docs/ai-contract.md), [생성 작업/캐시](docs/story-jobs.md), [직접 읽기/녹음](docs/story-playback.md), [탈퇴·삭제 추적](docs/account-deletion.md), [공개 후기·미디어·운영자 정책](docs/community.md)을 참고하세요. 외부 삭제 실패와 공개 파일 정리는 trusted `cleanup:voices`, `cleanup:accounts`, `cleanup:public-media` 명령으로 재시도하며 자동 배포/worker 인프라는 이번 작업에 포함하지 않습니다.
+시드는 프로젝트에서 작성한 개발용 놀이·짧은 동화 예제이며 실제 장소 데이터가 아닙니다. [AI 계약](docs/ai-contract.md), [생성 작업/캐시](docs/story-jobs.md), [직접 읽기/녹음](docs/story-playback.md), [탈퇴·삭제 추적](docs/account-deletion.md), [공개 후기·미디어·운영자 정책](docs/community.md)을 참고하세요. 외부 삭제 실패와 공개 파일 정리는 trusted `cleanup:voices`, `cleanup:accounts`, `cleanup:public-media` 명령으로 재시도합니다. 자동 배포는 [백엔드 CI/CD](docs/backend-cicd.md)를 사용하며 별도의 상시 worker는 구성하지 않았습니다.

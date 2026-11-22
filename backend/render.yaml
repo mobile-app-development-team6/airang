@@ -10,7 +10,11 @@ services:
     dockerContext: .
     dockerCommand: node scripts/start-hosted.mjs
     healthCheckPath: /api/v1/health
-    autoDeployTrigger: off
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths:
+        - backend/**
+        - .github/workflows/backend-ci.yml
     envVars:
       - key: NODE_ENV
         value: production
