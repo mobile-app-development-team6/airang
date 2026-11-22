@@ -14,6 +14,11 @@ require(endpoint.scheme == "https" && !endpoint.host.isNullOrBlank() &&
     "airangApiBaseUrl must be an HTTPS base URL including the API path (e.g. /api/v1)"
 }
 
+// Each browser callback belongs to one API environment and its matching signing certificate.
+val googleReturnHost = endpoint.host.lowercase().takeIf { host ->
+    endpoint.port == -1 && ':' !in host && (apiBase == productionApi || host != URI(productionApi).host)
+}.orEmpty()
+
 android {
     namespace = "com.airang.app"
     compileSdk = 37
@@ -40,6 +45,9 @@ android {
             dimension = "data"
             buildConfigField("Boolean", "MOCK_MODE", "false")
             buildConfigField("String", "API_BASE_URL", "\"$apiBase\"")
+            buildConfigField("String", "GOOGLE_RETURN_HOST", "\"$googleReturnHost\"")
+            manifestPlaceholders["googleReturnHost"] = googleReturnHost.ifEmpty { "google-return-disabled.invalid" }
+            manifestPlaceholders["googleReturnVerified"] = googleReturnHost.isNotEmpty().toString()
             if (apiBase != productionApi) {
                 // An alternate server must have its own sessions, cached records and URI grants.
                 val id = MessageDigest.getInstance("SHA-256").digest(apiBase.toByteArray())
@@ -72,9 +80,7 @@ kotlin {
 }
 
 dependencies {
-    add("realImplementation", "androidx.credentials:credentials:1.6.0")
-    add("realImplementation", "androidx.credentials:credentials-play-services-auth:1.6.0")
-    add("realImplementation", "com.google.android.libraries.identity.googleid:googleid:1.2.0")
+    add("realImplementation", "androidx.browser:browser:1.10.0")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.compose.ui:ui:1.10.4")
     implementation("androidx.compose.animation:animation:1.10.4")

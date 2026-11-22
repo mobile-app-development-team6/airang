@@ -201,9 +201,13 @@ internal class HostedApi(private val transport: Transport, private val store: Se
         if (method != "GET") writing()
         transport.send(method,path,body,null)
     }
-    suspend fun googleLogin(body:JSONObject) {
+    suspend fun exchangeGoogleLogin(body: JSONObject) {
         writing()
-        locked{persist(transport.send("POST","auth/google",body,null));Unit}
+        locked {
+            if (store.load() != null) throw ApiError(409, "GOOGLE_RESTART_REQUIRED")
+            persist(transport.send("POST", "auth/google/browser/exchange", body, null))
+            Unit
+        }
     }
     private fun currentSession(previous: Tokens): Tokens {
         val current = store.load()
@@ -242,7 +246,7 @@ internal class HostedApi(private val transport: Transport, private val store: Se
     }
 
     /** A signed-in request that carries the current password or a fresh Google proof confirms the user again. */
-    private fun JSONObject?.provesUser() = this != null && (has("password") || has("idToken"))
+    private fun JSONObject?.provesUser() = this != null && (has("password") || has("idToken") || has("googleReauthToken") || has("codeVerifier"))
 
     /**
      * True only when the 401 is about the access token itself. Other 401s on a signed-in call, such as

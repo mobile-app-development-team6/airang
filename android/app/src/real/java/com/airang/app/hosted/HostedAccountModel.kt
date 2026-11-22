@@ -16,23 +16,24 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-internal data class GoogleFeedback(val message: String, val canAddAccount: Boolean)
+internal fun org.json.JSONObject.browserGoogleEnabled() = optBoolean("googleBrowserEnabled", optBoolean("googleEnabled"))
 
 internal data class AccountUi(val signedIn: Boolean = false, val busy: Boolean = false, val needsLoad: Boolean = true,
     val data: AccountData? = null, val error: String? = null, val form: String? = null, val deletion: String? = null,val options:org.json.JSONObject?=null,val message:String?=null,
-    val googleBusy: Boolean = false, val googleError: GoogleFeedback? = null, val resetAllowedAt: Long = 0,
+    val googleBusy: Boolean = false, val googleError: String? = null, val resetAllowedAt: Long = 0,
     val inviteRevision: Int = 0, val familyInput: String = "", val invitePreview: org.json.JSONObject? = null)
 
 internal class HostedAccountModel(
     app: Application,
     private val vault: SessionVault,
     private val api: HostedApi,
-    private val credential: suspend (Activity, String, String) -> String,
+    private val openGoogleBrowser: (Activity, String) -> Unit,
 ) : AndroidViewModel(app) {
     private constructor(app: Application, vault: SessionVault) :
-        this(app, vault, HostedApi(RenderTransport(), vault), ::googleCredential)
+        this(app, vault, HostedApi(RenderTransport(), vault), ::launchGoogleBrowser)
     constructor(app: Application) : this(app, SessionVault(app))
 
+    private val browserLogin = GoogleBrowserLogin(app, api)
     private val repository = AccountRepository(app, api)
     private val mutable = MutableStateFlow(AccountUi())
     val state = mutable.asStateFlow()
@@ -87,7 +88,7 @@ internal class HostedAccountModel(
                 }
                 val message = errorText(e)
                 mutable.value = mutable.value.copy(error = message,
-                    googleError = if (mutable.value.googleBusy) GoogleFeedback(message, e is ApiError && e.code == "GOOGLE_NO_CREDENTIAL") else null)
+                    googleError = message.takeIf { mutable.value.googleBusy })
             } finally {
                 if (accountAction === coroutineContext.job) {
                     accountAction = null
@@ -201,6 +202,7 @@ internal class HostedAccountModel(
     }
 
     fun authenticate(email: String, password: String, name: String?,consents:org.json.JSONArray?=null) = run {
+        discardGoogleAttempt()
         my.clear()
         try {
             api.authenticate(email, password, name, consents)
@@ -222,7 +224,7 @@ internal class HostedAccountModel(
         storyFlow = null
         playFlow = null
         consentHistory = null
-        pendingGoogleSignup = null
+        discardGoogleAttempt()
         selected = null
         mutable.value = AccountUi(needsLoad = false, busy = true, options = state.value.options)
         if (user != null) withContext(Dispatchers.IO) {
@@ -260,56 +262,125 @@ internal class HostedAccountModel(
         my.clear()
         clearUserFiles(getApplication(), user)
     }
-    // The server rolls back challenge consumption when it requests policy consent.
-    // Keep the pending proof only in memory until the user submits or leaves the form.
-    private var pendingGoogleSignup: org.json.JSONObject? = null
+    private var activeGoogleState: String? = null
+    // Reauthorizing an account change requires the same live UI that the user confirmed.
+    private var googleLinkPassword: String? = null
+    private var pendingGoogleSignup: BrowserProof? = null
 
-    fun google(activity: Activity, purpose: String = "login", password: String = "", consents: org.json.JSONArray? = null) {
+    private fun discardGoogleAttempt() {
+        val previous = activeGoogleState
+        activeGoogleState = null
+        googleLinkPassword = null
+        pendingGoogleSignup = null
+        if (previous != null) viewModelScope.launch { browserLogin.clear(previous) }
+    }
+
+    fun google(activity: Activity, purpose: String = "login", password: String = "") {
+        if (state.value.busy) return
+        discardGoogleAttempt()
+        mutable.value = state.value.copy(googleBusy = true, message = null)
+        run {
+            val options = state.value.options ?: org.json.JSONObject(api.publicRequest("GET", "auth/options"))
+            if (!options.browserGoogleEnabled()) throw ApiError(503, "GOOGLE_NOT_CONFIGURED")
+            val session = api.sessionId()
+            if ((purpose == "login") != (session == null)) throw ApiError(400, "GOOGLE_RESTART_REQUIRED")
+            val launch = try { browserLogin.start(purpose, session) }
+            catch (e: ApiError) {
+                if (e.status in setOf(404, 405)) throw ApiError(e.status, "GOOGLE_BROWSER_API_UNAVAILABLE")
+                throw e
+            }
+            activeGoogleState = launch.state
+            googleLinkPassword = password.takeIf { purpose == "link" }
+            try { openGoogleBrowser(activity, launch.authorizationUrl) }
+            catch (e: Exception) {
+                discardGoogleAttempt()
+                throw e
+            }
+        }
+    }
+
+    fun onGoogleBrowserReturn(result: GoogleBrowserReturn) {
+        viewModelScope.launch {
+            // A verified link can start a fresh process while reload() is still restoring its session.
+            while (true) {
+                accountAction?.join()
+                if (pendingGoogleSignup?.state == result.state) return@launch
+                val proof = try { browserLogin.proof(result) }
+                catch (e: CancellationException) { throw e }
+                catch (e: Exception) {
+                    if (activeGoogleState == result.state) discardGoogleAttempt()
+                    val feedback = errorText(e)
+                    mutable.value = state.value.copy(error = feedback, googleError = feedback)
+                    return@launch
+                } ?: return@launch
+                // A different sign-in or account action may have started while the verifier was read.
+                if (state.value.busy) continue
+                if (proof.purpose == "login" && (state.value.signedIn || state.value.form != null || state.value.deletion != null)) {
+                    browserLogin.clear(proof.state)
+                    return@launch
+                }
+                mutable.value = state.value.copy(googleBusy = true, message = null)
+                this@HostedAccountModel.run { exchangeGoogleProof(proof) }
+                return@launch
+            }
+        }
+    }
+
+    fun completeGoogleSignup(consents: org.json.JSONArray) {
+        val previous = pendingGoogleSignup ?: return
         if (state.value.busy) return
         mutable.value = state.value.copy(googleBusy = true)
         run {
-            val options = state.value.options ?: org.json.JSONObject(api.publicRequest("GET", "auth/options"))
-            if (!options.getBoolean("googleEnabled")) throw ApiError(503, "GOOGLE_NOT_CONFIGURED")
-            val challenge = org.json.JSONObject(api.publicRequest("POST", "auth/google/challenges"))
-            val token = credential(activity, options.getString("googleClientId"), challenge.getString("nonce"))
-            val body = json("idToken" to token, "challengeId" to challenge.getString("id"))
-            when (purpose) {
-                "link" -> { api.request("POST", "users/me/google", body.put("password", password)); read() }
-                "delete" -> finishWithdrawal(body.put("confirm", true))
-                else -> {
-                    if (consents != null) body.put("consents", consents)
-                    finishGoogleLogin(body)
+            pendingGoogleSignup = null
+            mutable.value = state.value.copy(form = null)
+            val proof = browserLogin.proof(GoogleBrowserReturn(previous.state, previous.code, null))
+                ?: throw ApiError(400, "GOOGLE_RESTART_REQUIRED")
+            exchangeGoogleProof(proof, consents)
+        }
+    }
+
+    private suspend fun exchangeGoogleProof(proof: BrowserProof, consents: org.json.JSONArray? = null) {
+        val body = json("code" to proof.code, "codeVerifier" to proof.verifier)
+        if (consents != null) body.put("consents", consents)
+        try {
+            if (proof.purpose == "login") {
+                try { api.exchangeGoogleLogin(body) }
+                catch (e: ApiError) {
+                    if (e.code != "POLICY_CONSENT_REQUIRED") throw e
+                    val options = org.json.JSONObject(api.publicRequest("GET", "auth/options"))
+                    activeGoogleState = proof.state
+                    pendingGoogleSignup = proof
+                    mutable.value = state.value.copy(options = options, form = "googleConsent",
+                        message = "가입에 필요한 동의를 확인해주세요.")
+                    return
+                }
+                my.clear()
+                mutable.value = AccountUi(signedIn = true, busy = true, options = state.value.options)
+                read()
+            } else {
+                val expectedForm = if (proof.purpose == "link") "profile" else "withdraw"
+                if (activeGoogleState != proof.state || state.value.form != expectedForm || proof.sessionId != api.sessionId())
+                    throw ApiError(400, "GOOGLE_RESTART_REQUIRED")
+                val exchange = org.json.JSONObject(api.request("POST", "auth/google/browser/exchange", body))
+                val authorization = json("googleReauthToken" to exchange.getString("reauthToken"))
+                when (proof.purpose) {
+                    "link" -> {
+                        val password = googleLinkPassword ?: throw ApiError(400, "GOOGLE_RESTART_REQUIRED")
+                        api.request("POST", "users/me/google", authorization.put("password", password))
+                        read()
+                    }
+                    "delete" -> finishWithdrawal(authorization.put("confirm", true))
+                }
+            }
+        } finally {
+            if (pendingGoogleSignup?.state != proof.state) {
+                browserLogin.clear(proof.state)
+                if (activeGoogleState == proof.state) {
+                    activeGoogleState = null
+                    googleLinkPassword = null
                 }
             }
         }
-    }
-
-    fun completeGoogleSignup(consents: org.json.JSONArray) = run {
-        val proof = checkNotNull(pendingGoogleSignup)
-        finishGoogleLogin(proof.put("consents", consents))
-    }
-
-    private suspend fun finishGoogleLogin(body: org.json.JSONObject) {
-        try {
-            api.googleLogin(body)
-        } catch (error: ApiError) {
-            if (error.code == "POLICY_CONSENT_REQUIRED") {
-                val options = org.json.JSONObject(api.publicRequest("GET", "auth/options"))
-                pendingGoogleSignup = body
-                mutable.value = state.value.copy(options = options, form = "googleConsent",
-                    message = "가입에 필요한 동의를 확인해주세요.")
-                return
-            }
-            if (pendingGoogleSignup != null && error.code in setOf("GOOGLE_CHALLENGE_INVALID", "GOOGLE_TOKEN_INVALID")) {
-                pendingGoogleSignup = null
-                mutable.value = state.value.copy(form = null, message = null)
-            }
-            throw error
-        }
-        pendingGoogleSignup = null
-        my.clear()
-        mutable.value = AccountUi(signedIn = true, busy = true, options = state.value.options)
-        read()
     }
     fun requestReset(email: String) = run {
         if (System.currentTimeMillis() < state.value.resetAllowedAt) return@run
@@ -428,7 +499,7 @@ internal class HostedAccountModel(
         if (value == "household" && origin in listOf(null, "my", "together")) householdOrigin = origin
         if (value == "profile") profileOrigin = if (origin == "settings") "settings" else "my"
         if (value?.startsWith("child/") == true || value?.startsWith("supply/") == true) editorOrigin = origin
-        pendingGoogleSignup = null
+        discardGoogleAttempt()
         val data = state.value.data
         val selectedFamily = data?.selected
         val leavingInvite = origin == "invite" && value != "invite" && selectedFamily?.invite != null
@@ -571,12 +642,12 @@ internal fun errorText(e: Exception): String {
         "VOICE_DELETE_FAILED" -> "목소리를 지우지 못했어요. 잠시 뒤 다시 시도해 주세요."
         "GOOGLE_NOT_CONFIGURED" -> "Google 로그인 설정을 준비 중이에요. 이메일 로그인을 이용해주세요."
         "GOOGLE_CANCELLED" -> "Google 로그인을 취소했어요."
-        "GOOGLE_NO_CREDENTIAL" -> "선택할 수 있는 Google 계정을 찾지 못했어요. 이 기기에 Google 계정을 추가한 뒤 다시 시도해주세요."
-        "GOOGLE_PROVIDER_UNAVAILABLE" -> "기기에서 Google 로그인 서비스를 사용할 수 없어요. Google Play 서비스를 확인해주세요."
-        "GOOGLE_INTERRUPTED" -> "Google 계정 선택이 중단됐어요. 다시 시도해주세요."
-        "GOOGLE_OAUTH_CONFIGURATION" -> "지금은 Google로 연결할 수 없어요. 이메일 계정이 있다면 이메일로 로그인해주세요."
-        "GOOGLE_CREDENTIAL_FAILED" -> "Google 계정 선택을 시작하지 못했어요. 다시 시도하거나 이메일로 로그인해주세요."
-        "GOOGLE_TOKEN_INVALID", "GOOGLE_CHALLENGE_INVALID" -> "Google 확인이 만료됐어요. 다시 시도해주세요."
+        "GOOGLE_BROWSER_API_UNAVAILABLE" -> "서버에서 Google 로그인을 준비 중이에요. 기존 이메일 계정으로 로그인할 수 있어요."
+        "GOOGLE_BROWSER_UNAVAILABLE" -> "Google 로그인 화면을 열 수 없어요. 브라우저를 사용할 수 있는지 확인해주세요."
+        "GOOGLE_OAUTH_CONFIGURATION" -> "Google 로그인 주소를 확인할 수 없어요. 잠시 후 다시 시도해주세요."
+        "GOOGLE_LOGIN_REQUIRED", "GOOGLE_TOKEN_INVALID", "GOOGLE_CHALLENGE_INVALID",
+        "GOOGLE_BROWSER_CODE_INVALID", "GOOGLE_BROWSER_CODE_EXPIRED", "GOOGLE_RESTART_REQUIRED" -> "Google 인증을 다시 시작해주세요."
+        "GOOGLE_CREDENTIAL_FAILED" -> "Google 로그인을 완료하지 못했어요. 다시 시도해주세요."
         "GOOGLE_LINK_REQUIRED" -> "같은 이메일의 계정이 있어요. 이메일로 로그인한 뒤 내 프로필에서 Google을 연결해주세요."
         "GOOGLE_ACCOUNT_CONFLICT", "GOOGLE_EMAIL_MISMATCH" -> "현재 계정과 같은 이메일의 Google 계정을 선택해주세요. 다른 계정에 연결된 계정은 사용할 수 없어요."
         "POLICY_NOT_CONFIGURED" -> "현재 회원가입을 준비 중이에요. 기존 계정으로 로그인할 수 있어요."

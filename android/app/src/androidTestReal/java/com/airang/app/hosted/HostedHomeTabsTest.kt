@@ -83,7 +83,7 @@ class HostedHomeTabsTest {
                 else -> error("Unexpected request: $path")
             }
         }, session)
-        val vm = compose.runOnUiThread { HostedAccountModel(app, SessionVault(app), api) { _, _, _ -> error("Unexpected sign-in") } }
+        val vm = compose.runOnUiThread { HostedAccountModel(app, SessionVault(app), api) { _, _ -> error("Unexpected sign-in") } }
         restoration.setContent { AirangTheme { HostedAccountApp(vm) } }
     }
 

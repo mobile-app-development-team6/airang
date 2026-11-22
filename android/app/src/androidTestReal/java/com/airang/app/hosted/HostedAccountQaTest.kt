@@ -29,16 +29,15 @@ class HostedAccountQaTest {
     private val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
     private val sessions = MemorySessions()
     private val user = "account-qa-" + java.util.UUID.randomUUID()
-    private var options = json("googleEnabled" to true, "googleClientId" to "client", "registrationEnabled" to true,
+    private var options = json("googleEnabled" to true, "registrationEnabled" to true,
         "passwordResetEnabled" to true, "policies" to JSONArray())
-    private var calls = 0
+    private val browserUrls = java.util.concurrent.CopyOnWriteArrayList<String>()
     private val optionReads = java.util.concurrent.atomic.AtomicInteger()
 
     private fun model(withFamily: Boolean = false, offlineProfile: Boolean = false, handler: (String, String, JSONObject?) -> String): HostedAccountModel {
         val api = HostedApi(Transport { method, path, body, _ ->
             when (path) {
                 "auth/options" -> { optionReads.incrementAndGet(); options.toString() }
-                "auth/google/challenges" -> json("nonce" to "nonce", "id" to "challenge").toString()
                 "users/me/profile" -> if (offlineProfile) throw IOException("offline") else json("id" to user, "displayName" to "보호자", "email" to "qa@example.test").toString()
                 "users/me/settings" -> json("notificationsEnabled" to true, "weeklyReportEnabled" to true, "locale" to "ko").toString()
                 "users/me/auth-methods" -> json("passwordEnabled" to true, "googleLinked" to false).toString()
@@ -48,10 +47,7 @@ class HostedAccountQaTest {
                 else -> handler(method, path, body)
             }
         }, sessions)
-        val vm = compose.runOnUiThread { HostedAccountModel(app, SessionVault(app), api) { _, _, _ ->
-            calls++
-            throw ApiError(400, "GOOGLE_CANCELLED")
-        } }
+        val vm = compose.runOnUiThread { HostedAccountModel(app, SessionVault(app), api) { _, url -> browserUrls += url } }
         compose.waitUntil(10_000) {
             val state = vm.state.value
             (!state.needsLoad || (offlineProfile && state.error != null)) && !state.busy && state.options != null
@@ -60,14 +56,23 @@ class HostedAccountQaTest {
     }
 
     @Test fun largeTypeWelcomeOffersGoogleEmailAndSignupAsIndependentActions() {
-        val vm = model { _, path, _ -> error(path) }
+        val browserUrl = "https://accounts.google.com/o/oauth2/v2/auth?client_id=fixture"
+        var browserState = ""
+        val vm = model { method, path, body ->
+            check(method == "POST" && path == "auth/google/browser/start")
+            browserState = checkNotNull(body).getString("appState")
+            json("authorizationUrl" to browserUrl).toString()
+        }
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
                 Box(Modifier.width(320.dp)) { AirangTheme { HostedAccountApp(vm) } }
             }
         }
         compose.onNodeWithText("Google로 계속하기").assertIsDisplayed().performClick()
-        compose.waitUntil { calls == 1 && !vm.state.value.busy }
+        compose.waitUntil { browserUrls.isNotEmpty() && !vm.state.value.busy }
+        assertEquals(listOf(browserUrl), browserUrls)
+        compose.runOnUiThread { vm.onGoogleBrowserReturn(GoogleBrowserReturn(browserState, null, "access_denied")) }
+        compose.waitUntil { compose.onAllNodesWithText("Google 로그인을 취소했어요.").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("이메일").assertDoesNotExist()
         compose.onNodeWithText("이메일로 로그인").assertIsDisplayed().performClick()
         compose.onNodeWithTag("이메일").assertExists()
@@ -77,8 +82,25 @@ class HostedAccountQaTest {
         compose.onNodeWithTag("닉네임").assertExists()
     }
 
+    @Test fun serverWithoutBrowserLoginShowsFeedbackAndEmailWorks() {
+        val vm = model { method, path, _ ->
+            check(method == "POST" && path == "auth/google/browser/start")
+            throw ApiError(404, "NOT_FOUND")
+        }
+        compose.setContent { AirangTheme { HostedAccountApp(vm) } }
+        compose.onNodeWithText("Google로 계속하기").performClick()
+        compose.waitUntil(10_000) { !vm.state.value.busy && vm.state.value.googleError != null }
+        val message = checkNotNull(vm.state.value.googleError)
+        assertTrue(message.contains("이메일"))
+        compose.onNodeWithText(message).assertExists()
+        assertTrue(browserUrls.isEmpty())
+        assertFalse(vm.state.value.signedIn)
+        compose.onNodeWithText("이메일로 로그인").performClick()
+        compose.onNodeWithTag("비밀번호").assertIsEnabled()
+    }
+
     @Test fun existingEmailLoginIsAvailableWhenRegistrationAndGoogleAreDisabled() {
-        options.put("registrationEnabled", false).put("googleEnabled", false)
+        options.put("registrationEnabled", false).put("googleBrowserEnabled", false)
         val vm = model { _, path, _ -> error(path) }
         compose.setContent { AirangTheme { HostedAccountApp(vm) } }
         compose.onNodeWithText("Google로 계속하기").assertIsNotEnabled()
@@ -94,7 +116,7 @@ class HostedAccountQaTest {
             if (!online) throw IOException("offline")
             options.toString()
         }, sessions)
-        val vm = compose.runOnUiThread { HostedAccountModel(app, SessionVault(app), api) { _, _, _ -> error("unused") } }
+        val vm = compose.runOnUiThread { HostedAccountModel(app, SessionVault(app), api) { _, _ -> error("unused") } }
         compose.setContent { AirangTheme { HostedAccountApp(vm) } }
         compose.onNodeWithText("이메일로 로그인").performClick()
         compose.onNodeWithText("비밀번호를 잊으셨나요?").performScrollTo().performClick()

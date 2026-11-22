@@ -64,7 +64,7 @@ Real API와 공개 후기 사진은 같은 빌드 설정을 사용합니다. 스
 ./gradlew :app:assembleRealDebug -PairangApiBaseUrl=https://staging.example.org/api/v1
 ```
 
-기본값은 기존 배포 서버입니다. 다른 HTTPS 주소를 지정하면 별도 앱 ID로 설치되므로 환경마다 계정 세션과 로컬 데이터를 따로 사용합니다. 스테이징에서 Google 로그인을 사용하려면 해당 앱 ID와 서명에 맞는 OAuth 클라이언트 설정이 필요합니다.
+기본값은 기존 배포 서버입니다. 다른 HTTPS 주소를 지정하면 별도 앱 ID로 설치되므로 환경마다 계정 세션과 로컬 데이터를 따로 사용합니다. 스테이징의 Google 로그인에는 별도 HTTPS 호스트와 해당 빌드의 App Link 연결이 필요합니다. 아래 브라우저 로그인 계약을 참고하세요.
 
 APK는 `app/build/outputs/apk/{mock,real}/debug/`, Lint 보고서는 `app/build/reports/`에 생성됩니다.
 Windows에서는 `./gradlew` 대신 `gradlew.bat`를 사용합니다.
@@ -76,9 +76,9 @@ Windows에서는 `./gradlew` 대신 `gradlew.bat`를 사용합니다.
 | `mockDebug` | AIRANG · 로컬 | `com.airang.app.mock` | Mock 인증·가족 설정·마이, 홈·함께하기, 놀이·기록 CRUD, 동화·목소리·직접 녹음, 나들이·공유 미리보기·예시 후기 |
 | `realDebug` | AIRANG | `com.airang.app` | 이메일 가입·로그인, 가족·프로필, 놀이 추천·완료, 홈·주간 리포트·사진 기록, 동화·목소리, 장소·후기·찜·탈퇴 |
 
-Real 모드는 [배포 Swagger](https://airang-backend-7m7p.onrender.com/api/docs)의 `/api/v1`을 HTTPS로 호출합니다. Firebase 설정 파일이나 서버 비밀 키를 APK에 넣지 않습니다. Google 로그인·메일·정식 약관은 [서버 외부 설정 가이드](../backend/docs/identity-setup.md)를 완료해야 활성화됩니다. 두 앱은 함께 설치할 수 있습니다.
+Real 모드는 [배포 Swagger](https://airang-backend-7m7p.onrender.com/api/docs)의 `/api/v1`을 HTTPS로 호출합니다. Firebase 설정 파일이나 서버 비밀 키를 APK에 넣지 않습니다. Google 로그인은 아래 브라우저 로그인 연동 절차를 따릅니다. 메일과 정식 약관 설정은 [서버 외부 설정 가이드](../backend/docs/identity-setup.md)를 참고하세요. 두 앱은 함께 설치할 수 있습니다.
 
-- 신규 가입 전 서버가 게시한 문서와 버전을 확인하고 실제 동의를 보냅니다. 가입 여부와 문서 목록은 `GET /auth/options`를 따릅니다. 수업용 설정(`registrationEnabled: true`, `policies: []`)은 약관 없이 가입할 수 있습니다. 신규 가입이 제한된 환경에서도 기존 계정 로그인은 유지합니다. 비밀번호는 8~128자입니다. Google은 Credential Manager와 서버의 일회용 nonce로 연결하며 Google ID token을 영구 저장하지 않습니다. 재설정은 계정 유무와 관계없는 같은 안내를 표시하고 60초 후 다시 요청할 수 있습니다. 메일 링크에서 저장 후 앱으로 돌아와 로그인합니다.
+- 신규 가입 전 서버가 게시한 문서와 버전을 확인하고 실제 동의를 보냅니다. 가입 여부와 문서 목록은 `GET /auth/options`를 따릅니다. 수업용 설정(`registrationEnabled: true`, `policies: []`)은 약관 없이 가입할 수 있습니다. 신규 가입이 제한된 환경에서도 기존 계정 로그인은 유지합니다. 비밀번호는 8~128자입니다. Google 로그인은 브라우저에서 인증한 뒤 앱으로 돌아와 AIRANG 세션을 발급받습니다. 재설정은 계정 유무와 관계없는 같은 안내를 표시하고 60초 후 다시 요청할 수 있습니다. 메일 링크에서 저장 후 앱으로 돌아와 로그인합니다.
 - 가족 초대는 받은 43자 토큰으로 가족명·권한을 먼저 확인하고 별도 버튼으로 참여합니다. 여러 가족에 속해 있으면 관리할 가족을 선택할 수 있습니다. 관리자는 owner/member 권한을 지정해 초대하며 기존 구성원의 권한은 초대 수락으로 변경하지 않습니다. 관리 화면을 다시 열면 초대 목록과 선택한 초대의 상태를 확인합니다. 토큰은 발급 직후 화면에서만 공유할 수 있습니다. 공유 문구에는 AIRANG 초대라는 설명, 권한, 만료 시각, 넣는 곳을 함께 적고 토큰을 마지막 줄에 둡니다. 참여 화면은 그 문구를 통째로 붙여 넣어도 토큰만 골라 냅니다.
 - 관리자는 구성원 역할·초대와 아이 프로필을 관리하고, 구성원은 아이 프로필을 조회하고 준비물을 관리할 수 있습니다. 내 프로필에서 닉네임·가족 안 호칭·선택 동네를 저장합니다. 호칭은 관리 권한과 별개이며 공개 후기에 자동 노출하지 않습니다. 기존 이메일 계정의 Google 연결은 현재 비밀번호와 같은 이메일의 Google 계정으로 재확인합니다. 앱 설정에서 알림·주간 리포트 수신 여부를 저장합니다. 화면이 한국어뿐이어서 언어 선택은 보여 주지 않고, 저장된 값은 그대로 유지합니다. 준비물·아이 프로필·구성원 역할을 저장하거나 삭제하면 들어온 화면으로 돌아갑니다.
 - 세션은 Android Keystore 키로 암호화하여 기기에 보관합니다. 다시 실행하면 저장된 세션을 복원하고 만료 시 토큰을 회전합니다. 서버에서 로그아웃하면 기기의 세션도 삭제합니다. 만료되거나 폐기된 토큰의 401은 서버 코드가 `INVALID_TOKEN`이든 이전 배포의 `INVALID_CREDENTIALS`이든 토큰 회전을 거치고, 회전도 거절되면 로그인 화면으로 이동합니다. 비밀번호나 Google 재확인을 함께 보내는 요청(탈퇴, Google 연결)만 "이메일과 비밀번호를 확인해주세요."로 안내합니다. 로그아웃하면 전송 대기 중이던 목소리 녹음 파일도 기기에서 지웁니다. 화면이 조회만 하고 있을 때는 뒤로 가기와 하단 탭으로 그 조회를 멈추고 이동할 수 있고, 저장 중인 요청은 끝날 때까지 기다립니다.
@@ -105,6 +105,25 @@ Real 모드는 [배포 Swagger](https://airang-backend-7m7p.onrender.com/api/doc
 Mock 화면 제목을 길게 누르면 개발용 상태 확인 창이 열립니다. 추천 실패·빈 결과·저장 실패·기록 조회 실패를 다음 해당 요청에 한 번 적용할 수 있습니다. 상태 변경은 실제 가족 데이터나 서버에 영향을 주지 않습니다.
 
 화면은 시스템 영역을 피하고 최대 본문 너비 600dp, 세로 스크롤 및 글자 확대에 대응합니다. 큰 글자에서는 홈 헤더와 주요 카드가 세로로 배치되고, 안내 메시지는 카드 위에 겹치지 않도록 별도 공간을 사용합니다.
+
+## Android Google 브라우저 로그인 연동
+
+Real 앱은 Google 시스템 계정이 0개인 기기에서도 브라우저에서 인증하도록 구현했습니다. 아래 경로는 Android가 연동을 기다리는 서버 계약입니다. API 경로는 `/api/v1` 기준입니다.
+
+| 요청 | Android와 서버가 주고받는 값 |
+| --- | --- |
+| `GET /auth/options` | `googleBrowserEnabled`로 버튼을 제어합니다. 이 필드가 없는 기존 배포는 `googleEnabled`를 사용합니다. 브라우저 시작 API가 아직 배포되지 않았으면 앱에서 준비 중이라는 안내와 이메일 로그인을 제공합니다. |
+| `POST /auth/google/browser/start` | 앱이 `purpose`(`login`, `link`, `delete`), 무작위 `appState`, `codeChallenge`, `codeChallengeMethod: "S256"`을 전송합니다. 서버는 `{"authorizationUrl":"https://accounts.google.com/o/oauth2/v2/auth?..."}`를 반환합니다. `link`와 `delete`는 현재 AIRANG 세션으로 인증합니다. |
+| `GET /auth/google/browser/callback` | Google에서 서버로 돌아오는 주소입니다. 서버는 Google OAuth의 state·nonce를 검증하고 원래 요청과 계정·목적에 묶인 일회용 코드를 발급합니다. 서버가 검증하는 OAuth state와 앱으로 되돌려 줄 `appState`의 역할을 구분합니다. |
+| 앱 복귀 | 서버는 `https://<앱 연결 호스트>/auth/google/return?state=<원래 appState>&code=<일회용 코드>`로 돌려보냅니다. 실패는 `code` 대신 `error`를 사용합니다(취소는 `access_denied`). 두 파라미터만 허용합니다. 코드는 URL-safe 문자열이며 복귀 URL에는 토큰을 넣지 않습니다. |
+| `POST /auth/google/browser/exchange` | 앱이 `{code, codeVerifier}`를 보내면 서버가 S256 검증과 코드 소비를 원자적으로 처리합니다. `login`은 기존 응답 `{accessToken, refreshToken, expiresIn, ...}`을 사용합니다. 가입 동의가 필요한 경우 `POLICY_CONSENT_REQUIRED`에서 코드를 보존해 같은 요청에 `consents`를 추가할 수 있어야 합니다. 기존 비밀번호 계정은 `GOOGLE_LINK_REQUIRED`로 안내합니다. |
+| 연결·탈퇴 재인증 | 인증된 `exchange`는 현재 사용자·세션·목적에 묶인 단기 일회용 `reauthToken`을 반환합니다. 앱은 기존 `POST /users/me/google`에 `{password, googleReauthToken}`, 또는 `DELETE /users/me`에 `{confirm: true, googleReauthToken}`을 보냅니다. 서버가 같은 Google 사용자와 요청 목적을 검증해야 합니다. |
+
+기본 앱 복귀 주소는 `https://airang-backend-7m7p.onrender.com/auth/google/return`입니다. 이 호스트의 `/.well-known/assetlinks.json`에 해당 Android 패키지와 실제 설치본의 서명 인증서 **SHA-256**을 연결합니다. 기본 Real 패키지는 `com.airang.app`이며, 스테이징은 별도 호스트와 해당 환경의 앱 ID를 사용합니다. Google Cloud의 Web 클라이언트에는 **서버 콜백**을 승인된 리디렉션 주소로 등록합니다.
+
+브라우저를 닫으면 같은 화면에서 다시 시작할 수 있습니다. 앱은 복귀 확인값과 PKCE 검증값을 최대 10분 동안 기기에 암호화해 보관합니다. 로그인은 앱 프로세스를 새로 열어도 이어지며, 계정 연결·탈퇴는 원래 확인 화면을 떠났거나 앱 프로세스가 종료되었으면 다시 본인 확인을 요청합니다.
+
+실제 연동 검증은 시스템 Google 계정이 0개인 기기에서 시작해 기존 회원 로그인, 신규 가입, 브라우저 취소, 만료 코드, 복귀 링크 중복 수신을 확인합니다. 로그인 후 앱을 다시 열어 AIRANG 세션이 유지되고 기기의 Google 계정 수가 그대로인지 확인합니다.
 
 ## 테스트
 
