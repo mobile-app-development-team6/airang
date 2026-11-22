@@ -33,7 +33,7 @@ class HostedOutingDetailsTest {
     private val paths = java.util.concurrent.CopyOnWriteArrayList<String>()
     private val favoritePaths = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val favoriteWrites = mutableListOf<String>()
-    private var failPersonalFavorite = false
+    private var failFamilyFavorite = false
     private val posts = mutableListOf<JSONObject>()
     private var error by mutableStateOf<String?>(null)
     private var failPreview = false
@@ -60,7 +60,7 @@ class HostedOutingDetailsTest {
             path.startsWith("places?") -> """{"items":[],"nextCursor":null}"""
             path == "families/family/favorite-places/p" || path == "users/me/favorites/p" -> when (method) {
                 "GET" -> {
-                    if (path == "users/me/favorites/p" && failPersonalFavorite) throw IOException("개인 찜 조회 지연")
+                    if (path == "families/family/favorite-places/p" && failFamilyFavorite) throw IOException("가족 찜 조회 지연")
                     json("contentId" to "p", "favorite" to (path in favoritePaths)).toString()
                 }
                 "PUT" -> { favoriteWrites += "$method $path"; favoritePaths.add(path); "" }
@@ -139,28 +139,26 @@ class HostedOutingDetailsTest {
         }
     }
 
-    @Test fun placeDetailsRestoreAndChangePersonalAndFamilyFavoritesIndependently() {
+    @Test fun placeHeartRetriesAndChangesOnlyTheFamilyFavorite() {
         val personal = "users/me/favorites/p"
         val shared = "families/family/favorite-places/p"
-        favoritePaths.add(shared)
-        failPersonalFavorite = true
+        favoritePaths.addAll(listOf(personal, shared))
+        failFamilyFavorite = true
         f.outings.detail("p")
         host()
-        compose.waitUntil {
-            compose.onAllNodesWithText("개인 찜 상태 다시 확인").fetchSemanticsNodes().isNotEmpty() && f.sharedPlaces.saved["p"] == true
-        }
-        click("가족 찜 해제")
-        compose.onNodeWithText("개인 찜 상태 다시 확인").assertIsEnabled()
-        failPersonalFavorite = false
-        click("개인 찜 상태 다시 확인")
-        compose.waitUntil { f.my.saved["p"] == false }
-        click("개인 찜 추가")
-        compose.onNodeWithText("가족 찜 추가").assertIsEnabled()
-        compose.onNodeWithText("개인 찜 해제").assertIsEnabled()
-        assertEquals(setOf(personal), favoritePaths)
-        assertEquals(listOf("DELETE $shared", "PUT $personal"), favoriteWrites)
-        assertEquals(2, paths.count { it == shared }) // Initial GET and one DELETE.
-        assertEquals(3, paths.count { it == personal }) // Two GETs and one PUT.
+        compose.onNodeWithText("찜 상태 다시 확인").assertIsEnabled()
+        compose.onAllNodes(isToggleable()).assertCountEquals(0)
+        failFamilyFavorite = false
+        click("찜 상태 다시 확인")
+        compose.onAllNodes(isToggleable()).assertCountEquals(1)
+        compose.onNodeWithText("가족이 찜했어요").assertIsOn()
+        click("가족이 찜했어요")
+        compose.onNodeWithText("가족과 함께 찜하기").assertIsOff()
+        click("가족과 함께 찜하기")
+        compose.onNodeWithText("가족이 찜했어요").assertIsOn()
+        assertFalse(personal in paths)
+        assertEquals(setOf(personal, shared), favoritePaths)
+        assertEquals(listOf("DELETE $shared", "PUT $shared"), favoriteWrites)
     }
 
     @Test fun sharingAsksBeforeDiscardingOnlyAfterInput() {

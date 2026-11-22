@@ -242,7 +242,11 @@ internal class FamilyWorkspace(val context: Context, val family: FamilyDetails, 
             }
             "places" -> if (outings.browsingReviewArea) screen = "public" else outings.conditions()
             "community", "familyFavorites" -> outings.conditions()
-            "place" -> if (outings.placeFromFavorite) close() else outings.returnToResults()
+            "place" -> when (outings.placeOrigin) {
+                "external" -> close()
+                "familyFavorites" -> screen = "familyFavorites"
+                else -> outings.returnToResults()
+            }
             "visit" -> {
                 finishEntry()
                 if (resumedFromList) close() else screen = if (outings.place == null) "outingConditions" else "place"

@@ -127,7 +127,6 @@ import com.airang.app.ui.*
                     !busy, o::previousPage, o::nextPage)
             PrimaryButton("조건 바꾸기", o::conditions, enabled = !busy, secondary = true)
         }
-        "familyFavorites" -> Favorites(f.sharedPlaces,busy)
         "mine" -> {
             Intro("내 후기", "저장한 초안과 게시한 후기를 확인해요.")
             if (o.mine.items?.isEmpty() == true) AText("작성한 후기가 없어요.")

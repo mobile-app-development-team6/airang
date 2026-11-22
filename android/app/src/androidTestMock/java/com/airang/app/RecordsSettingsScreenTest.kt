@@ -136,10 +136,15 @@ class RecordsSettingsScreenTest {
         val original = store.entries.value.find { it.type == ActivityType.PLAY && it.id == "cups" }
         try {
             compose.runOnIdle { store.set(ActivityType.PLAY, "cups", true) }
-            fixture.click("찜한 놀이와 장소")
+            fixture.click("찜 목록")
             fixture.screen("MY-05")
             fixture.click("종이컵 마음 탑")
             fixture.screen("PL-03")
+            compose.onNodeWithText("찜했어요").assertIsOn()
+            fixture.click("찜했어요")
+            compose.onNodeWithText("찜하기").assertIsOff()
+            fixture.click("찜하기")
+            compose.onNodeWithText("찜했어요").assertIsOn()
             back()
             fixture.screen("MY-05")
             fixture.click("찜 해제")

@@ -8,6 +8,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.airang.app.BuildConfig
+import com.airang.app.data.ActivityType
 import com.airang.app.domain.Screen
 import com.airang.app.ui.*
 
@@ -33,10 +34,7 @@ import com.airang.app.ui.*
                 if (family == null) "가족 연결 ›" else "관리 ›", !busy, { vm.form("profile") }, household,
                 { if (family?.children?.size == 1) vm.form("child/${family.children.single().id}") else household() }, household,
                 { if (family != null) vm.openStories(true) else household() },
-                { vm.form("favorites"); vm.my.openList() }, { vm.form("settings") })
-            if (family != null) WhiteCard(padding = 0.dp) {
-                MyRow("가족이 찜한 장소", "›", !busy) { vm.form("familyFavorites"); vm.desk?.sharedPlaces?.openList() }
-            }
+                { vm.favoriteTab = ActivityType.PLAY; vm.form("favorites") }, { vm.form("settings") })
             LogoutButton(vm)
             AccountFeedback(vm)
         }
@@ -67,12 +65,9 @@ import com.airang.app.ui.*
             AText("AIRANG · 버전 ${BuildConfig.VERSION_NAME}", 12, color = AirangColors.Muted)
         }
         "withdraw" -> Withdraw(vm, busy)
-        "favorites", "familyFavorites" -> {
-            val personal = form == "favorites"
-            val list = if (personal) vm.my else vm.desk?.sharedPlaces
-            ScreenFrame(if (personal) Screen.FAVORITES.specId else "familyFavorites",
-                if (personal) Screen.FAVORITES.title else "가족이 찜한 장소", back) {
-                if (list != null) Favorites(list, busy, explore = { vm.form("together") }, open = if (family == null) null else { kind, id ->
+        "favorites" -> {
+            ScreenFrame(Screen.FAVORITES, back) {
+                SavedActivities(vm, busy, open = if (family == null) null else { kind, id ->
                     when (kind) {
                         "play" -> vm.openPlay(false, favoriteId = id)
                         "story" -> vm.openStories(false, favoriteId = id)

@@ -262,8 +262,8 @@ class HostedFamilyServicesTest {
                 openTab("기록")
                 waitFor("가족 산책")
                 openTab("마이")
-                waitFor("찜한 놀이와 장소")
-                click("찜한 놀이와 장소")
+                waitFor("찜 목록")
+                click("찜 목록")
                 waitFor("아직 찜한 활동이 없어요")
                 f.detail(id)
                 f.remove()
@@ -299,7 +299,7 @@ class HostedFamilyServicesTest {
             val family = workspace(owner)
             val place = runBlocking { family.get("places?limit=1").getJSONArray("items").getJSONObject(0) }
             val placeId = place.getString("id")
-            family.my.toggle(placeId, true)
+            family.sharedPlaces.toggle(placeId, true)
             val date = LocalDate.now(korea).minusDays(1)
             vault.save(owner.store.load()!!)
             ActivityScenario.launch(MainActivity::class.java).use {
@@ -363,10 +363,10 @@ class HostedFamilyServicesTest {
                 tapEnabled("계속 함께할게요")
                 waitScreen("MY-02")
                 tapBack()
-                tapEnabled("찜한 놀이와 장소")
+                tapEnabled("찜 목록")
                 waitScreen("MY-05")
+                tapEnabled("장소")
                 waitFor(place.getString("title"))
-                tapEnabled("나들이")
                 tapEnabled(place.getString("title"))
                 waitScreen("OT-03")
                 compose.onNodeWithTag("outing_back").performClick()
@@ -375,8 +375,8 @@ class HostedFamilyServicesTest {
                 tapEnabled("되돌리기")
                 waitFor(place.getString("title"))
             }
-            runBlocking { family.my.list() }
-            assertEquals(placeId, family.my.items!!.single().getString("id"))
+            runBlocking { family.sharedPlaces.list() }
+            assertEquals(placeId, family.sharedPlaces.items!!.single().getString("id"))
         } finally {
             try { runBlocking { owner.cleanup() } } finally { vault.clear() }
         }

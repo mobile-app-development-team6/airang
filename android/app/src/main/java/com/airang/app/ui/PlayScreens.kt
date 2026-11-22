@@ -112,7 +112,7 @@ internal data class PlaySuggestion(val id: String, val title: String, val descri
         p.materialLabel, p.steps, p.tips)
     val favorites = vm.favorites.entries.collectAsStateWithLifecycle().value
     val selected = favorites.any { it.type == ActivityType.PLAY && it.id == p.id }
-    PrimaryButton(if (selected) "찜 해제" else "놀이 찜하기", { vm.favorites.set(ActivityType.PLAY, p.id, !selected) }, secondary = true)
+    FavoriteToggle(selected) { vm.favorites.set(ActivityType.PLAY, p.id, !selected) }
 }
 
 @Composable internal fun PlayDetailContent(title: String, description: String, icon: String, labels: List<String>,

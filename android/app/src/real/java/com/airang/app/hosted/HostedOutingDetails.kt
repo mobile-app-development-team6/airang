@@ -184,8 +184,7 @@ internal fun placeSourceLabel(source: String?) = source?.let { text ->
     PlaceDetailContent(p.getString("title"), p.optString("description"), labels, facts, d.textOrNull("address"),
         placeSourceLabel(p.textOrNull("source")), d.textOrNull("checkedOn"), d.textOrNull("officialUrl"), message) {
         val placeId = p.getString("id")
-        FavoriteButton(f.my, placeId, busy, label = "개인 찜")
-        FavoriteButton(f.sharedPlaces, placeId, busy, label = "가족 찜")
+        FavoriteButton(f.sharedPlaces, placeId, busy)
     }
 }
 

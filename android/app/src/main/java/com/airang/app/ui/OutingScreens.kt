@@ -102,7 +102,13 @@ import java.time.LocalDate
         }
         OutingScreen.RESULTS -> {
             Intro(if(r.favoritesOnly) "가족이 담아둔 곳" else "같이 가면 더 좋은 곳","${s.childName}와 새로운 추억을 만들어봐요.",if(r.favoritesOnly) "가족 찜 · 로컬" else r.conditions.summary)
-            if(s.places.isEmpty() && s.error==null) { Notice(if(r.favoritesOnly) "아직 찜한 장소가 없어요" else "조건에 맞는 장소가 없어요","이동시간이나 공간 조건을 바꿔보세요.");PrimaryButton("조건 바꾸기",{vm.show(OutingScreen.CONDITIONS)},secondary=true) }
+            if (s.places.isEmpty() && s.error == null) {
+                if (r.favoritesOnly) FavoriteEmpty(true, vm::open)
+                else {
+                    Notice("조건에 맞는 장소가 없어요", "이동시간이나 공간 조건을 바꿔보세요.")
+                    PrimaryButton("조건 바꾸기", vm::open, secondary = true)
+                }
+            }
             s.visiblePlaces.forEachIndexed { index,place ->
                 val travel = place.travelMinutes(r.conditions)?.let { "${r.conditions.mode.label} 약 ${it}분 · 예시" } ?: "이동시간 미확인"
                 if(index==0) {
@@ -118,7 +124,7 @@ import java.time.LocalDate
                 listOf("출발지에서 ${r.conditions.mode.label} 이동" to (p.travelMinutes(r.conditions)?.let { "약 ${it}분 · 예시" } ?: "정보 없음"),
                     "예상 머무는 시간" to "${p.stayMinutes}분 · 예시", "요금" to (p.fee ?: "확인 필요"), "운영시간" to (p.hours ?: "방문 전 확인")),
                 p.address, p.source, p.checkedOn, p.sourceUrl, vm::message) {
-                PrimaryButton(if (p.id in s.favorites) "가족 찜 해제" else "가족 찜 목록에 저장", vm::favorite, secondary = true, enabled = !s.busy)
+                FavoriteToggle(p.id in s.favorites, familyPlace = true, enabled = !s.busy, onToggle = vm::favorite)
             }
         } else if (s.error == null) Notice("장소를 찾을 수 없어요", "뒤로 돌아가 다른 장소를 골라주세요.")
         OutingScreen.MEMORY -> r.draft?.let { d ->
