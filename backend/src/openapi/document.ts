@@ -46,6 +46,7 @@ const tagDescriptions: Record<string, string> = {
   play: '규칙 기반 놀이 추천',
   activities: '가족 활동 기록',
   outings: '장소 조회·아이 기준 필터·나들이 기록',
+  transit: '출발 기준역 검색·역 좌표 조회 (ODsay 서버 키 필요)',
   reports: '가족 홈·주간 통계',
   stories: '동화·문장·배역',
   voices: '음성 등록과 동의 철회 (AI 연결 필요)',
@@ -96,8 +97,19 @@ export function documentApi(
         operation.security?.some((s) => 'bearer' in s) ?? false;
       operation.description = `${description}\n\n**인증:** ${authenticated ? 'Bearer accessToken 필요' : path.includes('/account-deletions/') ? 'X-Deletion-Receipt 필요 (Bearer 불필요)' : '로그인 불필요'}`;
       for (const parameter of operation.parameters ?? [])
-        if (!('$ref' in parameter))
+        if (!('$ref' in parameter)) {
           describeParameter(parameter as ParameterObject);
+          if (
+            operation.operationId === 'TransitController_search' &&
+            parameter.name === 'limit'
+          ) {
+            Object.assign(parameter.schema!, {
+              maximum: 50,
+              description: '역 검색 결과 수 (1~50), 기본 20',
+            });
+            parameter.description = '역 검색 결과 수 (1~50), 기본 20';
+          }
+        }
       if (operation.requestBody && !('$ref' in operation.requestBody))
         describeBody(operation.requestBody, schemas);
       const status = Object.keys(operation.responses).find((code) =>

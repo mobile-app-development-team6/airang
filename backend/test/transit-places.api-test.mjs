@@ -1,0 +1,408 @@
+import { beforeAll, afterAll, describe, it, expect } from '@jest/globals';
+import { randomUUID } from 'node:crypto';
+import { ServiceUnavailableException } from '@nestjs/common';
+import request from 'supertest';
+import { createApiContext } from './support/api-context.mjs';
+import { assertResponse } from './support/openapi-contract.mjs';
+
+const station = {
+  id: 'odsay:101',
+  name: '중앙',
+  line: '1호선',
+  longitude: 126.9,
+  latitude: 37.5,
+};
+const interchange = {
+  ...station,
+  id: 'odsay:201',
+  line: '4호선',
+  longitude: 127.1,
+};
+const id = (n) => `30000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const durations = new Map([
+  [1, 1801],
+  [4, null],
+  [6, 1800],
+  [7, 1799],
+  [8, 3600],
+  [9, 3601],
+  [10, 5400],
+  [11, 5401],
+  [12, 1],
+  [106, 1200],
+  [107, 1799],
+  [108, 1700],
+  [109, 1799],
+  [110, 1800],
+  [111, 1500],
+  [112, 100],
+]);
+const points = new Map(
+  [...durations.keys()].map((n) => [127 + n / 10000, durations.get(n)]),
+);
+let c,
+  user,
+  outsider,
+  family,
+  child,
+  active = 0,
+  peak = 0,
+  calls = [],
+  fail = false,
+  hang = false,
+  delay = 0;
+const provider = {
+  ensureRouting() {},
+  async search(_query, limit) {
+    return [station, interchange].slice(0, limit);
+  },
+  async station(value) {
+    return value === station.id
+      ? station
+      : value === interchange.id
+        ? interchange
+        : null;
+  },
+  async shortestSeconds(origin, destination, signal) {
+    calls.push({ origin, destination });
+    active++;
+    peak = Math.max(peak, active);
+    try {
+      if (fail)
+        throw new ServiceUnavailableException({
+          code: 'TRANSIT_UNAVAILABLE',
+          message: 'test-only provider failure',
+        });
+      if (hang)
+        await new Promise((_resolve, reject) => {
+          const abort = () =>
+            reject(
+              new ServiceUnavailableException({
+                code: 'TRANSIT_UNAVAILABLE',
+                message: 'cancelled',
+              }),
+            );
+          if (signal.aborted) abort();
+          else signal.addEventListener('abort', abort, { once: true });
+        });
+      if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+      return origin.longitude === interchange.longitude
+        ? 1
+        : (points.get(destination.longitude) ?? null);
+    } finally {
+      active--;
+    }
+  },
+};
+const get = (path, u = user) =>
+  request(c.http)
+    .get('/api/v1' + path)
+    .set('Authorization', 'Bearer ' + u.token)
+    .expect((res) => assertResponse(c.swagger, 'get', '/api/v1' + path, res));
+const filters =
+  '&originStationId=odsay:101&maxTravelMinutes=30&maxDurationMinutes=30';
+const plain = '/places?ageMonths=48';
+const rec = () =>
+  `/families/${family.id}/place-recommendations?childId=${child.id}`;
+
+describe('station-coordinate transit filters before response pagination', () => {
+  beforeAll(async () => {
+    c = await createApiContext('transitplaces', {
+      transitProvider: provider,
+      config: { TRANSIT_SEARCH_TIMEOUT_MS: 5000 },
+    });
+    user = await c.user('transit-user');
+    outsider = await c.user('outsider');
+    family = (
+      await request(c.http)
+        .post('/api/v1/families')
+        .set('Authorization', 'Bearer ' + user.token)
+        .send({ name: 'Family', idempotencyKey: randomUUID() })
+        .expect(201)
+    ).body;
+    child = (
+      await request(c.http)
+        .post(`/api/v1/families/${family.id}/children`)
+        .set('Authorization', 'Bearer ' + user.token)
+        .send({
+          nickname: 'Child',
+          birthDate: '2022-03-04',
+          idempotencyKey: randomUUID(),
+        })
+        .expect(201)
+    ).body;
+    for (let n = 1; n <= 112; n++) {
+      const point = durations.has(n)
+        ? {
+            longitude: 127 + n / 10000,
+            latitude: 37.5,
+            coordinateSystem: 'WGS84',
+            pointType: 'Synthetic point',
+            provider: 'Test fixture',
+            sourceUrl: 'https://example.test/point',
+            checkedOn: '2026-11-22',
+            license: 'Test only',
+            licenseUrl: 'https://example.test/license',
+            attribution: 'Synthetic coordinates',
+            entranceVerified: false,
+          }
+        : null;
+      const location =
+        n === 3
+          ? { longitude: 127, latitude: 500 }
+          : n === 5
+            ? { longitude: 127, latitude: 37.5, coordinateSystem: 'EPSG:5179' }
+            : point;
+      await c.source.query(
+        `INSERT INTO catalog_items(id,kind,title,description,min_age_months,max_age_months,duration_minutes,neighborhood,details,source,published) VALUES($1,'place',$2,'Synthetic transit fixture',$3,$4,$5,'테스트동',$6,'qa-transit',$7)`,
+        [
+          id(n),
+          `Fixture ${n}`,
+          n === 110 ? null : n === 109 ? 100 : 0,
+          n === 110 ? null : n === 109 ? 120 : 216,
+          n === 108 ? 90 : 20,
+          JSON.stringify({
+            location,
+            address: '서울특별시 동작구 예시로',
+            recommendation: {
+              automaticEligible: n !== 111,
+              reason: 'QA_FIXTURE',
+              ageAssessment: null,
+              timeAssessment: null,
+              limitations: null,
+            },
+          }),
+          n !== 112,
+        ],
+      );
+    }
+  });
+  afterAll(async () => {
+    await c?.close();
+  });
+
+  it('searches and restores exact same-named stations with different line IDs and enforces validation/auth', async () => {
+    const result = await get(
+      '/transit/stations?query=' + encodeURIComponent('중앙'),
+    ).expect(200);
+    expect(result.body).toEqual({ items: [station, interchange] });
+    expect(result.headers['cache-control']).toBe('private, no-store');
+    expect((await get('/transit/stations/odsay:201').expect(200)).body).toEqual(
+      interchange,
+    );
+    await get('/transit/stations/odsay:999').expect(404);
+    await get('/transit/stations/central').expect(400);
+    await get('/transit/stations?query=x').expect(400);
+    await get('/transit/stations?query=central&limit=51').expect(400);
+    await request(c.http)
+      .get('/api/v1/transit/stations?query=central')
+      .expect(401);
+    const limit = c.swagger.paths[
+      '/api/v1/transit/stations'
+    ].get.parameters.find((p) => p.name === 'limit');
+    expect(limit.schema.maximum).toBe(50);
+  });
+  it('includes 1800 seconds, excludes 1801, skips missing/invalid coordinates and no-path places', async () => {
+    calls = [];
+    const result = (await get(plain + filters + '&limit=100').expect(200)).body;
+    expect(result.items.map((p) => p.id)).toEqual([6, 7, 12, 106, 107].map(id));
+    expect(result.nextCursor).toBeNull();
+    expect(
+      result.items.find((p) => p.id === id(6)).estimatedTravelMinutes,
+    ).toBe(30);
+    expect(
+      result.items.find((p) => p.id === id(7)).estimatedTravelMinutes,
+    ).toBe(30);
+    expect(
+      result.items.find((p) => p.id === id(12)).estimatedTravelMinutes,
+    ).toBe(1);
+    expect(
+      calls.every(
+        (call) =>
+          call.origin.longitude === station.longitude &&
+          call.origin.latitude === station.latitude,
+      ),
+    ).toBe(true);
+    expect(
+      calls.some((call) => call.destination.longitude === 127 + 4 / 10000),
+    ).toBe(true);
+    expect(
+      calls.some((call) => call.destination.longitude === 127 + 108 / 10000),
+    ).toBe(false);
+    expect(
+      calls.some((call) => call.destination.longitude === 127 + 112 / 10000),
+    ).toBe(false);
+  });
+  it('applies 60 and 90 minute boundaries without changing the venue stay-duration filter', async () => {
+    for (const [minutes, include, exclude] of [
+      [60, 8, 9],
+      [90, 10, 11],
+    ]) {
+      const result = (
+        await get(
+          `${plain}&originStationId=odsay:101&maxTravelMinutes=${minutes}&limit=100`,
+        ).expect(200)
+      ).body;
+      expect(
+        result.items.find((p) => p.id === id(include)).estimatedTravelMinutes,
+      ).toBe(minutes);
+      expect(result.items.some((p) => p.id === id(exclude))).toBe(false);
+    }
+    calls = [];
+    expect(
+      (await get(plain + filters + '&maxDurationMinutes=10').expect(400)).body
+        .code,
+    ).toBeDefined();
+    const empty = (
+      await get(
+        `${plain}&originStationId=odsay:101&maxTravelMinutes=30&maxDurationMinutes=10`,
+      ).expect(200)
+    ).body;
+    expect(empty).toEqual({ items: [], nextCursor: null });
+    expect(calls).toHaveLength(0);
+  });
+  it('fills pages after filtering and scans beyond the first 100 catalog entries without skips or duplicates', async () => {
+    const seen = [];
+    let cursor;
+    do {
+      const result = (
+        await get(
+          `${plain}${filters}&limit=2${cursor ? '&cursor=' + cursor : ''}`,
+        ).expect(200)
+      ).body;
+      if (result.nextCursor) expect(result.items).toHaveLength(2);
+      seen.push(...result.items.map((p) => p.id));
+      cursor = result.nextCursor;
+    } while (cursor);
+    expect(seen).toEqual([6, 7, 12, 106, 107].map(id));
+    expect(new Set(seen).size).toBe(seen.length);
+  });
+  it('uses the same transit filter for family recommendations after checking family/child access and server age', async () => {
+    expect(
+      (await get(rec() + filters + '&limit=100').expect(200)).body.items.map(
+        (p) => p.id,
+      ),
+    ).toEqual([6, 7, 12, 106, 107].map(id));
+    calls = [];
+    await get(rec() + filters, outsider).expect(404);
+    await get(
+      `/families/${family.id}/place-recommendations?childId=${randomUUID()}${filters}`,
+    ).expect(404);
+    await get(rec() + filters + '&ageMonths=48').expect(400);
+    expect(calls).toHaveLength(0);
+  });
+  it('changes the origin coordinate only by selecting a different real station ID', async () => {
+    const result = (
+      await get(
+        plain + filters.replace('odsay:101', 'odsay:201') + '&limit=100',
+      ).expect(200)
+    ).body;
+    expect(result.items.some((p) => p.id === id(1))).toBe(true);
+    expect(result.items.every((p) => p.estimatedTravelMinutes === 1)).toBe(
+      true,
+    );
+    await get(plain + filters + '&originLongitude=127').expect(400);
+  });
+  it('requires paired parameters, allowed minute values and a real resolvable station', async () => {
+    for (const query of [
+      'originStationId=odsay:101',
+      'maxTravelMinutes=30',
+      'originStationId=odsay:101&maxTravelMinutes=31',
+      'originStationId=odsay:101&maxTravelMinutes=30.1',
+      'originStationId=강남&maxTravelMinutes=30',
+      'originStationId=odsay:101&maxTravelMinutes=',
+      'originStationId=odsay:101&maxTravelMinutes=30&maxTravelMinutes=60',
+    ])
+      await get('/places?' + encodeURI(query)).expect(400);
+    await get(plain + filters.replace('odsay:101', 'odsay:999')).expect(404);
+  });
+  it('keeps legacy queries working and marks the unavailable estimate null without calling the route provider', async () => {
+    calls = [];
+    const result = (await get('/places?limit=2').expect(200)).body;
+    expect(result.items.map((p) => p.id)).toEqual([id(1), id(2)]);
+    expect(result.items.every((p) => p.estimatedTravelMinutes === null)).toBe(
+      true,
+    );
+    expect(result.nextCursor).toBe(id(2));
+    expect(calls).toHaveLength(0);
+  });
+  it('reports provider failure instead of a partial/empty successful page and bounds concurrent calls across requests', async () => {
+    fail = true;
+    try {
+      expect((await get(plain + filters).expect(503)).body.code).toBe(
+        'TRANSIT_UNAVAILABLE',
+      );
+    } finally {
+      fail = false;
+    }
+    peak = 0;
+    delay = 5;
+    try {
+      await Promise.all([
+        get(plain + filters + '&limit=100').expect(200),
+        get(plain + filters + '&limit=100').expect(200),
+      ]);
+    } finally {
+      delay = 0;
+    }
+    expect(peak).toBeLessThanOrEqual(4);
+    expect(active).toBe(0);
+  });
+});
+
+it('keeps non-transit endpoints available when provider keys are not configured', async () => {
+  const ctx = await createApiContext('transitmissing', {
+    config: { ODSAY_API_KEY: '', TMAP_TRANSIT_API_KEY: '' },
+  });
+  try {
+    const u = await ctx.user('missing');
+    const call = (path) =>
+      request(ctx.http)
+        .get('/api/v1' + path)
+        .set('Authorization', 'Bearer ' + u.token);
+    await call('/places').expect(200);
+    expect(
+      (
+        await call(
+          '/places?originStationId=odsay:101&maxTravelMinutes=30',
+        ).expect(503)
+      ).body.code,
+    ).toBe('TRANSIT_NOT_CONFIGURED');
+    expect(
+      (await call('/transit/stations?query=central').expect(503)).body.code,
+    ).toBe('TRANSIT_NOT_CONFIGURED');
+  } finally {
+    await ctx.close();
+  }
+});
+it('cancels a filtered search on its overall deadline and releases provider slots for later searches', async () => {
+  const ctx = await createApiContext('transitdeadline', {
+    transitProvider: provider,
+    config: { TRANSIT_SEARCH_TIMEOUT_MS: 100 },
+  });
+  try {
+    const u = await ctx.user('deadline');
+    await ctx.source.query(
+      `INSERT INTO catalog_items(id,kind,title,description,details,source,published) VALUES($1,'place','Deadline','Fixture',$2,'qa-transit',true)`,
+      [
+        id(1),
+        JSON.stringify({ location: { longitude: 127.0001, latitude: 37.5 } }),
+      ],
+    );
+    const call = () =>
+      request(ctx.http)
+        .get('/api/v1/places?originStationId=odsay:101&maxTravelMinutes=30')
+        .set('Authorization', 'Bearer ' + u.token);
+    hang = true;
+    try {
+      expect((await call().expect(503)).body.code).toBe('TRANSIT_UNAVAILABLE');
+    } finally {
+      hang = false;
+    }
+    expect(active).toBe(0);
+    await call().expect(200);
+  } finally {
+    hang = false;
+    await ctx.close();
+  }
+});

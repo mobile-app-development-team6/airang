@@ -6,8 +6,15 @@ import { ActivitiesModule } from '../activities/activities.module.js';
 import { OutingsController } from './outings.controller.js';
 import { OutingsService } from './outings.service.js';
 import { FamilyFavoritesService } from './favorites.service.js';
+import { TransitModule } from '../transit/transit.module.js';
 @Module({
-  imports: [AuthModule, FamilyModule, ContentModule, ActivitiesModule],
+  imports: [
+    AuthModule,
+    FamilyModule,
+    ContentModule,
+    ActivitiesModule,
+    TransitModule,
+  ],
   controllers: [OutingsController],
   providers: [OutingsService, FamilyFavoritesService],
 })

@@ -203,6 +203,27 @@ export function describeRequests(schemas: Record<string, SchemaObject>) {
 }
 
 const queryFields: Record<string, SchemaObject> = {
+  query: {
+    type: 'string',
+    minLength: 2,
+    maxLength: 80,
+    example: '흑석',
+    description: '역 이름 검색어 (2~80자)',
+  },
+  originStationId: {
+    type: 'string',
+    pattern: '^odsay:[1-9][0-9]{0,9}$',
+    example: 'odsay:222',
+    description:
+      '역 검색 응답 id. maxTravelMinutes와 함께 전달하며 출발 좌표는 서버에서 조회',
+  },
+  maxTravelMinutes: {
+    type: 'integer',
+    enum: [30, 60, 90],
+    example: 30,
+    description:
+      '도보 포함 대중교통 이동시간 상한 (분). originStationId 필수. 경계 비교는 초 단위이며 체류시간과 별개',
+  },
   district: {
     type: 'string',
     maxLength: 80,
@@ -231,7 +252,8 @@ const queryFields: Record<string, SchemaObject> = {
     minimum: 1,
     maximum: 240,
     example: 60,
-    description: '최대 소요 시간 (분). 시간이 미확인인 장소는 제외됩니다.',
+    description:
+      '장소 최대 체류시간 (분). 이동시간과 별개이며 체류시간이 미확인인 장소는 제외됩니다.',
   },
   neighborhood: {
     type: 'string',
@@ -274,6 +296,15 @@ const queryFields: Record<string, SchemaObject> = {
 };
 export function describeParameter(parameter: ParameterObject) {
   if (parameter.in === 'path') {
+    if (parameter.name === 'stationId') {
+      parameter.description = '역 검색에서 받은 공급자 역 ID';
+      parameter.schema = {
+        type: 'string',
+        pattern: '^odsay:[1-9][0-9]{0,9}$',
+        example: 'odsay:222',
+      };
+      return;
+    }
     parameter.description =
       parameter.name === 'kind'
         ? '콘텐츠 경로 종류: plays/stories/places (복수형)'

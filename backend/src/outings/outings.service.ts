@@ -2,11 +2,10 @@ import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { FamilyService } from '../family/family.service.js';
-import {
-  ContentService,
-  placeDistrictSql,
-} from '../content/content.service.js';
+import { placeDistrictSql } from '../content/content.service.js';
 import type { PlaceRecommendationQueryDto } from './outings.dto.js';
+import type { PlaceQueryDto } from './outings.dto.js';
+import { TransitService } from '../transit/transit.service.js';
 @Injectable()
 export class OutingsService {
   async areas() {
@@ -49,8 +48,11 @@ export class OutingsService {
   constructor(
     @InjectDataSource() private readonly db: DataSource,
     @Inject(FamilyService) private readonly families: FamilyService,
-    @Inject(ContentService) private readonly content: ContentService,
+    @Inject(TransitService) private readonly transit: TransitService,
   ) {}
+  list(query: PlaceQueryDto) {
+    return this.transit.places(query);
+  }
   async recommend(
     familyId: string,
     userId: string,
@@ -66,12 +68,14 @@ export class OutingsService {
         code: 'CHILD_NOT_FOUND',
         message: 'Family child not found',
       });
-    const result = await this.content.list('place', {
+    const result = await this.transit.places({
       limit: query.limit,
       cursor: query.cursor,
       neighborhood: query.neighborhood,
       district: query.district,
       maxDurationMinutes: query.maxDurationMinutes,
+      originStationId: query.originStationId,
+      maxTravelMinutes: query.maxTravelMinutes,
       ageMonths: child.age,
     });
     const [catalog] = await this.db.query(

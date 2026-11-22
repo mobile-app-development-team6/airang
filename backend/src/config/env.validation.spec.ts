@@ -2,6 +2,33 @@ import { describe, expect, it } from 'vitest';
 import { validateEnvironment } from './env.validation.js';
 
 describe('validateEnvironment: tunable limits', () => {
+  it('keeps transit optional and validates short deadlines, cache lifetime and server-only key shapes', () => {
+    expect(validateEnvironment({})).toMatchObject({
+      TRANSIT_TIMEOUT_MS: 3000,
+      TRANSIT_SEARCH_TIMEOUT_MS: 15000,
+      TRANSIT_CACHE_TTL_SECONDS: 120,
+    });
+    expect(
+      validateEnvironment({ TRANSIT_CACHE_TTL_SECONDS: '0' })
+        .TRANSIT_CACHE_TTL_SECONDS,
+    ).toBe(0);
+    for (const [name, value] of [
+      ['TRANSIT_TIMEOUT_MS', '99'],
+      ['TRANSIT_TIMEOUT_MS', '10001'],
+      ['TRANSIT_SEARCH_TIMEOUT_MS', '60001'],
+      ['TRANSIT_CACHE_TTL_SECONDS', '301'],
+    ] as const) {
+      expect(() => validateEnvironment({ [name]: value })).toThrow(name);
+    }
+    for (const name of ['ODSAY_API_KEY', 'TMAP_TRANSIT_API_KEY']) {
+      expect(() =>
+        validateEnvironment({ [name]: 'sensitive-test-value\r\ninjected' }),
+      ).toThrow(`${name} must be a single-line string`);
+      expect(() => validateEnvironment({ [name]: 42 })).toThrow(
+        `${name} must be a single-line string`,
+      );
+    }
+  });
   it('keeps the earlier fixed values when nothing is set', () => {
     expect(validateEnvironment({})).toMatchObject({
       TRUST_PROXY: 0,

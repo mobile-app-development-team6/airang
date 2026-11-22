@@ -72,7 +72,7 @@ export class OutingsController {
     return this.service.areas();
   }
   @Get('places') list(@Query() query: PlaceQueryDto) {
-    return this.content.list('place', query);
+    return this.service.list(query);
   }
   @Get('families/:familyId/place-recommendations') recommend(
     @CurrentPrincipal() p: Principal,
