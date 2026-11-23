@@ -7,17 +7,24 @@ describe('validateEnvironment: tunable limits', () => {
       TRANSIT_TIMEOUT_MS: 3000,
       TRANSIT_SEARCH_TIMEOUT_MS: 15000,
       TRANSIT_DAILY_CALL_LIMIT: 900,
+      TRANSIT_SEARCH_DAILY_CALL_LIMIT: 3000,
     });
     expect(
       validateEnvironment({ TRANSIT_DAILY_CALL_LIMIT: '1000' })
         .TRANSIT_DAILY_CALL_LIMIT,
     ).toBe(1000);
+    expect(
+      validateEnvironment({ TRANSIT_SEARCH_DAILY_CALL_LIMIT: '100000' })
+        .TRANSIT_SEARCH_DAILY_CALL_LIMIT,
+    ).toBe(100000);
     for (const [name, value] of [
       ['TRANSIT_TIMEOUT_MS', '99'],
       ['TRANSIT_TIMEOUT_MS', '10001'],
       ['TRANSIT_SEARCH_TIMEOUT_MS', '60001'],
       ['TRANSIT_DAILY_CALL_LIMIT', '0'],
       ['TRANSIT_DAILY_CALL_LIMIT', '1001'],
+      ['TRANSIT_SEARCH_DAILY_CALL_LIMIT', '0'],
+      ['TRANSIT_SEARCH_DAILY_CALL_LIMIT', '100001'],
     ] as const) {
       expect(() => validateEnvironment({ [name]: value })).toThrow(name);
     }

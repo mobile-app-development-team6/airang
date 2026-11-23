@@ -34,13 +34,21 @@ function quotaExceeded() {
   });
 }
 
+/** The Kakao products called here. Each one has its own quota at Kakao. */
+type Product = 'search' | 'transit' | 'walk' | 'car';
+type Usage = {
+  day: number;
+  calls: number;
+  quotaBlocked: boolean;
+  cooldownUntil: number;
+};
+
 /** Kakao responses are used for this request only; no response/TTL cache. */
 @Injectable()
 export class HttpTransitProvider implements TransitProvider {
-  private usageDay = kstDay();
-  private calls = 0;
-  private quotaBlocked = false;
-  private cooldownUntil = 0;
+  // Budget, quota block and 429 cooldown are kept per product, so that one
+  // exhausted or refused product does not stop the others.
+  private readonly usage = new Map<Product, Usage>();
   constructor(
     @Inject(ConfigService) private readonly config: ConfigService,
     @Inject(StationCatalog) private readonly catalog: StationCatalog,
@@ -57,21 +65,27 @@ export class HttpTransitProvider implements TransitProvider {
       });
     return value.trim();
   }
-  private reserveCall() {
+  private reserveCall(product: Product) {
     const day = kstDay();
-    if (day !== this.usageDay) {
-      this.usageDay = day;
-      this.calls = 0;
-      this.quotaBlocked = false;
+    let use = this.usage.get(product);
+    if (use?.day !== day) {
+      use = {
+        day,
+        calls: 0,
+        quotaBlocked: false,
+        cooldownUntil: use?.cooldownUntil ?? 0,
+      };
+      this.usage.set(product, use);
     }
-    if (
-      this.quotaBlocked ||
-      this.calls >= (this.config.get<number>('TRANSIT_DAILY_CALL_LIMIT') ?? 900)
-    )
-      throw quotaExceeded();
-    if (Date.now() < this.cooldownUntil) throw transitUnavailable();
+    const limit =
+      product === 'search'
+        ? (this.config.get<number>('TRANSIT_SEARCH_DAILY_CALL_LIMIT') ?? 3000)
+        : (this.config.get<number>('TRANSIT_DAILY_CALL_LIMIT') ?? 900);
+    if (use.quotaBlocked || use.calls >= limit) throw quotaExceeded();
+    if (Date.now() < use.cooldownUntil) throw transitUnavailable();
     // Reserve synchronously before fetch. Failed requests also consume budget.
-    this.calls++;
+    use.calls++;
+    return use;
   }
   async search(query: string, limit: number) {
     return this.catalog.search(query, limit);
@@ -79,10 +93,14 @@ export class HttpTransitProvider implements TransitProvider {
   async station(id: string) {
     return this.catalog.station(id);
   }
-  private async request(url: URL, signal?: AbortSignal): Promise<Json> {
+  private async request(
+    product: Product,
+    url: URL,
+    signal?: AbortSignal,
+  ): Promise<Json> {
     const apiKey = this.apiKey();
     if (signal?.aborted) throw transitUnavailable();
-    this.reserveCall();
+    const use = this.reserveCall(product);
     const timeout = AbortSignal.timeout(
       this.config.get<number>('TRANSIT_TIMEOUT_MS') ?? 3000,
     );
@@ -98,13 +116,13 @@ export class HttpTransitProvider implements TransitProvider {
         cache: 'no-store',
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       });
-      if (response.status === 429) this.cooldownUntil = Date.now() + 30000;
+      if (response.status === 429) use.cooldownUntil = Date.now() + 30000;
       body = record(await response.json());
     } catch {
       throw transitUnavailable();
     }
     if (body?.code === -10) {
-      this.quotaBlocked = true;
+      use.quotaBlocked = true;
       throw quotaExceeded();
     }
     if (
@@ -131,7 +149,7 @@ export class HttpTransitProvider implements TransitProvider {
         'size',
         String(Math.min(limit, kind === 'keyword' ? 15 : 30)),
       );
-      const { documents } = await this.request(url);
+      const { documents } = await this.request('search', url);
       if (!Array.isArray(documents)) throw transitUnavailable();
       return documents.map((item: unknown) => originFromDocument(kind, item));
     };
@@ -188,7 +206,7 @@ export class HttpTransitProvider implements TransitProvider {
       priority: 'TIME',
       summary: 'true',
     }).toString();
-    const body = await this.request(url, signal);
+    const body = await this.request('car', url, signal);
     if (!Array.isArray(body.routes) || body.routes.length === 0)
       throw transitUnavailable();
     const route = record(body.routes[0]);
@@ -203,12 +221,14 @@ export class HttpTransitProvider implements TransitProvider {
   }
 
   private routing(
-    kind: 'walk' | 'publictraffic',
+    product: 'walk' | 'transit',
     origin: Coordinates,
     destination: Coordinates,
     signal: AbortSignal,
   ) {
-    const url = new URL(`https://dapi.kakao.com/v2/routing/${kind}`);
+    const url = new URL(
+      `https://dapi.kakao.com/v2/routing/${product === 'walk' ? 'walk' : 'publictraffic'}`,
+    );
     url.search = new URLSearchParams({
       start_x: String(origin.longitude),
       start_y: String(origin.latitude),
@@ -217,7 +237,7 @@ export class HttpTransitProvider implements TransitProvider {
       input_coord: 'WGS84',
       output_coord: 'WGS84',
     }).toString();
-    return this.request(url, signal);
+    return this.request(product, url, signal);
   }
 
   private async walk(
@@ -245,12 +265,7 @@ export class HttpTransitProvider implements TransitProvider {
     destination: Coordinates,
     signal: AbortSignal,
   ) {
-    const body = await this.routing(
-      'publictraffic',
-      origin,
-      destination,
-      signal,
-    );
+    const body = await this.routing('transit', origin, destination, signal);
     if (body.status === 'EQUAL_POINTS') return 0;
     if (
       ['NO_RESULTS', 'STARTNODES_NULL', 'ENDNODES_NULL'].includes(

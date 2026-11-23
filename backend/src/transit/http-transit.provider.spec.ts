@@ -465,3 +465,87 @@ describe('address origins and additional routing modes', () => {
     ).rejects.toMatchObject({ response: { code: 'TRANSIT_UNAVAILABLE' } });
   });
 });
+
+describe('one budget, quota block and cooldown per Kakao product', () => {
+  const quota = { code: 'TRANSIT_QUOTA_EXCEEDED' };
+  const answers = () => ({
+    publictraffic: () => json(paths(route(1200))),
+    walk: () => json(walked(600)),
+    directions: () =>
+      json({ routes: [{ result_code: 0, summary: { duration: 900 } }] }),
+    'address.json': () => json({ documents: [] }),
+    'keyword.json': () => json({ documents: [] }),
+  });
+  const time = (p: HttpTransitProvider, mode: 'transit' | 'walk' | 'car') =>
+    p.shortestSeconds(origin, destination, signal(), mode);
+
+  it('keeps origin search working after a routing budget is used up, and each routing product on its own count', async () => {
+    const fetcher = kakao(answers());
+    const p = provider({ TRANSIT_DAILY_CALL_LIMIT: 1 });
+    for (const mode of ['transit', 'walk', 'car'] as const) {
+      expect(await time(p, mode)).not.toBeNull();
+      await expect(time(p, mode)).rejects.toMatchObject({ response: quota });
+    }
+    expect(await p.origins('동작구청', 20)).toEqual([]);
+    expect(await p.origins('동작구청', 20)).toEqual([]);
+    expect(fetcher).toHaveBeenCalledTimes(7);
+  });
+  it('gives origin search its own limit, which never stops routing', async () => {
+    const fetcher = kakao(answers());
+    const p = provider({ TRANSIT_SEARCH_DAILY_CALL_LIMIT: 2 });
+    expect(await p.origins('동작구청', 20)).toEqual([]);
+    await expect(p.origins('동작구청', 20)).rejects.toMatchObject({
+      response: quota,
+    });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(await time(p, 'transit')).toBe(1200);
+  });
+  it('blocks only the product whose quota Kakao reports as used up', async () => {
+    const fetcher = kakao({
+      ...answers(),
+      directions: () => json({ code: -10, msg: 'quota' }, 400),
+    });
+    const p = provider();
+    for (let i = 0; i < 2; i++)
+      await expect(time(p, 'car')).rejects.toMatchObject({ response: quota });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(await time(p, 'transit')).toBe(1200);
+    expect(await time(p, 'walk')).toBe(600);
+    expect(await p.origins('동작구청', 20)).toEqual([]);
+  });
+  it('cools down only the product that answered 429', async () => {
+    vi.useFakeTimers();
+    const fetcher = kakao({
+      ...answers(),
+      'keyword.json': () => json({}, 429),
+    });
+    const p = provider();
+    for (let i = 0; i < 2; i++)
+      await expect(p.origins('동작구청', 20)).rejects.toMatchObject({
+        response: { code: 'TRANSIT_UNAVAILABLE' },
+      });
+    // The second search is refused before either lookup is sent.
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    for (const mode of ['transit', 'walk', 'car'] as const)
+      expect(await time(p, mode)).not.toBeNull();
+  });
+  it('leaves a place without a route while its walking lookup is quota-blocked, and never fails transit for it', async () => {
+    const fetcher = kakao({
+      publictraffic: vi
+        .fn()
+        .mockReturnValueOnce(json({ status: 'NO_RESULTS' }))
+        .mockReturnValueOnce(json({ status: 'NO_RESULTS' }))
+        .mockReturnValueOnce(json(paths(route(1500)))),
+      walk: () => json({ code: -10, msg: 'quota' }, 400),
+    });
+    const p = provider();
+    // Transit answered in full; only the extra lookup is missing.
+    for (let i = 0; i < 2; i++) expect(await time(p, 'transit')).toBeNull();
+    expect(await time(p, 'transit')).toBe(1500);
+    // Asked for a walking time, the blocked product is the answer and fails.
+    await expect(time(p, 'walk')).rejects.toMatchObject({ response: quota });
+    expect(
+      fetcher.mock.calls.filter(([url]) => url.pathname.endsWith('/walk')),
+    ).toHaveLength(1);
+  });
+});

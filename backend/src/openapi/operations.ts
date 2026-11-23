@@ -61,7 +61,7 @@ export const operationContracts: Record<string, OperationContract> = {
     'TravelOriginSearch',
     {
       429: '출발 위치 검색은 분당 30회로 제한됩니다.',
-      503: 'TRANSIT_NOT_CONFIGURED, TRANSIT_UNAVAILABLE 또는 TRANSIT_QUOTA_EXCEEDED. 검색 제공자의 설정·연결·조회 한도를 확인하세요.',
+      503: 'TRANSIT_NOT_CONFIGURED, TRANSIT_UNAVAILABLE 또는 TRANSIT_QUOTA_EXCEEDED. 검색 제공자의 설정·연결·조회 한도를 확인하세요. 검색 호출 예산은 경로 조회 예산과 따로 세므로 경로 한도가 소진돼도 검색은 계속됩니다.',
     },
   ],
   TransitController_search: [
@@ -470,7 +470,7 @@ export const operationContracts: Record<string, OperationContract> = {
       routeFilter,
     'PlacePage',
     {
-      503: 'TRANSIT_NOT_CONFIGURED: 선택한 경로 제공자 키 미설정, TRANSIT_UNAVAILABLE: 경로 조회 실패·시간 초과·호출 속도 제한, TRANSIT_BUSY: 요청 대기 한도 초과, TRANSIT_QUOTA_EXCEEDED: 서버 일일 호출 예산 또는 카카오 쿼터 소진. 자동 반복 재시도 금지',
+      503: 'TRANSIT_NOT_CONFIGURED: 선택한 경로 제공자 키 미설정, TRANSIT_UNAVAILABLE: 경로 조회 실패·시간 초과·호출 속도 제한, TRANSIT_BUSY: 요청 대기 한도 초과, TRANSIT_QUOTA_EXCEEDED: 선택한 이동수단의 서버 일일 호출 예산 또는 카카오 쿼터 소진(이동수단별로 따로 셉니다). 자동 반복 재시도 금지',
       404: 'STATION_NOT_FOUND: 기준역 없음',
     },
   ],
