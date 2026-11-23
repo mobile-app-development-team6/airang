@@ -1,7 +1,7 @@
-import { it, expect } from '@jest/globals';
+import { it, expect, jest } from '@jest/globals';
 import request from 'supertest';
 import { randomBytes, createHash } from 'node:crypto';
-import { UnauthorizedException } from '@nestjs/common';
+import { Logger, UnauthorizedException } from '@nestjs/common';
 import { createApiContext } from './support/api-context.mjs';
 import { assertResponse } from './support/openapi-contract.mjs';
 import { GoogleBrowserService } from '../dist/auth/google-browser.service.js';
@@ -258,8 +258,12 @@ it('rejects forged, expired, replayed and malformed state; cancellation does not
 
 it('checks nonce and verification failures and never reflects Google secrets or issues a handoff on failure', async () => {
   const c = await context();
+  const warned = jest
+    .spyOn(Logger.prototype, 'warn')
+    .mockImplementation(() => {});
   try {
-    const mismatched = await c.callback(await c.start(), {
+    const first = await c.start();
+    const mismatched = await c.callback(first, {
       nonce: 'wrong-nonce',
     });
     expect(mismatched.code).toBeNull();
@@ -276,7 +280,33 @@ it('checks nonce and verification failures and never reflects Google secrets or 
     expect(
       Number((await c.source.query('SELECT count(*) n FROM users'))[0].n),
     ).toBe(0);
+    const denied = await c.start('link', await c.user('trace-owner'));
+    await c
+      .api('get', '/auth/google/browser/callback')
+      .query({ state: denied.state, error: 'interaction_required' })
+      .expect(302);
+    // Each failure leaves its purpose, step and an identifier of the cause,
+    // and nothing a sign-in could be replayed or a person identified with.
+    const lines = warned.mock.calls.map(([line]) => String(line));
+    expect(lines.filter((line) => line.startsWith('Google callback'))).toEqual([
+      'Google callback failed | purpose=login step=nonce reason=GOOGLE_TOKEN_INVALID error=none http=none type=UnauthorizedException code=none',
+      'Google callback failed | purpose=login step=exchange reason=none error=none http=none type=Error code=none',
+      'Google callback failed | purpose=link step=google error=interaction_required',
+    ]);
+    for (const secret of [
+      first.state,
+      first.nonce,
+      first.appState,
+      attempt.state,
+      denied.state,
+      'unknown-provider-code',
+      'wrong-nonce',
+      'provider secret',
+      '@example.test',
+    ])
+      expect(lines.join('\n')).not.toContain(secret);
   } finally {
+    warned.mockRestore();
     await c.close();
   }
 });

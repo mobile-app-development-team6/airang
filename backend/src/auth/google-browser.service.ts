@@ -16,7 +16,7 @@ import { AuthService, tokenHash } from './auth.service.js';
 import type { Principal } from './auth.service.js';
 import { GOOGLE_IDENTITY } from './google.identity.js';
 import type { GoogleIdentity } from './google.identity.js';
-import { GOOGLE_BROWSER_OAUTH } from './google-browser.oauth.js';
+import { GOOGLE_BROWSER_OAUTH, googleFailure } from './google-browser.oauth.js';
 import type { GoogleBrowserOAuth } from './google-browser.oauth.js';
 import { readGoogleBrowserSettings } from './google-browser.settings.js';
 import type {
@@ -149,8 +149,12 @@ export class GoogleBrowserService implements OnModuleInit, OnModuleDestroy {
     if (
       typeof query.state !== 'string' ||
       !/^[A-Za-z0-9_-]{43}$/.test(query.state)
-    )
+    ) {
+      this.logger.warn(
+        'Google callback refused | reason=state-missing-or-malformed',
+      );
       throw invalid();
+    }
     // Claim the callback before doing network IO; a replay must never exchange again.
     const [attempt]: Attempt[] = await this.db.query(
       `WITH changed AS (
@@ -158,8 +162,29 @@ export class GoogleBrowserService implements OnModuleInit, OnModuleDestroy {
       WHERE state_hash=$1 AND callback_consumed_at IS NULL AND expires_at>now() RETURNING *) SELECT * FROM changed`,
       [tokenHash(query.state)],
     );
-    if (!attempt) throw invalid();
-    if (query.error !== undefined)
+    if (!attempt) {
+      this.logger.warn(
+        'Google callback refused | reason=state-unknown-expired-or-used',
+      );
+      throw invalid();
+    }
+    // Traces carry the purpose, the step and an identifier of the failure;
+    // never the state, a code, a token or anything about the account.
+    const failed = (detail: string) =>
+      this.logger.warn(
+        `Google callback failed | purpose=${attempt.purpose} ${detail}`,
+      );
+    if (query.error !== undefined) {
+      const error =
+        typeof query.error === 'string' && /^[a-z_]{1,40}$/.test(query.error)
+          ? query.error
+          : 'other';
+      // A person closing the Google screen is not a fault worth a warning.
+      if (error === 'access_denied')
+        this.logger.log(
+          `Google callback cancelled | purpose=${attempt.purpose}`,
+        );
+      else failed(`step=google error=${error}`);
       return this.returnToApp(
         attempt.app_state,
         'error',
@@ -169,6 +194,7 @@ export class GoogleBrowserService implements OnModuleInit, OnModuleDestroy {
             ? 'login_required'
             : 'GOOGLE_CREDENTIAL_FAILED',
       );
+    }
     if (
       typeof query.code !== 'string' ||
       !query.code.length ||
@@ -176,17 +202,23 @@ export class GoogleBrowserService implements OnModuleInit, OnModuleDestroy {
       query.code
         .split('')
         .some((c) => c.charCodeAt(0) <= 32 || c.charCodeAt(0) === 127)
-    )
+    ) {
+      failed('step=google reason=code-missing-or-malformed');
       return this.returnToApp(
         attempt.app_state,
         'error',
         'GOOGLE_CHALLENGE_INVALID',
       );
+    }
+    let step = 'exchange';
     try {
       const token = await this.oauth.exchange(query.code);
+      step = 'verify';
       const claims = await this.identity.verify(token, this.settings.clientId);
+      step = 'nonce';
       if (tokenHash(claims.nonce) !== attempt.nonce_hash)
         throw invalid('GOOGLE_TOKEN_INVALID');
+      step = 'store';
       const code = opaque();
       const rows = await this.db.query(
         `WITH changed AS (UPDATE google_browser_attempts SET
@@ -203,6 +235,7 @@ export class GoogleBrowserService implements OnModuleInit, OnModuleDestroy {
       if (!rows.length) throw invalid();
       return this.returnToApp(attempt.app_state, 'code', code);
     } catch (error) {
+      failed(`step=${step} ${googleFailure(error)}`);
       const response =
         error &&
         typeof error === 'object' &&
