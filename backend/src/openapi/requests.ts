@@ -217,7 +217,7 @@ export function describeRequests(schemas: Record<string, SchemaObject>) {
       delete example.challengeId;
       delete example.googleReauthToken;
     }
-    if(name==='GoogleLinkDto') {
+    if (name === 'GoogleLinkDto') {
       delete example.idToken;
       delete example.challengeId;
     }
