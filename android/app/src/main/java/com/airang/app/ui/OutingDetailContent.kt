@@ -51,7 +51,7 @@ import java.time.LocalDate
     Intro("다녀온 기억을 담아요", title)
     val date = runCatching { LocalDate.parse(day) }.getOrDefault(latestDate)
     ActivityDateField("다녀온 날", date, latestDate, enabled, { onDate(it.toString()) }, Modifier.testTag("outing_date"), earliestDate)
-    if (earliestDate != null && date < earliestDate) AText("아이가 태어난 날 이후로 선택해주세요.", 11, color = androidx.compose.material3.MaterialTheme.colorScheme.error)
+    if (earliestDate != null && date < earliestDate) AText("아이가 태어난 날 이후로 선택해주세요.", 11, color = AirangColors.Error)
     AText("실제로 방문한 날짜를 선택해주세요.", 11, color = AirangColors.Muted)
     Choices(reactions, reaction, if (enabled) onReaction else null, "우리 가족에게 어땠나요?")
     AirangField("기억할 한 줄 · 선택", memo, { onMemo(it.take(200)) }, "${memo.length} / 200자", enabled = enabled, tag = "outing_memo")

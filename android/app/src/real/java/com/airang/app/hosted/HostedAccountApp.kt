@@ -72,7 +72,7 @@ import java.time.ZoneId
     val accountPage = form in setOf("my", "profile", "settings", "withdraw", "favorites")
     val workspacePage = form == "desk" && desk?.screen in setOf("editor", "weekly", "familyFavorites")
     if (s.signedIn && !s.needsLoad && s.deletion == null && s.data != null && (accountPage || workspacePage)) {
-        Box(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(),
+        Box(Modifier.fillMaxSize().background(AirangColors.Surface).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(),
             contentAlignment = Alignment.TopCenter) {
             key(form, family?.family?.id, if (workspacePage) desk?.screen else null) {
                 when {
@@ -94,7 +94,7 @@ import java.time.ZoneId
         if (vm.editingPlayRecord) {
             LaunchedEffect(desk, s.busy) { if (!s.busy) vm.returnFromRecordEditor() }
         } else {
-            Box(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(),
+            Box(Modifier.fillMaxSize().background(AirangColors.Surface).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(),
                 contentAlignment = Alignment.TopCenter) {
                 ScreenFrame(Screen.RECORD_DETAIL, leaveAction(s.busy, desk::back)) {
                     s.error?.let { Notice("확인해주세요", it) }
@@ -118,9 +118,9 @@ import java.time.ZoneId
         HostedStoryFrame(story, s.busy, vm.my, s.error, s.message, openRecord = vm::openStoryRecord) { HostedTabs(Screen.TOGETHER, s, vm) }
         return
     }
-    Box(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().background(AirangColors.Surface).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 600.dp).fillMaxSize().background(AirangColors.Background)) {
-            Row(Modifier.fillMaxWidth().background(Color.White).padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().background(AirangColors.Surface).padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
                 SvgAsset("hm01_icon_heart", 22.dp)
                 Spacer(Modifier.width(8.dp))
                 AText("AIRANG", 20, true, modifier = Modifier.weight(1f))

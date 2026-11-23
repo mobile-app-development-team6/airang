@@ -79,15 +79,12 @@ import com.airang.app.domain.travelLimitLabel
                 }
             }) else null,
             shape = shape,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = Color.White, unfocusedContainerColor = Color.White,
-                focusedBorderColor = AirangColors.Primary, unfocusedBorderColor = AirangColors.Line,
-            ),
+            colors = fieldColors(),
         )
         if (selected == null && !loading && error == null && !options.isNullOrEmpty()) {
             // A bounded list stays anchored below the editable field while the keyboard is open.
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 204.dp).clip(shape)
-                .background(Color.White).testTag("outing_origin_options")) {
+                .background(AirangColors.Surface).testTag("outing_origin_options")) {
                 items(options, key = { it.id }) { option ->
                     Column(Modifier.fillMaxWidth()
                         .clickable(enabled = enabled, role = Role.Button) {
@@ -142,7 +139,7 @@ import com.airang.app.domain.travelLimitLabel
             options.forEach { value ->
                 val selected = value == current
                 Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
-                    .background(if (!enabled) AirangColors.Line else if (selected) AirangColors.Soft else Color.White)
+                    .background(if (!enabled) AirangColors.Line else if (selected) AirangColors.Soft else AirangColors.Surface)
                     .selectable(selected = selected, enabled = enabled, role = Role.RadioButton) { select(value) }
                     .testTag(tag(value)).padding(vertical = 12.dp, horizontal = 4.dp),
                     contentAlignment = Alignment.Center) {
@@ -172,9 +169,9 @@ import com.airang.app.domain.travelLimitLabel
 
 @Composable internal fun OutingFrame(screen: OutingScreen, mode: String, enabled: Boolean, back: () -> Unit,
     footer: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    Box(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(),contentAlignment=Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().background(AirangColors.Surface).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(),contentAlignment=Alignment.TopCenter) {
         Column(Modifier.widthIn(max=600.dp).fillMaxSize().background(AirangColors.Canvas).testTag("screen_${screen.specId}")) {
-            Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(end=16.dp),verticalAlignment=Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min=56.dp).background(AirangColors.TopBar).padding(end=16.dp),verticalAlignment=Alignment.CenterVertically) {
                 IconButton(onClick=back,enabled=enabled,modifier=Modifier.testTag("outing_back")) { SvgAsset("pl01_icon_back",24.dp,description="뒤로") }
                 AText(screen.title,18,true,modifier=Modifier.weight(1f));AText(mode,10,color=AirangColors.Muted)
             }

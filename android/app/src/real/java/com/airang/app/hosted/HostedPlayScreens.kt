@@ -75,7 +75,7 @@ import java.time.format.DateTimeFormatter
         else -> null
     }
 
-    Box(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().background(AirangColors.Surface).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 600.dp).fillMaxSize().background(AirangColors.Canvas).testTag("screen_${screen.specId}")) {
             ActivityAppBar(screen, canLeave(busy), back, { dialog = "favorites"; vm.my.openList() })
             RevealViewport(Modifier.weight(1f).fillMaxWidth().background(AirangColors.Background)) {
@@ -138,7 +138,7 @@ import java.time.format.DateTimeFormatter
                 // "Start" and "finish" sit in the same place on consecutive screens. A second tap meant for
                 // "start" must not end the play it has just begun, so the timer's button waits a moment.
                 val settled = rememberSettled(screen, enabled = screen == Screen.TIMER)
-                Box(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 24.dp, vertical = 16.dp)) {
+                Box(Modifier.fillMaxWidth().background(AirangColors.Surface).padding(horizontal = 24.dp, vertical = 16.dp)) {
                     PrimaryButton(label, { if (settled()) click() }, enabled = enabled, loading = busy && screen == Screen.REFLECTION, tag = "primary_action")
                 }
             }
@@ -213,9 +213,8 @@ private fun ServerPlay.suggestion(): PlaySuggestion {
 }
 
 @Composable private fun PlayOptionsDialog(title: String, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    AlertDialog(onDismissRequest = close, title = { AText(title, 20, true) },
-        text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp), content = content) },
-        confirmButton = { TextButton(onClick = close) { AText("닫기") } })
+    AirangDialog(title, close, confirm = { DialogButton("닫기", close) },
+        text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp), content = content) })
 }
 
 @Composable private fun HostedTimer(flow: HostedPlayFlow, d: HostedPlayDraft) {

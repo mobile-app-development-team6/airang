@@ -47,7 +47,7 @@ import java.time.format.DateTimeFormatter
     val reading = s.session
     val failed = screen == StoryScreen.PREPARE && reading != null && !reading.preparing && reading.prepared.values.any { it.error != null }
     if (denied || failed) {
-        Box(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.fillMaxSize().background(AirangColors.Surface).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), contentAlignment = Alignment.TopCenter) {
             if (denied) MicrophoneRecovery(vm) { denied = false } else FailedSentences(s, vm)
         }
     } else {
@@ -73,10 +73,10 @@ import java.time.format.DateTimeFormatter
         }
     }
     s.dialog?.let { dialog ->
-        AlertDialog(onDismissRequest = vm::dismiss, title = { AText(if (dialog == "caregiver") "보호자 읽기 설정" else "이 문장을 다시 저장할까요?", 18, true) },
-            text = { AText(if (dialog == "caregiver") "보호자가 읽기 속도와 화면 이동 방식을 설정해주세요." else "이 문장의 기존 녹음을 새 녹음으로 바꿔요. 확인하기 전까지 기존 녹음은 유지돼요.") },
-            confirmButton = { TextButton(onClick = if (dialog == "caregiver") vm::confirmSettings else vm::useRecording) { AText(if (dialog == "caregiver") "보호자예요" else "새 녹음 사용", bold = true) } },
-            dismissButton = { TextButton(onClick = vm::dismiss) { AText("취소") } })
+        AirangDialog(if (dialog == "caregiver") "보호자 읽기 설정" else "이 문장을 다시 저장할까요?", vm::dismiss, titleSize = 18,
+            text = { AText(if (dialog == "caregiver") "보호자가 읽기 속도와 화면 이동 방식을 설정해주세요." else "이 문장의 기존 녹음을 새 녹음으로 바꿔요. 확인하기 전까지 기존 녹음은 유지돼요.", color = AirangColors.Secondary) },
+            confirm = { DialogButton(if (dialog == "caregiver") "보호자예요" else "새 녹음 사용", if (dialog == "caregiver") vm::confirmSettings else vm::useRecording, primary = true) },
+            dismiss = { DialogButton("취소", vm::dismiss) })
     }
 }
 

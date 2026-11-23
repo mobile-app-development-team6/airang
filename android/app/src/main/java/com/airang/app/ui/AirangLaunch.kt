@@ -43,9 +43,6 @@ object AirangLaunchMotion {
     const val LetterDurationMillis = 380
 }
 
-private val LaunchBackground = Color(0xFFF3EDFE)
-private val WordmarkColor = Color(0xFF6344B3)
-
 private fun Float.phase(start: Int, end: Int): Float =
     FastOutSlowInEasing.transform(((this - start) / (end - start)).coerceIn(0f, 1f))
 
@@ -80,7 +77,7 @@ private fun Float.phase(start: Int, end: Int): Float =
     }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { finished = true }
 
-    Box(modifier.fillMaxSize().background(LaunchBackground)) {
+    Box(modifier.fillMaxSize().background(LocalAirangPalette.current.launch.first())) {
         // Prepare the destination once, before the timeline starts. Its layout and
         // asynchronous assets are ready by hand-off instead of competing with it.
         // Only the opening fades: two full-screen alpha layers needlessly doubled work.
@@ -97,13 +94,14 @@ private fun Float.phase(start: Int, end: Int): Float =
 }
 
 @Composable private fun BrandOpening(elapsed: () -> Float, onSkip: () -> Unit) {
+    val palette = LocalAirangPalette.current
     Box(Modifier.fillMaxSize().testTag("brand_intro").graphicsLayer {
         alpha = 1f - elapsed().phase(AirangLaunchMotion.HandoffMillis, AirangLaunchMotion.DurationMillis)
     }.drawWithCache {
-        val background = Brush.verticalGradient(listOf(LaunchBackground, Color(0xFFE9DDFB), Color(0xFFF9F2FB)))
+        val background = Brush.verticalGradient(palette.launch)
         val center = Offset(size.width * .44f, size.height * .38f)
         val radius = size.minDimension * .85f
-        val light = Brush.radialGradient(listOf(Color.White.copy(alpha = .7f), Color.Transparent), center, radius)
+        val light = Brush.radialGradient(listOf(palette.launchGlow, Color.Transparent), center, radius)
         onDrawBehind {
             drawRect(background)
             drawCircle(light, radius, center)
@@ -145,6 +143,7 @@ private fun Float.phase(start: Int, end: Int): Float =
 }
 
 @Composable private fun BrandEmblem(elapsed: () -> Float, size: Dp) {
+    val haloColor = LocalAirangPalette.current.launchHalo
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         // A small cached halo moves with layer properties. The full-screen
         // background no longer rebuilds radial gradients on every frame.
@@ -155,7 +154,7 @@ private fun Float.phase(start: Int, end: Int): Float =
             scaleY = scaleX
         }.drawWithCache {
             val midpoint = Offset(this.size.width / 2f, this.size.height / 2f)
-            val halo = Brush.radialGradient(listOf(Color.White, Color.Transparent), midpoint, this.size.minDimension / 2f)
+            val halo = Brush.radialGradient(listOf(haloColor, Color.Transparent), midpoint, this.size.minDimension / 2f)
             onDrawBehind { drawCircle(halo) }
         })
         SvgAsset("hm01_illustration_heart", size, Modifier.testTag("brand_heart").graphicsLayer {
@@ -185,7 +184,7 @@ private fun Float.phase(start: Int, end: Int): Float =
         horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
         "AIRANG".forEachIndexed { index, letter ->
             val start = AirangLaunchMotion.LetterStartMillis + index * AirangLaunchMotion.LetterStaggerMillis
-            Text(letter.toString(), color = WordmarkColor, fontSize = logoSize, fontWeight = FontWeight.Bold,
+            Text(letter.toString(), color = LocalAirangPalette.current.wordmark, fontSize = logoSize, fontWeight = FontWeight.Bold,
                 fontFamily = MaterialTheme.typography.bodyLarge.fontFamily, maxLines = 1,
                 modifier = Modifier.graphicsLayer {
                     val appear = elapsed().phase(start, start + AirangLaunchMotion.LetterDurationMillis)

@@ -27,9 +27,9 @@ import java.time.ZoneId
 
 @Composable internal fun IdentityFrame(screen: IdentityScreen, mode: String?, enabled: Boolean, onBack: () -> Unit,
     onDebug: (() -> Unit)? = null, footer: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().background(AirangColors.Surface).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 600.dp).fillMaxSize().background(AirangColors.Canvas).testTag("screen_${screen.specId}")) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = if (screen == IdentityScreen.START) 20.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).background(AirangColors.TopBar).padding(horizontal = if (screen == IdentityScreen.START) 20.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (screen != IdentityScreen.START) IconButton(onClick = onBack, enabled = enabled, modifier = Modifier.testTag("identity_back")) {
                     SvgAsset("pl01_icon_back", 24.dp, description = "뒤로")
                 }
@@ -128,23 +128,29 @@ import java.time.ZoneId
         val lastDay = if (year == today.year && selectedMonth == today.monthValue) today.dayOfMonth
             else YearMonth.of(year, selectedMonth).lengthOfMonth()
         val selectedDay = dayNumber.coerceAtMost(lastDay)
-        AlertDialog(onDismissRequest = { open = false }, title = { AText("생년월일 선택", 18, true) }, text = {
-            Column {
+        AirangDialog("생년월일 선택", { open = false }, titleSize = 18, confirm = {
+            DialogButton("선택 완료", { onBirth(LocalDate.of(year, selectedMonth, selectedDay)); open = false }, primary = true)
+        }, dismiss = { DialogButton("취소", { open = false }) }) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 BirthChoice("년", year, today.year downTo minOf(1900, initial.year)) { year = it }
                 BirthChoice("월", selectedMonth, 1..lastMonth) { monthNumber = it }
                 BirthChoice("일", selectedDay, 1..lastDay) { dayNumber = it }
             }
-        }, confirmButton = { TextButton(onClick = {
-            onBirth(LocalDate.of(year, selectedMonth, selectedDay)); open = false
-        }) { AText("선택 완료") } }, dismissButton = { TextButton(onClick = { open = false }) { AText("취소") } })
+        }
     }
 }
 
 @Composable private fun BirthChoice(unit: String, value: Int, choices: IntProgression, select: (Int) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) { AText("${value}${unit} ▾") }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        // Shaped like the app's fields: the same radius, hairline and surface, with the drawn arrow instead of a glyph.
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).background(AirangColors.Surface)
+            .border(1.dp, AirangColors.Line, RoundedCornerShape(12.dp)).clickable(role = Role.DropdownList) { expanded = true }
+            .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            AText("${value}${unit}", 14, modifier = Modifier.weight(1f))
+            SvgAsset("pl02_icon_down", 14.dp)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, containerColor = AirangColors.Surface) {
             choices.forEach { number ->
                 DropdownMenuItem(text = { AText("${number}${unit}") }, onClick = { select(number); expanded = false })
             }
@@ -168,7 +174,7 @@ import java.time.ZoneId
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 options.forEach { option ->
                     val checked = option in selected
-                    Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).background(if (checked) AirangColors.Soft else Color.White)
+                    Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).background(if (checked) AirangColors.Soft else AirangColors.Surface)
                         .toggleable(checked, enabled = enabled, role = Role.Checkbox) {
                             toggle(option)
                         }.testTag("supply_$option").padding(12.dp), contentAlignment = Alignment.Center) {

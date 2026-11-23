@@ -42,7 +42,7 @@ import com.airang.app.domain.*
     LaunchedEffect(state.message) { state.message?.let { snackbar.showSnackbar(it); vm.clearMessage(it) } }
     BackHandler(BuildConfig.MOCK_MODE && (state.screen != Screen.HOME || state.dialog != null)) { vm.back() }
 
-    Box(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().background(AirangColors.Surface).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), contentAlignment = Alignment.TopCenter) {
         if (!BuildConfig.MOCK_MODE) {
             Column(Modifier.widthIn(max = 600.dp).fillMaxSize().verticalScroll(rememberScrollState())
                 .padding(AirangSpacing.Screen), verticalArrangement = Arrangement.spacedBy(AirangSpacing.Lg)) {
@@ -104,7 +104,7 @@ import com.airang.app.domain.*
     debug: (() -> Unit)? = null) {
     val root = screen in listOf(Screen.TOGETHER, Screen.RECORDS, Screen.MY)
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
-        .background(if (screen == Screen.RECOMMENDATIONS) Color.White else AirangColors.Canvas)
+        .background(if (screen == Screen.RECOMMENDATIONS) AirangColors.Surface else AirangColors.TopBar)
         .padding(horizontal = if (root) 20.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (!root) IconButton(onClick = back, modifier = Modifier.testTag("back"), enabled = enabled) { SvgAsset(if (screen == Screen.RECOMMENDATIONS) "pl02_icon_back" else "pl01_icon_back",
             if (screen == Screen.RECOMMENDATIONS) 22.dp else 24.dp, description = "뒤로") }
@@ -141,7 +141,7 @@ import com.airang.app.domain.*
         }
         IconButton(onClick = onBell, enabled = enabled) { SvgAsset("hm01_icon_bell", 22.dp, description = bellLabel) }
     }
-    val bar = Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 20.dp)
+    val bar = Modifier.fillMaxWidth().background(AirangColors.Surface).padding(horizontal = 20.dp)
     if (stacked) {
         Column(bar.padding(top = 8.dp)) {
             brand(Modifier.fillMaxWidth())
@@ -161,7 +161,7 @@ import com.airang.app.domain.*
     val prefix = when (active) { Screen.HOME -> "hm01"; Screen.TOGETHER -> "hm02"; else -> "rc01" }
     val tabs = listOf(Triple(Screen.HOME, "홈", "home"), Triple(Screen.TOGETHER, "함께하기", "play"),
         Triple(Screen.RECORDS, "기록", "record"), Triple(Screen.MY, "마이", "user"))
-    Row(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 8.dp, vertical = 8.dp)) {
+    Row(Modifier.fillMaxWidth().background(AirangColors.Surface).padding(horizontal = 8.dp, vertical = 8.dp)) {
         tabs.forEach { (destination, label, icon) ->
             Column(Modifier.weight(1f).heightIn(min = 48.dp).clickable(enabled = enabled, role = Role.Tab) { navigate(destination) }
                 .semantics { selected = active == destination }.testTag("tab_$label").padding(vertical = 2.dp),
@@ -189,7 +189,7 @@ import com.airang.app.domain.*
         else -> null
     }
     action?.let { (label, onClick) ->
-        Box(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 24.dp, vertical = 16.dp)) {
+        Box(Modifier.fillMaxWidth().background(AirangColors.Surface).padding(horizontal = 24.dp, vertical = 16.dp)) {
             PrimaryButton(label, onClick, enabled = s.screen != Screen.REFLECTION || s.draft?.valid == true,
                 loading = s.screen == Screen.REFLECTION && s.saving, tag = "primary_action")
         }
@@ -198,7 +198,7 @@ import com.airang.app.domain.*
 
 @Composable private fun AppDialog(kind: String, s: AppState, vm: AirangViewModel) {
     Dialog(onDismissRequest = { if (!s.saving) vm.dialog(null) }) {
-        Column(Modifier.widthIn(max = 390.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White)
+        Column(Modifier.widthIn(max = 390.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(AirangColors.Surface)
             .verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             when(kind) {
                 "stop" -> {

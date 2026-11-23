@@ -42,6 +42,6 @@ import com.airang.app.domain.Screen
 @Composable private fun PendingRow(label: String, enabled: Boolean, retry: () -> Unit) {
     WhiteCard { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         AText(label, modifier = Modifier.weight(1f))
-        TextButton(enabled = enabled, onClick = retry) { AText("다시 시도", 12) }
+        TextButton(enabled = enabled, onClick = retry) { AText("다시 시도", 12, color = if (enabled) AirangColors.Primary else AirangColors.Muted) }
     } }
 }

@@ -39,33 +39,19 @@ object AirangSpacing {
     val Screen = 24.dp
 }
 
-object AirangColors {
-    val Primary = Color(0xFF6A4CBF)
-    val Ink = Color(0xFF252331)
-    val Secondary = Color(0xFF625D70)
-    val Muted = Color(0xFF65616F)
-    val Canvas = Color(0xFFF7F7FA)
-    val Soft = Color(0xFFF0EBFD)
-    val Line = Color(0xFFEEECF3)
-    val Peach = Color(0xFFFFF0E7)
-    val Mint = Color(0xFFEAF6F0)
-    val Green = Color(0xFF336C58)
-    val Background = Brush.linearGradient(listOf(Color(0xFFF4F0FB), Canvas))
-    val Feature = Brush.linearGradient(listOf(Color(0xFFEAE0FD), Color(0xFFF7EDF8)))
-    val Button = Brush.linearGradient(listOf(Color(0xFF7757C9), Color(0xFF7150C7)))
-}
-
 private val Noto = FontFamily(
     Font(R.font.noto_sans_kr, FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
     Font(R.font.noto_sans_kr, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
     Font(R.font.noto_sans_kr, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700)))
 )
 
-@Composable fun AirangTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = lightColorScheme(primary = AirangColors.Primary, background = AirangColors.Canvas,
-        surface = Color.White, onSurface = AirangColors.Ink, onBackground = AirangColors.Ink,
-        secondaryContainer = AirangColors.Soft), typography = Typography(bodyLarge = TextStyle(fontFamily = Noto))) {
-        ProvideAirangMotion(content)
+/** Follows the system's dark setting unless [dark] says otherwise. */
+@Composable fun AirangTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+    val palette = if (dark) DarkPalette else LightPalette
+    CompositionLocalProvider(LocalAirangPalette provides palette) {
+        MaterialTheme(colorScheme = palette.materialScheme(), typography = Typography(bodyLarge = TextStyle(fontFamily = Noto))) {
+            ProvideAirangMotion(content)
+        }
     }
 }
 
@@ -89,7 +75,8 @@ internal fun fieldTextStyle(size: Int, color: Color) = TextStyle(fontFamily = No
 /** Render untouched Figma SVGs; fit their original aspect ratio into the design's illustration slot. */
 @Composable fun SvgAsset(file: String, size: Dp, modifier: Modifier = Modifier, description: String? = null, height: Dp = size) {
     val assets = LocalContext.current.applicationContext.assets
-    val request = with(LocalDensity.current) { SvgImageKey(file, size.roundToPx().coerceAtLeast(1), height.roundToPx().coerceAtLeast(1)) }
+    val dark = LocalAirangPalette.current.dark
+    val request = with(LocalDensity.current) { SvgImageKey(file, size.roundToPx().coerceAtLeast(1), height.roundToPx().coerceAtLeast(1), dark) }
     // Keep the layout slot while loading off the UI thread. Key the entire request
     // so changing an icon never displays the previous file's in-flight result.
     key(request) {
@@ -132,7 +119,7 @@ fun illustration(name: String, size: Dp = 40.dp): String = when (name) {
         !enabled -> Brush.linearGradient(listOf(AirangColors.Line, AirangColors.Line))
         secondary -> Brush.linearGradient(listOf(AirangColors.Soft, AirangColors.Soft)); else -> AirangColors.Button }
     val content = when { loading -> AirangColors.Primary; !enabled -> AirangColors.Muted
-        secondary -> AirangColors.Primary; else -> Color.White }
+        secondary -> AirangColors.Primary; else -> AirangColors.OnPrimary }
     Row(modifier.fillMaxWidth().heightIn(min = 48.dp).pressFeedback(interaction).clip(shape).background(background)
         .clickable(interactionSource = interaction, indication = LocalIndication.current,
             enabled = enabled && !loading, role = Role.Button, onClick = onClick).testTag(tag)
@@ -211,7 +198,7 @@ fun illustration(name: String, size: Dp = 40.dp): String = when (name) {
     padding: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     RevealOnScroll(modifier) {
-        Column(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.pressFeedback(interaction) else Modifier).clip(RoundedCornerShape(20.dp)).background(Color.White)
+        Column(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.pressFeedback(interaction) else Modifier).clip(RoundedCornerShape(20.dp)).background(AirangColors.Surface)
             .then(if (onClick != null) Modifier.clickable(interactionSource = interaction, indication = LocalIndication.current, role = Role.Button, onClick = onClick) else Modifier)
             .padding(padding), verticalArrangement = Arrangement.spacedBy(AirangSpacing.Sm), content = content)
     }
@@ -272,7 +259,7 @@ fun illustration(name: String, size: Dp = 40.dp): String = when (name) {
             Row(Modifier.fillMaxWidth().then(if (onSelect != null) Modifier.selectableGroup() else Modifier), horizontalArrangement = Arrangement.spacedBy(AirangSpacing.Sm)) {
                 options.forEach { option ->
                     val active = selected == option
-                    val targetColor = if (active) AirangColors.Soft else Color.White
+                    val targetColor = if (active) AirangColors.Soft else AirangColors.Surface
                     val background by animateColorAsState(targetColor, tween(if (motionEnabled) AirangMotion.FeedbackMillis else 0), label = "selection")
                     Box(Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).background(if (motionEnabled) background else targetColor)
                         .then(if (onSelect != null) Modifier.clickable(role = Role.RadioButton) { onSelect(option) }.semantics { this.selected = active } else Modifier)
@@ -300,9 +287,32 @@ fun illustration(name: String, size: Dp = 40.dp): String = when (name) {
             placeholder = if (placeholder.isEmpty()) null else ({ AText(placeholder, 14, color = AirangColors.Muted) }),
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
             isError = error, suffix = if (numeric) ({ AText("분", 14, color = AirangColors.Muted) }) else null,
-            colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Color.White, unfocusedContainerColor = Color.White,
-                unfocusedBorderColor = AirangColors.Line, focusedBorderColor = AirangColors.Primary))
-        AText(helper, 11, color = if (error) MaterialTheme.colorScheme.error else AirangColors.Muted)
+            colors = fieldColors())
+        AText(helper, 11, color = if (error) AirangColors.Error else AirangColors.Muted)
+    }
+}
+
+/** One look for every text field: a surface-coloured box with a hairline that turns purple when focused. */
+@Composable internal fun fieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = AirangColors.Surface, unfocusedContainerColor = AirangColors.Surface,
+    unfocusedBorderColor = AirangColors.Line, focusedBorderColor = AirangColors.Primary)
+
+/**
+ * A decision that has to interrupt. Uses the card surface, the card radius and [DialogButton]s,
+ * so a dialog reads as part of the app in both themes instead of a stock system box.
+ */
+@Composable fun AirangDialog(title: String, onDismiss: () -> Unit, confirm: @Composable () -> Unit,
+    dismiss: (@Composable () -> Unit)? = null, titleSize: Int = 20, text: (@Composable () -> Unit)? = null) {
+    AlertDialog(onDismissRequest = onDismiss, title = { AText(title, titleSize, true) }, text = text,
+        confirmButton = confirm, dismissButton = dismiss, shape = RoundedCornerShape(24.dp),
+        containerColor = AirangColors.Surface, tonalElevation = 0.dp)
+}
+
+/** The answer a dialog proposes is purple and bold; the way out is quieter. */
+@Composable fun DialogButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier,
+    primary: Boolean = false, enabled: Boolean = true) {
+    TextButton(onClick, modifier, enabled) {
+        AText(label, 14, primary, if (!enabled) AirangColors.Muted else if (primary) AirangColors.Primary else AirangColors.Secondary)
     }
 }
 

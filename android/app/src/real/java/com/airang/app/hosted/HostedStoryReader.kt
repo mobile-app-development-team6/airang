@@ -268,7 +268,7 @@ internal class ReaderUi(
 @Composable internal fun ReaderBar(r: ReaderUi, busy: Boolean, player: StoryPlayer) {
     val f = r.flow
     val main = r.main
-    Column(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 24.dp, vertical = 12.dp).testTag("reader_bar"),
+    Column(Modifier.fillMaxWidth().background(AirangColors.Surface).padding(horizontal = 24.dp, vertical = 12.dp).testTag("reader_bar"),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         when {
             player.playing -> PrimaryButton("재생 멈추기", player::stop, secondary = true, arrow = false, tag = "reader_listen")
