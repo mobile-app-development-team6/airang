@@ -101,6 +101,7 @@ class HostedStoryDeviceTest {
                 waitFor("서버 모의 처리")
                 click("동화 직접 읽기")
                 waitFor(book.lines.first().text)
+                click("직접 녹음과 다시 읽기")
                 click("녹음 시작")
                 waitFor("녹음 마치기")
                 Thread.sleep(2400)

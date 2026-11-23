@@ -163,6 +163,8 @@ class HostedStoryRecoveryTest {
         compose.onNodeWithText("가족 목소리 듣기").performClick()
         compose.onNodeWithText("네트워크 연결을 확인", substring = true).assertExists()
         compose.onNodeWithText("가족 목소리 듣기").assertIsEnabled()
+        // Another voice for the same sentence is behind the one secondary entry of the page.
+        compose.onNodeWithTag("reader_more").performScrollTo().performClick()
         compose.onNodeWithText("가족의 낭독 듣기").performScrollTo().performClick()
         compose.waitUntil(6_000) { compose.onAllNodesWithText("기기 소리 설정", substring = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("네트워크 연결을 확인", substring = true).assertDoesNotExist()
