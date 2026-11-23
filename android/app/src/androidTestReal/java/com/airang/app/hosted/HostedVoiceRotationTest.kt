@@ -4,12 +4,14 @@ import android.content.pm.ActivityInfo
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.test.platform.app.InstrumentationRegistry
 import com.airang.app.ui.AirangTheme
@@ -57,7 +59,8 @@ class HostedVoiceRotationTest {
         compose.activityRule.scenario.onActivity {
             it.setContent {
                 AirangTheme {
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { HostedStoryScreens(flow, false, my) }
+                    // A short window: what follows the record button starts below the fold, as on a phone.
+                    Column(Modifier.fillMaxWidth().height(520.dp).verticalScroll(rememberScrollState())) { HostedStoryScreens(flow, false, my) }
                 }
             }
         }
@@ -89,6 +92,9 @@ class HostedVoiceRotationTest {
         compose.waitUntil(5_000) { compose.onAllNodesWithText("내 녹음 미리 듣기").fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(isDialog()).assertDoesNotExist()
         assertArrayEquals(take, stored()!!.bytes)
+        // The outcome is scrolled into view: the take, its length and what can be done with it.
+        compose.onNodeWithText("현재 선택 · 마이크로 녹음한 음성 · 61초").assertIsDisplayed()
+        compose.onNodeWithText("내 녹음 미리 듣기").assertIsDisplayed()
         assertNotEquals(ActivityInfo.SCREEN_ORIENTATION_LOCKED, compose.activity.requestedOrientation)
     }
 

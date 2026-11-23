@@ -12,6 +12,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
@@ -187,6 +189,10 @@ internal const val devicePlaybackHint = "기기 소리 설정을 확인하고 �
     var error by remember(f, destination) { mutableStateOf("") }
     var visible by remember { mutableStateOf(false) }
     val isVoice = destination == "voice"
+    // What became of a take (its length, or why it was not kept) is drawn below the buttons, off the screen on
+    // most phones. It is brought into view when the take ends, so the screen does not look as if nothing happened.
+    val outcome = remember { BringIntoViewRequester() }
+    var takeEnded by remember(f, destination) { mutableStateOf(false) }
     LaunchedEffect(f, destination, pending, recorder.revision) {
         try {
             if (!pending) saved = f.captures.read(destination)
@@ -233,6 +239,14 @@ internal const val devicePlaybackHint = "기기 소리 설정을 확인하고 �
         }
     }
     WhiteCard {
+        LaunchedEffect(recording) { if (recording) takeEnded = true }
+        LaunchedEffect(takeEnded, recording, loadingFile) {
+            if (takeEnded && !recording && !loadingFile) {
+                withFrameNanos { }
+                outcome.bringIntoView()
+                takeEnded = false
+            }
+        }
         AText(if (isVoice) "내 목소리 등록" else "이 문장 직접 녹음", 16, true)
         // Shown before recording, not only next to the checkboxes: the parent decides with this in view.
         if (isVoice) VoiceDataNotice()
@@ -266,20 +280,6 @@ internal const val devicePlaybackHint = "기기 소리 설정을 확인하고 �
         }
         val audio = saved
         val recordingError = recorder.errorFor(destination)
-        if (audio != null && !pending && !recording) {
-            val source = if (audio.fromFile) "선택한 WAV 파일" else "마이크로 녹음한 음성"
-            AText("현재 선택 · $source · ${StoryWav.durationSeconds(audio.bytes)}초", 12)
-            if (error.isNotEmpty() || recordingError != null) AText("이전에 선택한 음성이 유지됐어요.", 12)
-            PrimaryButton(if (audio.fromFile) "선택한 파일 미리 듣기" else "내 녹음 미리 듣기",
-                { player.play(audio.bytes, player.token(), failed) }, secondary = true, enabled = !busy && !loadingFile)
-            ConfirmStory("기기에 저장한 녹음 삭제", "등록 전 녹음 초안을 지울까요?", busy || loadingFile) {
-                player.stop()
-                f.captures.discard(destination)
-                saved = null
-            }
-        }
-        recordingError?.let { AText(it) }
-        if (error.isNotEmpty()) AText(error)
         val savedVoiceLongEnough by produceState<Boolean?>(null, f, destination, pending) {
             value = if (isVoice && pending) f.pendingVoiceIsLongEnough() else null
         }
@@ -288,10 +288,27 @@ internal const val devicePlaybackHint = "기기 소리 설정을 확인하고 �
             pending -> savedVoiceLongEnough == true
             else -> StoryWav.isVoiceLongEnough(audio?.bytes?.size?.toLong() ?: 0L)
         }
-        if (pending && savedVoiceLongEnough == false) {
-            AText("전송 대기 중인 녹음을 취소하고 다시 녹음해 주세요. ${StoryWav.voiceLengthHint}", 12)
-        } else if (isVoice && audio != null && !voiceLongEnough) {
-            AText(StoryWav.voiceLengthHint, 12)
+        val current = audio.takeIf { !pending && !recording }
+        val pendingTooShort = pending && savedVoiceLongEnough == false
+        if (current != null || recordingError != null || error.isNotEmpty() || pendingTooShort) {
+            Column(Modifier.fillMaxWidth().bringIntoViewRequester(outcome), verticalArrangement = Arrangement.spacedBy(AirangSpacing.Sm)) {
+                if (current != null) {
+                    val source = if (current.fromFile) "선택한 WAV 파일" else "마이크로 녹음한 음성"
+                    AText("현재 선택 · $source · ${StoryWav.durationSeconds(current.bytes)}초", 12)
+                    if (error.isNotEmpty() || recordingError != null) AText("이전에 선택한 음성이 유지됐어요.", 12)
+                    PrimaryButton(if (current.fromFile) "선택한 파일 미리 듣기" else "내 녹음 미리 듣기",
+                        { player.play(current.bytes, player.token(), failed) }, secondary = true, enabled = !busy && !loadingFile)
+                    ConfirmStory("기기에 저장한 녹음 삭제", "등록 전 녹음 초안을 지울까요?", busy || loadingFile) {
+                        player.stop()
+                        f.captures.discard(destination)
+                        saved = null
+                    }
+                }
+                recordingError?.let { AText(it) }
+                if (error.isNotEmpty()) AText(error)
+                if (pendingTooShort) AText("전송 대기 중인 녹음을 취소하고 다시 녹음해 주세요. ${StoryWav.voiceLengthHint}", 12)
+                else if (isVoice && audio != null && !voiceLongEnough) AText(StoryWav.voiceLengthHint, 12)
+            }
         }
         if ((audio != null || pending) && !recording && !loadingFile && (f.target == null || pending)) {
             key(f.user, f.family.family.id, destination, if (pending) "pending" else audio?.id) {
