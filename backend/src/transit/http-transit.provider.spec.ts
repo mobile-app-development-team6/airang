@@ -210,8 +210,8 @@ describe('Bundled station selection and Kakao Map transit contract', () => {
       ).rejects.toMatchObject({ response: { code: 'TRANSIT_UNAVAILABLE' } });
     },
   );
-  it.each([401, 403, 503])(
-    'sanitizes HTTP %s failures and retries only when the caller requests again',
+  it.each([400, 401, 403])(
+    'sanitizes HTTP %s failures and asks again only when the caller does',
     async (status) => {
       const fetcher = vi
         .fn()
@@ -268,17 +268,118 @@ describe('Bundled station selection and Kakao Map transit contract', () => {
     expect(await p.shortestSeconds(origin, destination, signal())).toBe(1800);
     expect(fetcher).toHaveBeenCalledTimes(3);
   });
-  it('counts failed attempts and never retries automatically', async () => {
-    const fetcher = vi.fn().mockRejectedValue(new Error('network'));
-    vi.stubGlobal('fetch', fetcher);
-    const p = provider({ TRANSIT_DAILY_CALL_LIMIT: 1 });
-    await expect(
-      p.shortestSeconds(origin, destination, signal()),
-    ).rejects.toMatchObject({ response: { code: 'TRANSIT_UNAVAILABLE' } });
-    await expect(
-      p.shortestSeconds(origin, destination, signal()),
-    ).rejects.toMatchObject({ response: { code: 'TRANSIT_QUOTA_EXCEEDED' } });
-    expect(fetcher).toHaveBeenCalledTimes(1);
+  describe('one more attempt for a route call that failed in passing', () => {
+    const unavailable = { response: { code: 'TRANSIT_UNAVAILABLE' } };
+    const quota = { response: { code: 'TRANSIT_QUOTA_EXCEEDED' } };
+    /** A call that never answers until its signal aborts. */
+    const hang = (_url: URL, init: RequestInit) =>
+      new Promise<Response>((_resolve, reject) =>
+        init.signal!.addEventListener('abort', () => reject(new Error()), {
+          once: true,
+        }),
+      );
+    it.each([
+      [
+        'a lost connection',
+        () => Promise.reject(new TypeError('fetch failed')),
+      ],
+      ['a 5xx answer', () => Promise.resolve(json({ msg: 'down' }, 503))],
+      [
+        'a 5xx answer that is not JSON',
+        async () => new Response('', { status: 502 }),
+      ],
+      ['a timeout', hang],
+    ] as const)(
+      'repeats once after %s and counts both attempts against the budget',
+      async (_name, failure) => {
+        const fetcher = vi
+          .fn()
+          .mockImplementationOnce(failure)
+          .mockImplementation(async () => json(paths(route(1200))));
+        vi.stubGlobal('fetch', fetcher);
+        const p = provider({
+          TRANSIT_DAILY_CALL_LIMIT: 3,
+          TRANSIT_TIMEOUT_MS: 100,
+        });
+        expect(await p.shortestSeconds(origin, destination, signal())).toBe(
+          1200,
+        );
+        expect(fetcher).toHaveBeenCalledTimes(2);
+        expect(await p.shortestSeconds(origin, destination, signal())).toBe(
+          1200,
+        );
+        await expect(
+          p.shortestSeconds(origin, destination, signal()),
+        ).rejects.toMatchObject(quota);
+        expect(fetcher).toHaveBeenCalledTimes(3);
+      },
+    );
+    it('gives up after the second failure and does not repeat a call the budget cannot pay for', async () => {
+      const fetcher = vi.fn().mockRejectedValue(new TypeError('fetch failed'));
+      vi.stubGlobal('fetch', fetcher);
+      await expect(
+        provider().shortestSeconds(origin, destination, signal(), 'walk'),
+      ).rejects.toMatchObject(unavailable);
+      expect(fetcher).toHaveBeenCalledTimes(2);
+      const p = provider({ TRANSIT_DAILY_CALL_LIMIT: 1 });
+      for (let i = 0; i < 2; i++)
+        await expect(
+          p.shortestSeconds(origin, destination, signal(), 'car'),
+        ).rejects.toMatchObject(quota);
+      expect(fetcher).toHaveBeenCalledTimes(3);
+    });
+    it('leaves a transit place without a route when its walking lookup fails twice', async () => {
+      const fetcher = kakao({
+        publictraffic: () => json({ status: 'NO_RESULTS' }),
+        walk: () => new Response('', { status: 502 }),
+      });
+      expect(
+        await provider().shortestSeconds(origin, destination, signal()),
+      ).toBeNull();
+      expect(
+        fetcher.mock.calls.map(([url]) => url.pathname.split('/').at(-1)),
+      ).toEqual(['publictraffic', 'walk', 'walk']);
+    });
+    it.each([
+      ['a quota answer', json({ code: -10, msg: 'quota' }, 400), quota],
+      [
+        'a refused key',
+        json({ code: -401 }, 401),
+        { response: { code: 'TRANSIT_NOT_CONFIGURED' } },
+      ],
+      ['HTTP 429', json({}, 429), unavailable],
+      ['HTTP 400', json({ code: -2 }, 400), unavailable],
+      ['an unexpected status in a 200', json({ status: 'ERROR' }), unavailable],
+      ['a 200 that is not JSON', new Response('<html>'), unavailable],
+    ])('never repeats after %s', async (_name, answer, failure) => {
+      const fetcher = vi.fn().mockResolvedValue(answer);
+      vi.stubGlobal('fetch', fetcher);
+      await expect(
+        provider().shortestSeconds(origin, destination, signal()),
+      ).rejects.toMatchObject(failure);
+      expect(fetcher).toHaveBeenCalledTimes(1);
+    });
+    it('never repeats once the caller has given up, and never repeats an origin search', async () => {
+      const fetcher = vi.fn(hang);
+      vi.stubGlobal('fetch', fetcher);
+      const caller = new AbortController();
+      const pending = provider().shortestSeconds(
+        origin,
+        destination,
+        caller.signal,
+      );
+      caller.abort();
+      await expect(pending).rejects.toMatchObject(unavailable);
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      fetcher.mockImplementation(() =>
+        Promise.reject(new TypeError('fetch failed')),
+      );
+      await expect(provider().origins('동작구청', 20)).rejects.toMatchObject(
+        unavailable,
+      );
+      // One address lookup and one keyword lookup, each sent once.
+      expect(fetcher).toHaveBeenCalledTimes(3);
+    });
   });
   it('blocks further requests after Kakao reports quota exhaustion, then rechecks on the next KST day', async () => {
     vi.useFakeTimers();
@@ -334,11 +435,13 @@ describe('Bundled station selection and Kakao Map transit contract', () => {
         signal(),
       ),
     ).rejects.toMatchObject({ response: { code: 'TRANSIT_UNAVAILABLE' } });
+    // The timed-out call was sent a second time; a cancelled one is not sent.
+    expect(fetcher).toHaveBeenCalledTimes(2);
     const p = provider({ TRANSIT_DAILY_CALL_LIMIT: 1 });
     await expect(
       p.shortestSeconds(origin, destination, AbortSignal.abort()),
     ).rejects.toMatchObject({ response: { code: 'TRANSIT_UNAVAILABLE' } });
-    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher).toHaveBeenCalledTimes(2);
   });
   it('searches and restores stations with no key, but does not silently accept an old TMAP key for routing', async () => {
     const fetcher = vi.fn();
