@@ -208,24 +208,51 @@ it('binds the handoff to PKCE and atomically allows only one competing exchange 
 
 it('rejects forged, expired, replayed and malformed state; cancellation does not contact Google', async () => {
   const c = await context();
+  const warned = jest
+    .spyOn(Logger.prototype, 'warn')
+    .mockImplementation(() => {});
+  // A refused state is read by a person in a browser: a page with fixed
+  // text and a way back to the app, never JSON and never a request value.
+  const refused = async (query) => {
+    const page = await c
+      .api('get', '/auth/google/browser/callback')
+      .query(query)
+      .expect(401)
+      .expect('Content-Type', /^text\/html/)
+      .expect('Cache-Control', 'no-store');
+    expect(page.headers['content-security-policy']).toContain(
+      "default-src 'none'",
+    );
+    expect(page.headers['referrer-policy']).toBe('no-referrer');
+    expect(page.headers.location).toBeUndefined();
+    expect(page.text).toContain('로그인을 완료하지 못했어요');
+    expect(page.text).toContain(
+      `<a href="${settings.GOOGLE_BROWSER_RETURN_URL}">`,
+    );
+    expect(page.text).not.toMatch(/<script|<form|statusCode/);
+    for (const value of Object.values(query).flat())
+      expect(page.text).not.toContain(value);
+    return page;
+  };
   try {
-    await c
-      .api('get', '/auth/google/browser/callback')
-      .query({ state: opaque(), code: 'untrusted' })
-      .expect(401);
-    await c
-      .api('get', '/auth/google/browser/callback')
-      .query({ state: ['x', 'y'], code: 'untrusted' })
-      .expect(401);
+    expect(
+      c.swagger.paths['/api/v1/auth/google/browser/callback'].get.responses[401]
+        .content,
+    ).toHaveProperty(['text/html']);
+    await refused({ state: opaque(), code: 'untrusted-code' });
+    await refused({ state: ['x-forged', 'y-forged'], code: 'untrusted-code' });
+    await refused({ code: 'untrusted-code' });
     const expired = await c.start();
     await c.source.query(
       "UPDATE google_browser_attempts SET expires_at=now()-interval '1 second' WHERE state_hash=$1",
       [hash(expired.state)],
     );
-    await c
-      .api('get', '/auth/google/browser/callback')
-      .query({ state: expired.state, code: 'unused' })
-      .expect(401);
+    // Expiry never sends anything to the app, even while the attempt is
+    // still on record: the same page, and nothing about the attempt in it.
+    for (let i = 0; i < 2; i++) {
+      const late = await refused({ state: expired.state, code: 'unused-code' });
+      expect(late.text).not.toContain(expired.appState);
+    }
     const cancelled = await c.start();
     const result = await c
       .api('get', '/auth/google/browser/callback')
@@ -239,19 +266,35 @@ it('rejects forged, expired, replayed and malformed state; cancellation does not
       'access_denied',
     );
     expect(result.headers.location).not.toContain('untrusted');
-    await c
-      .api('get', '/auth/google/browser/callback')
-      .query({ state: cancelled.state, error: 'access_denied' })
-      .expect(401);
+    await refused({ state: cancelled.state, error: 'access_denied' });
     expect(c.exchanges).toHaveLength(0);
     const used = await c.start();
-    await c.callback(used);
-    await c
-      .api('get', '/auth/google/browser/callback')
-      .query({ state: used.state, code: 'replay' })
-      .expect(401);
+    const proof = await c.callback(used);
+    await refused({ state: used.state, code: 'replay-code' });
     expect(c.exchanges).toHaveLength(1);
+    // The replay did not disturb the sign-in that is under way.
+    await c.exchange(proof).expect(200);
+    expect(
+      Number(
+        (
+          await c.source.query(
+            'SELECT count(*) n FROM google_browser_attempts WHERE handoff_hash IS NOT NULL',
+          )
+        )[0].n,
+      ),
+    ).toBe(1);
+    const lines = warned.mock.calls.map(([line]) => String(line));
+    expect(lines.filter((line) => line.startsWith('Google callback'))).toEqual([
+      'Google callback refused | reason=state-unknown-expired-or-used',
+      'Google callback refused | reason=state-missing-or-malformed',
+      'Google callback refused | reason=state-missing-or-malformed',
+      'Google callback refused | reason=state-unknown-expired-or-used',
+      'Google callback refused | reason=state-unknown-expired-or-used',
+      'Google callback refused | reason=state-unknown-expired-or-used',
+      'Google callback refused | reason=state-unknown-expired-or-used',
+    ]);
   } finally {
+    warned.mockRestore();
     await c.close();
   }
 });

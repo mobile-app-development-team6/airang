@@ -207,6 +207,20 @@ export function documentApi(
             },
           },
         };
+      // A person's browser reads this refusal, so it is a page, not JSON.
+      if (operation.operationId === 'GoogleBrowserController_callback')
+        operation.responses[401] = {
+          description: common[401]!,
+          content: {
+            'text/html': {
+              schema: {
+                type: 'string',
+                description:
+                  '고정 문구의 안내 페이지 (요청 값·코드·계정 정보 없음)',
+              },
+            },
+          },
+        };
     }
   }
   return document;
