@@ -61,11 +61,18 @@ internal class HostedPlayFlow(
         recommendations = emptyList()
         loadedRecommendations = false
         recommendationKey = UUID.randomUUID().toString()
+        shownKey = null
     }
-    fun recommend() = request {
+    private var shownKey: String? = null
+    /** Asks for a new set of suggestions. */
+    fun recommend() = request { loadRecommendations(recommendationKey) }
+    /** Reads the set on screen again, with the key it was made with, so an accidental pull does not swap it. */
+    fun reloadRecommendations() = request { loadRecommendations(shownKey ?: recommendationKey) }
+    private suspend fun loadRecommendations(key: String) {
         screen = Screen.RECOMMENDATIONS
-        recommendations = repo.recommend(filters, recommendationKey)
-        recommendationKey = UUID.randomUUID().toString()
+        recommendations = repo.recommend(filters, key)
+        shownKey = key
+        if (key == recommendationKey) recommendationKey = UUID.randomUUID().toString()
         loadedRecommendations = true
     }
     private var favoriteDetail = false

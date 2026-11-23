@@ -1,6 +1,8 @@
 package com.airang.app.hosted
 
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
 import com.airang.app.domain.IdentityRules
 import com.airang.app.ui.*
 import com.airang.app.data.ActivityType
@@ -61,8 +63,9 @@ private val favoriteTypes = mapOf("play" to ActivityType.PLAY, "story" to Activi
     }
 }
 
+/** [reloadButton] is for places that cannot be pulled down, such as a dialog. */
 @Composable internal fun Favorites(my: MyServices, busy: Boolean, kind: String? = null, legacy: Boolean = false,
-    explore: (() -> Unit)? = null, open: ((String, String) -> Unit)? = null) {
+    explore: (() -> Unit)? = null, reloadButton: Boolean = false, open: ((String, String) -> Unit)? = null) {
     val shared = my.familyId != null
     var expanded by remember { mutableStateOf(false) }
     var removed by remember { mutableStateOf<JSONObject?>(null) }
@@ -112,6 +115,7 @@ private val favoriteTypes = mapOf("play" to ActivityType.PLAY, "story" to Activi
             remove = if (legacy) null else ({ removed = row; my.toggle(id, false) }))
     }
     if (items != null && my.cursor != null) PrimaryButton("찜 더 보기", { load(true) }, enabled = !busy && !loading, arrow = false)
+    if (reloadButton && !failed) LinkButton("목록 다시 불러오기", { load(false) }, Modifier.fillMaxWidth(), enabled = !busy && !loading)
 }
 
 @Composable internal fun Withdraw(vm: HostedAccountModel, busy: Boolean) {
@@ -143,6 +147,8 @@ private val favoriteTypes = mapOf("play" to ActivityType.PLAY, "story" to Activi
     Intro(if (done) "계정 삭제 완료" else "계정 삭제 요청 접수", if (done) "서버에서 데이터 정리를 완료했어요." else "서버에서 정리 상태를 확인할 수 있어요.")
     if (s.deletion == "failed") Notice("정리가 지연되고 있어요", "서버에서 재처리한 뒤 상태를 다시 확인해주세요.")
     ScreenRefresh(s.busy, onRefresh = vm::deletionStatus)
+    // Pulling down is not something a person finds on their own, and the notice above asks to check again.
+    if (!done) PrimaryButton("상태 다시 확인", vm::deletionStatus, enabled = !s.busy, secondary = true, arrow = false)
     if (done) PrimaryButton("로그인으로", vm::finishDeletion, enabled = !s.busy)
     else ConfirmWrite("로그인으로 돌아가기", "이 기기의 접수증을 지우면 삭제 상태를 다시 조회할 수 없어요. 계속할까요?", s.busy, vm::finishDeletion)
 }

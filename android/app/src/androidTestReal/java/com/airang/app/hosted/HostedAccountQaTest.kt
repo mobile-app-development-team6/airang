@@ -308,6 +308,8 @@ class HostedAccountQaTest {
         compose.onNodeWithText("초대 토큰 복사").performScrollTo().performClick()
         awaitText("초대 상태를 확인하지 못했어요. 연결을 확인하고 다시 시도해 주세요.")
         compose.onNodeWithText("초대 공유").assertDoesNotExist()
+        // A failed check leaves a button on the card; pulling down is not the only way to ask again.
+        compose.onNodeWithText("상태 다시 확인").performScrollTo().assertIsEnabled()
         unavailable.set(false)
         statuses["invite1"] = "used"
         compose.onNodeWithText("가족을 초대해요").performScrollTo()

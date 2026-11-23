@@ -91,6 +91,9 @@ internal const val devicePlaybackHint = "기기 소리 설정을 확인하고 �
                 StoryShelfItem(b.title, b.description, index == 0, enabled = !busy) { f.open(b.id) }
             }
             if (f.next != null) PrimaryButton("다음 동화 보기", { f.shelf(true) }, enabled = !busy, arrow = false)
+            // A shelf that failed to load or came back empty must not be a dead end: pulling down is not visible.
+            if (!busy && f.books.isNullOrEmpty())
+                PrimaryButton(if (f.books == null) "다시 시도" else "책장 다시 확인", { f.shelf() }, secondary = true, arrow = false)
             ScreenRefresh(busy) { f.shelf() }
         }
         StoryPage.BOOK -> BookSetup(f, busy, my)
@@ -140,6 +143,7 @@ internal const val devicePlaybackHint = "기기 소리 설정을 확인하고 �
                 }
                 if (voices.none { it.owner == f.user } || f.target == "voice") CaptureForm(f, "voice", busy, player, failed)
             }
+            if (!busy && f.voices == null) PrimaryButton("다시 시도", f::refreshVoices, secondary = true, arrow = false)
             ScreenRefresh(busy, enabled = f.recorder.destination == null, onRefresh = f::refreshVoices)
         }
     }
