@@ -22,6 +22,9 @@ const activity =
   'play/story는 종류에 맞는 contentId가 필수이며 title은 보내지 않습니다. outing은 장소 contentId 또는 직접 입력한 title 중 하나를 사용합니다. memory는 title이 필수입니다. neighborhood는 outing에서만 허용됩니다. durationSeconds는 초 단위입니다. photoMediaIds는 같은 가족의 준비된 이미지 최대 5개입니다.';
 const routeFilter =
   '주소·장소 출발은 /transit/origins 결과의 originLatitude·originLongitude, travelMode(transit/car/walk), maxTravelMinutes(30/60/90)를 함께 보냅니다. 기존 역 출발은 originStationId와 maxTravelMinutes만 보내 대중교통으로 조회할 수 있습니다. 역 ID와 출발 좌표를 함께 보내면 400입니다. 이동시간 상한은 경로의 총 소요시간을 초 단위로 비교하고 표시값 estimatedTravelMinutes는 분 단위로 올립니다. 30분에 1800초는 포함하고 1801초는 제외합니다. 출발지와 같은 지점의 장소는 0분입니다. 대중교통에서 버스·지하철 경로가 없는 장소는 도보 경로의 시간으로 판정하므로 걸어서 갈 수 있는 가까운 장소도 포함됩니다. 좌표 미확인·경로 없음은 제외하며 공급자 오류는 503입니다. 경로 결과는 현재 검색에서만 사용합니다.';
+const travelLimit = {
+  429: 'RATE_LIMITED: 이동 조건이 있는 장소 목록·가족 추천 조회는 로그인한 사용자별로 합쳐 분당 20회(서버 설정 TRANSIT_USER_SEARCHES_PER_MINUTE)로 제한됩니다. Retry-After 헤더의 초가 지난 뒤 다시 조회하세요. 이동 조건이 없는 조회는 세지 않습니다.',
+};
 export const operationContracts: Record<string, OperationContract> = {
   GoogleBrowserController_start: [
     '브라우저 Google 인증 시작',
@@ -472,6 +475,7 @@ export const operationContracts: Record<string, OperationContract> = {
     {
       503: 'TRANSIT_NOT_CONFIGURED: 선택한 경로 제공자 키 미설정, TRANSIT_UNAVAILABLE: 경로 조회 실패·시간 초과·호출 속도 제한, TRANSIT_BUSY: 요청 대기 한도 초과, TRANSIT_QUOTA_EXCEEDED: 선택한 이동수단의 서버 일일 호출 예산 또는 카카오 쿼터 소진(이동수단별로 따로 셉니다). 자동 반복 재시도 금지',
       404: 'STATION_NOT_FOUND: 기준역 없음',
+      ...travelLimit,
     },
   ],
   OutingsController_get: [
@@ -487,6 +491,7 @@ export const operationContracts: Record<string, OperationContract> = {
     {
       503: 'TRANSIT_NOT_CONFIGURED 또는 TRANSIT_UNAVAILABLE 또는 TRANSIT_BUSY 또는 TRANSIT_QUOTA_EXCEEDED. 카카오 경로 응답은 private, no-store이며 다음 검색에 재사용하거나 저장하지 않습니다.',
       404: '가족·아이 접근 권한 없음 또는 STATION_NOT_FOUND',
+      ...travelLimit,
     },
   ],
   OutingsController_record: [

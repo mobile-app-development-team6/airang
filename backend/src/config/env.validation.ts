@@ -111,6 +111,13 @@ export function validateEnvironment(env: Environment): Environment {
       1,
       100000,
     ),
+    TRANSIT_USER_SEARCHES_PER_MINUTE: integer(
+      env,
+      'TRANSIT_USER_SEARCHES_PER_MINUTE',
+      20,
+      1,
+      600,
+    ),
     AI_TIMEOUT_MS: aiTimeout,
     AI_REGISTER_TIMEOUT_MS: integer(
       env,

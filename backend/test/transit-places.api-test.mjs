@@ -107,9 +107,13 @@ const rec = () =>
 
 describe('station-coordinate transit filters before response pagination', () => {
   beforeAll(async () => {
+    // These cases load the filtered list far faster than a person does.
     c = await createApiContext('transitplaces', {
       transitProvider: provider,
-      config: { TRANSIT_SEARCH_TIMEOUT_MS: 5000 },
+      config: {
+        TRANSIT_SEARCH_TIMEOUT_MS: 5000,
+        TRANSIT_USER_SEARCHES_PER_MINUTE: 600,
+      },
     });
     user = await c.user('transit-user');
     outsider = await c.user('outsider');
@@ -504,6 +508,74 @@ it('cancels a filtered search on its overall deadline and releases provider slot
     await call().expect(200);
   } finally {
     hang = false;
+    await ctx.close();
+  }
+});
+it('limits travel-filtered list loads per signed-in user across both list routes, and never the plain lists', async () => {
+  const ctx = await createApiContext('transitlimit', {
+    transitProvider: provider,
+    config: { TRANSIT_USER_SEARCHES_PER_MINUTE: 3 },
+  });
+  try {
+    const first = await ctx.user('limit-first');
+    const second = await ctx.user('limit-second');
+    const post = (path, body) =>
+      request(ctx.http)
+        .post('/api/v1' + path)
+        .set('Authorization', 'Bearer ' + first.token)
+        .send({ ...body, idempotencyKey: randomUUID() })
+        .expect(201);
+    const home = (await post('/families', { name: 'Family' })).body;
+    const kid = (
+      await post(`/families/${home.id}/children`, {
+        nickname: 'Child',
+        birthDate: '2022-03-04',
+      })
+    ).body;
+    await ctx.source.query(
+      `INSERT INTO catalog_items(id,kind,title,description,details,source,published) VALUES($1,'place','Limit','Fixture',$2,'qa-transit',true)`,
+      [
+        id(6),
+        JSON.stringify({ location: { longitude: 127.0006, latitude: 37.5 } }),
+      ],
+    );
+    const call = (path, u = first) =>
+      request(ctx.http)
+        .get('/api/v1' + path)
+        .set('Authorization', 'Bearer ' + u.token)
+        .expect((res) =>
+          assertResponse(ctx.swagger, 'get', '/api/v1' + path, res),
+        );
+    const filtered =
+      '/places?originStationId=krrail:000000000000000000000101&maxTravelMinutes=30';
+    const recommended = `/families/${home.id}/place-recommendations?childId=${kid.id}&originLatitude=37.5&originLongitude=127&travelMode=walk&maxTravelMinutes=30`;
+    calls = [];
+    expect((await call(filtered).expect(200)).body.items).toHaveLength(1);
+    await call(recommended).expect(200);
+    await call(filtered).expect(200);
+    const asked = calls.length;
+    expect(asked).toBeGreaterThan(0);
+    for (const path of [filtered, recommended]) {
+      const refused = await call(path).expect(429);
+      expect(refused.body).toMatchObject({
+        statusCode: 429,
+        code: 'RATE_LIMITED',
+      });
+      const wait = Number(refused.headers['retry-after']);
+      expect(wait).toBeGreaterThan(0);
+      expect(wait).toBeLessThanOrEqual(60);
+    }
+    expect(calls).toHaveLength(asked);
+    // Counted by account, not by address: another user on the same
+    // connection is served, and so are lists that ask no route.
+    await call(filtered, second).expect(200);
+    await call('/places').expect(200);
+    await call(
+      `/families/${home.id}/place-recommendations?childId=${kid.id}`,
+    ).expect(200);
+    await call('/places/areas').expect(200);
+    expect(calls).toHaveLength(asked + 1);
+  } finally {
     await ctx.close();
   }
 });

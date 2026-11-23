@@ -26,6 +26,7 @@ import {
   PlaceQueryDto,
 } from './outings.dto.js';
 import { FamilyFavoritesService } from './favorites.service.js';
+import { TravelSearchGuard } from './travel-search.guard.js';
 @ApiTags('outings')
 @ApiBearerAuth()
 @UseGuards(AuthGuard)
@@ -72,11 +73,13 @@ export class OutingsController {
     return this.service.areas();
   }
   @Get('places')
+  @UseGuards(TravelSearchGuard)
   @Header('Cache-Control', 'private, no-store')
   list(@Query() query: PlaceQueryDto) {
     return this.service.list(query);
   }
   @Get('families/:familyId/place-recommendations')
+  @UseGuards(TravelSearchGuard)
   @Header('Cache-Control', 'private, no-store')
   recommend(
     @CurrentPrincipal() p: Principal,
