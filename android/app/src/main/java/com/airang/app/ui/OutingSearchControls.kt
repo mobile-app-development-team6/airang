@@ -22,7 +22,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.airang.app.domain.OutingScreen
 import com.airang.app.domain.OutingOrigin
 import com.airang.app.domain.OutingTravelMode
@@ -72,7 +71,7 @@ import com.airang.app.domain.travelLimitLabel
             singleLine = true,
             modifier = Modifier.fillMaxWidth().testTag("outing_origin_input").onFocusChanged { typing = it.isFocused }
                 .semantics { contentDescription = "출발 위치" },
-            textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, color = AirangColors.Ink),
+            textStyle = fieldTextStyle(15, AirangColors.Ink),
             placeholder = { AText("장소명 또는 주소 검색", color = AirangColors.Muted) },
             trailingIcon = if (query.isNotEmpty() || selected != null) ({
                 TextButton(onClick = onClear, enabled = enabled, modifier = Modifier.testTag("outing_origin_clear")) {
@@ -161,9 +160,13 @@ import com.airang.app.domain.travelLimitLabel
 @Composable internal fun PlacePager(page: Int, hasNext: Boolean, enabled: Boolean,
     previous: () -> Unit, next: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-        TextButton(onClick = previous, enabled = enabled && page > 0) { Text("이전 페이지") }
+        TextButton(onClick = previous, enabled = enabled && page > 0) {
+            AText("이전 페이지", color = if (enabled && page > 0) AirangColors.Primary else AirangColors.Muted)
+        }
         AText("${page + 1}페이지", 14, true)
-        TextButton(onClick = next, enabled = enabled && hasNext) { Text("다음 페이지") }
+        TextButton(onClick = next, enabled = enabled && hasNext) {
+            AText("다음 페이지", color = if (enabled && hasNext) AirangColors.Primary else AirangColors.Muted)
+        }
     }
 }
 

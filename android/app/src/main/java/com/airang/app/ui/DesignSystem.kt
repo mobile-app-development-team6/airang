@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.*
@@ -70,10 +71,20 @@ private val Noto = FontFamily(
 
 @Composable fun AText(text: String, size: Int = 14, bold: Boolean = false, color: Color = AirangColors.Ink,
     modifier: Modifier = Modifier, align: TextAlign? = null, lineHeight: Int = (size * 1.5).toInt()) {
-    Text(text, modifier, color = color, textAlign = align, style = TextStyle(fontFamily = Noto,
+    val style = TextStyle(fontFamily = Noto,
         fontSize = size.sp, lineHeight = lineHeight.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
-        letterSpacing = (-size * .015).sp, platformStyle = PlatformTextStyle(includeFontPadding = false)))
+        letterSpacing = (-size * .015).sp, platformStyle = PlatformTextStyle(includeFontPadding = false),
+        localeList = KoreanLocale, lineBreak = if ((bold && size >= 17) || align == TextAlign.Center) TitleLineBreak else BodyLineBreak)
+    if (!LocalJoinsWords.current) { Text(text, modifier, color = color, textAlign = align, style = style); return }
+    // Draw the glued copy, but keep announcing and matching the text as written.
+    val glued = keepWordsTogether(text, longestGluedWord(size, LocalDensity.current.fontScale))
+    Text(glued, if (glued == text) modifier else modifier.semantics { this.text = AnnotatedString(text) },
+        color = color, textAlign = align, style = style)
 }
+
+/** The style of typed text. Fields get the platform's word breaking only: gluing would change what is edited. */
+internal fun fieldTextStyle(size: Int, color: Color) = TextStyle(fontFamily = Noto, fontSize = size.sp, color = color,
+    localeList = KoreanLocale, lineBreak = FieldLineBreak)
 
 /** Render untouched Figma SVGs; fit their original aspect ratio into the design's illustration slot. */
 @Composable fun SvgAsset(file: String, size: Dp, modifier: Modifier = Modifier, description: String? = null, height: Dp = size) {
@@ -283,7 +294,7 @@ fun illustration(name: String, size: Dp = 40.dp): String = when (name) {
         AText(label, 14, true)
         // The visible label is a separate text, so a screen reader would announce only "edit box" without this.
         OutlinedTextField(value, onChange, Modifier.fillMaxWidth().testTag(tag).semantics { contentDescription = label }, enabled = enabled,
-            textStyle = TextStyle(fontFamily = Noto, fontSize = 14.sp, color = AirangColors.Secondary),
+            textStyle = fieldTextStyle(14, AirangColors.Secondary),
             shape = RoundedCornerShape(12.dp), singleLine = singleLine, minLines = 1, maxLines = if (singleLine) 1 else 6,
             visualTransformation = transformation, trailingIcon = trailing,
             placeholder = if (placeholder.isEmpty()) null else ({ AText(placeholder, 14, color = AirangColors.Muted) }),
