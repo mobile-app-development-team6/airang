@@ -136,7 +136,9 @@ class IdentityFlowTest {
         compose.onNodeWithTag("tab_마이").performClick();f.click("우리 가족");f.screen("FM-01")
         compose.onNodeWithText("함께할 가족 초대").assertDoesNotExist();f.shot("FM-01-grandparent")
         f.click("지우 · 4세");f.screen("OB-02");compose.onNodeWithTag("child_name").assertIsNotEnabled()
-        f.primary();f.screen("FM-01")
+        // Nothing to save for someone who cannot edit: no footer button, the top bar's arrow leads back.
+        compose.onNodeWithTag("identity_primary").assertDoesNotExist()
+        f.back();f.screen("FM-01")
     }
     @Test fun signupFailureRetainsInputAndProcessRestartDropsOnlyPassword() {
         val f=fixture();f.screen("AU-01");f.primary();f.click("아직 계정이 없어요 · 회원가입")
