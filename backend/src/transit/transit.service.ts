@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -36,6 +37,7 @@ type Waiter = {
 
 @Injectable()
 export class TransitService {
+  private readonly logger = new Logger(TransitService.name);
   private active = 0;
   private readonly waiting: Waiter[] = [];
   constructor(
@@ -196,7 +198,13 @@ export class TransitService {
     }
     const controller = new AbortController();
     const timeout = setTimeout(
-      () => controller.abort(),
+      () => {
+        // The origin is often a home address; only the mode is written.
+        this.logger.warn(
+          `Travel search passed its deadline | mode=${filter.mode}`,
+        );
+        controller.abort();
+      },
       this.config.get<number>('TRANSIT_SEARCH_TIMEOUT_MS') ?? 15000,
     );
     const signal = controller.signal;

@@ -1,6 +1,7 @@
 import {
   Inject,
   Injectable,
+  Logger,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -41,11 +42,17 @@ type Usage = {
   calls: number;
   quotaBlocked: boolean;
   cooldownUntil: number;
+  budgetNoted: boolean;
 };
+const word = (value: unknown, pattern: RegExp) =>
+  typeof value === 'string' && pattern.test(value) ? value : undefined;
+const integer = (value: unknown) =>
+  typeof value === 'number' && Number.isSafeInteger(value) ? value : undefined;
 
 /** Kakao responses are used for this request only; no response/TTL cache. */
 @Injectable()
 export class HttpTransitProvider implements TransitProvider {
+  private readonly logger = new Logger(HttpTransitProvider.name);
   // Budget, quota block and 429 cooldown are kept per product, so that one
   // exhausted or refused product does not stop the others.
   private readonly usage = new Map<Product, Usage>();
@@ -65,6 +72,34 @@ export class HttpTransitProvider implements TransitProvider {
       });
     return value.trim();
   }
+  /**
+   * Leaves a trace of a failed call: the product, the HTTP status and Kakao's
+   * own error code, error type or answer status. The key, the request (search
+   * text, coordinates) and Kakao's message, which can quote the request, are
+   * never written; an error contributes only its class and system code.
+   */
+  private note(
+    product: Product,
+    reason: string,
+    answer?: { status?: number; body?: Json; error?: unknown },
+  ) {
+    const { status, body, error } = answer ?? {};
+    const failure = record(error);
+    const route = Array.isArray(body?.routes) ? record(body.routes[0]) : null;
+    const fields: Record<string, string | number | undefined> = {
+      http: status,
+      code: integer(body?.code),
+      type: word(body?.errorType, /^[A-Za-z]{1,40}$/),
+      status: word(body?.status, /^[A-Z_]{1,40}$/),
+      result: integer(route?.result_code),
+      error: word(failure?.name, /^[A-Za-z0-9_]{1,60}$/),
+      cause: word(record(failure?.cause)?.code, /^[A-Za-z0-9_]{1,40}$/),
+    };
+    let line = `Kakao call failed | product=${product} reason=${reason}`;
+    for (const [name, value] of Object.entries(fields))
+      if (value !== undefined) line += ` ${name}=${value}`;
+    this.logger.warn(line);
+  }
   private reserveCall(product: Product) {
     const day = kstDay();
     let use = this.usage.get(product);
@@ -74,6 +109,7 @@ export class HttpTransitProvider implements TransitProvider {
         calls: 0,
         quotaBlocked: false,
         cooldownUntil: use?.cooldownUntil ?? 0,
+        budgetNoted: false,
       };
       this.usage.set(product, use);
     }
@@ -81,7 +117,13 @@ export class HttpTransitProvider implements TransitProvider {
       product === 'search'
         ? (this.config.get<number>('TRANSIT_SEARCH_DAILY_CALL_LIMIT') ?? 3000)
         : (this.config.get<number>('TRANSIT_DAILY_CALL_LIMIT') ?? 900);
-    if (use.quotaBlocked || use.calls >= limit) throw quotaExceeded();
+    if (use.quotaBlocked) throw quotaExceeded();
+    if (use.calls >= limit) {
+      // Written once a day, by the call that first finds the budget used up.
+      if (!use.budgetNoted) this.note(product, 'daily-budget-used');
+      use.budgetNoted = true;
+      throw quotaExceeded();
+    }
     if (Date.now() < use.cooldownUntil) throw transitUnavailable();
     // Reserve synchronously before fetch. Failed requests also consume budget.
     use.calls++;
@@ -135,12 +177,14 @@ export class HttpTransitProvider implements TransitProvider {
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       });
       text = await response.text();
-    } catch {
+    } catch (error) {
       // The caller gave up (client gone or search deadline): nothing to repeat.
       if (signal?.aborted) throw transitUnavailable();
+      this.note(product, timeout.aborted ? 'timeout' : 'network', { error });
       return null;
     }
-    if (response.status === 429) use.cooldownUntil = Date.now() + 30000;
+    const { status } = response;
+    if (status === 429) use.cooldownUntil = Date.now() + 30000;
     let body: Json | undefined;
     try {
       body = record(JSON.parse(text));
@@ -149,21 +193,43 @@ export class HttpTransitProvider implements TransitProvider {
     }
     if (body?.code === -10) {
       use.quotaBlocked = true;
+      this.note(product, 'quota', { status, body });
       throw quotaExceeded();
     }
-    if (
-      (response.status === 403 && (body?.code === -3 || body?.code === -5)) ||
-      (response.status === 401 && body?.code === -401)
-    ) {
+    // A refused key, an API that is not enabled for the app or a caller
+    // address Kakao does not allow: retrying cannot help.
+    if (status === 401 || status === 403) {
+      this.note(product, 'refused', { status, body });
       throw new ServiceUnavailableException({
         code: 'TRANSIT_NOT_CONFIGURED',
         message: 'Check the Kakao REST key and API permissions',
       });
     }
-    if (response.status >= 500) return null;
-    if (!response.ok || !body || body.code !== undefined)
+    if (status >= 500) {
+      this.note(product, 'server-error', { status, body });
+      return null;
+    }
+    if (!response.ok || !body || body.code !== undefined) {
+      this.note(
+        product,
+        status === 429 ? 'rate-limited' : 'unexpected-answer',
+        {
+          status,
+          body,
+        },
+      );
       throw transitUnavailable();
+    }
     return body;
+  }
+  /** Reads a 200 answer; one that is neither a result nor a known "no route" is traced. */
+  private read<T>(product: Product, body: Json, parse: () => T): T {
+    try {
+      return parse();
+    } catch (error) {
+      this.note(product, 'unexpected-answer', { status: 200, body });
+      throw error;
+    }
   }
 
   async origins(query: string, limit: number): Promise<TravelOrigin[]> {
@@ -176,9 +242,13 @@ export class HttpTransitProvider implements TransitProvider {
         'size',
         String(Math.min(limit, kind === 'keyword' ? 15 : 30)),
       );
-      const { documents } = await this.request('search', url);
-      if (!Array.isArray(documents)) throw transitUnavailable();
-      return documents.map((item: unknown) => originFromDocument(kind, item));
+      const body = await this.request('search', url);
+      return this.read('search', body, () => {
+        if (!Array.isArray(body.documents)) throw transitUnavailable();
+        return body.documents.map((item: unknown) =>
+          originFromDocument(kind, item),
+        );
+      });
     };
     const [addresses, places] = await Promise.all([
       search('address'),
@@ -234,17 +304,21 @@ export class HttpTransitProvider implements TransitProvider {
       summary: 'true',
     }).toString();
     const body = await this.request('car', url, signal);
-    if (!Array.isArray(body.routes) || body.routes.length === 0)
-      throw transitUnavailable();
-    const route = record(body.routes[0]);
-    if (!route) throw transitUnavailable();
-    // 104: origin and destination are within 5 m of each other.
-    if (route.result_code === 104) return 0;
-    // No route or no road near an end point; none of these is a failure.
-    if ([1, 101, 102, 103, 105, 106, 107].includes(route.result_code as number))
-      return null;
-    if (route.result_code !== 0) throw transitUnavailable();
-    return duration(record(route.summary)?.duration);
+    return this.read('car', body, () => {
+      if (!Array.isArray(body.routes) || body.routes.length === 0)
+        throw transitUnavailable();
+      const route = record(body.routes[0]);
+      if (!route) throw transitUnavailable();
+      // 104: origin and destination are within 5 m of each other.
+      if (route.result_code === 104) return 0;
+      // No route or no road near an end point; none of these is a failure.
+      if (
+        [1, 101, 102, 103, 105, 106, 107].includes(route.result_code as number)
+      )
+        return null;
+      if (route.result_code !== 0) throw transitUnavailable();
+      return duration(record(route.summary)?.duration);
+    });
   }
 
   private routing(
@@ -273,18 +347,20 @@ export class HttpTransitProvider implements TransitProvider {
     signal: AbortSignal,
   ) {
     const body = await this.routing('walk', origin, destination, signal);
-    if (body.status === 'SAME_POINT') return 0;
-    if (
-      [
-        'START_LINK_NOT_FOUND',
-        'END_LINK_NOT_FOUND',
-        'TOO_FAR_AWAY',
-        'ROUTE_RESULT_NOT_FOUND',
-      ].includes(body.status as string)
-    )
-      return null;
-    if (body.status !== 'OK') throw transitUnavailable();
-    return duration(record(record(body.route)?.properties)?.totalTime);
+    return this.read('walk', body, () => {
+      if (body.status === 'SAME_POINT') return 0;
+      if (
+        [
+          'START_LINK_NOT_FOUND',
+          'END_LINK_NOT_FOUND',
+          'TOO_FAR_AWAY',
+          'ROUTE_RESULT_NOT_FOUND',
+        ].includes(body.status as string)
+      )
+        return null;
+      if (body.status !== 'OK') throw transitUnavailable();
+      return duration(record(record(body.route)?.properties)?.totalTime);
+    });
   }
 
   private async transit(
@@ -293,24 +369,26 @@ export class HttpTransitProvider implements TransitProvider {
     signal: AbortSignal,
   ) {
     const body = await this.routing('transit', origin, destination, signal);
-    if (body.status === 'EQUAL_POINTS') return 0;
-    if (
-      ['NO_RESULTS', 'STARTNODES_NULL', 'ENDNODES_NULL'].includes(
-        body.status as string,
+    return this.read('transit', body, () => {
+      if (body.status === 'EQUAL_POINTS') return 0;
+      if (
+        ['NO_RESULTS', 'STARTNODES_NULL', 'ENDNODES_NULL'].includes(
+          body.status as string,
+        )
       )
-    )
-      return null;
-    if (body.status !== 'OK' || !Array.isArray(body.routes))
-      throw transitUnavailable();
-    const seconds: number[] = [];
-    for (const value of body.routes) {
-      const path = record(record(value)?.properties);
-      if (!path || typeof path.type !== 'string') throw transitUnavailable();
-      if (!['BUS', 'SUBWAY', 'BUS_AND_SUBWAY'].includes(path.type)) continue;
-      // Route totalTime includes walking. Do not add/subtract walking steps.
-      seconds.push(duration(path.totalTime));
-    }
-    return seconds.length ? Math.min(...seconds) : null;
+        return null;
+      if (body.status !== 'OK' || !Array.isArray(body.routes))
+        throw transitUnavailable();
+      const seconds: number[] = [];
+      for (const value of body.routes) {
+        const path = record(record(value)?.properties);
+        if (!path || typeof path.type !== 'string') throw transitUnavailable();
+        if (!['BUS', 'SUBWAY', 'BUS_AND_SUBWAY'].includes(path.type)) continue;
+        // Route totalTime includes walking. Do not add/subtract walking steps.
+        seconds.push(duration(path.totalTime));
+      }
+      return seconds.length ? Math.min(...seconds) : null;
+    });
   }
 }
 

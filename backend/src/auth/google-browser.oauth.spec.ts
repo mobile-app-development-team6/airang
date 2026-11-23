@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Logger, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { OAuth2Client } from 'google-auth-library';
-import { GoogleBrowserCodeExchange } from './google-browser.oauth.js';
+import {
+  GoogleBrowserCodeExchange,
+  googleFailure,
+} from './google-browser.oauth.js';
 const settings = {
   GOOGLE_CLIENT_IDS: '123-test.apps.googleusercontent.com',
   GOOGLE_BROWSER_CLIENT_ID: '123-test.apps.googleusercontent.com',
@@ -39,7 +43,62 @@ describe('Google Web authorization code exchange', () => {
       },
     ]);
   });
+  it('traces why Google refused the exchange by its error identifier and class, never by a message', async () => {
+    const warned = vi
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => {});
+    const oauth = new GoogleBrowserCodeExchange(new ConfigService(settings));
+    // The shape google-auth-library rejects with when Google answers 400.
+    vi.spyOn(OAuth2Client.prototype, 'getToken').mockRejectedValueOnce(
+      Object.assign(new Error('synthetic-server-secret / google-auth-code'), {
+        name: 'GaxiosError',
+        code: '400',
+        config: { data: 'code=google-auth-code' },
+        response: {
+          status: 400,
+          data: {
+            error: 'redirect_uri_mismatch',
+            error_description: 'google-auth-code',
+          },
+        },
+      }),
+    );
+    await expect(oauth.exchange('google-auth-code')).rejects.toMatchObject({
+      response: { code: 'GOOGLE_OAUTH_CONFIGURATION' },
+    });
+    expect(warned.mock.calls).toEqual([
+      [
+        'Google code exchange failed | reason=none error=redirect_uri_mismatch http=400 type=GaxiosError code=400',
+      ],
+    ]);
+    // The same description names this API's own refusals and a database error.
+    expect(
+      googleFailure(
+        new UnauthorizedException({ code: 'GOOGLE_TOKEN_INVALID' }),
+      ),
+    ).toBe(
+      'reason=GOOGLE_TOKEN_INVALID error=none http=none type=UnauthorizedException code=none',
+    );
+    expect(
+      googleFailure(
+        Object.assign(new Error('value "google-auth-code" too long'), {
+          name: 'QueryFailedError',
+          driverError: { code: '22001' },
+        }),
+      ),
+    ).toBe('reason=none error=none http=none type=QueryFailedError code=22001');
+    for (const value of [
+      { response: { data: { error: 'google-auth-code secret' } } },
+      { name: 'synthetic-server-secret / x', code: 'a b' },
+      null,
+      'google-auth-code',
+    ])
+      expect(googleFailure(value)).toBe(
+        'reason=none error=none http=none type=unknown code=none',
+      );
+  });
   it('sanitizes library errors containing secrets and rejects missing ID tokens', async () => {
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
     const oauth = new GoogleBrowserCodeExchange(new ConfigService(settings));
     const mocked = vi.spyOn(OAuth2Client.prototype, 'getToken');
     mocked.mockRejectedValueOnce(

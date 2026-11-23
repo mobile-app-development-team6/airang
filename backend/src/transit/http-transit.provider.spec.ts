@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { MockInstance } from 'vitest';
+import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { StationCatalog } from './station-catalog.js';
 import { HttpTransitProvider } from './http-transit.provider.js';
@@ -33,7 +35,12 @@ function kakao(products: Record<string, () => Response>) {
   vi.stubGlobal('fetch', fetcher);
   return fetcher;
 }
+let warned: MockInstance<Logger['warn']>;
+beforeEach(() => {
+  warned = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
+});
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -210,9 +217,15 @@ describe('Bundled station selection and Kakao Map transit contract', () => {
       ).rejects.toMatchObject({ response: { code: 'TRANSIT_UNAVAILABLE' } });
     },
   );
-  it.each([400, 401, 403])(
-    'sanitizes HTTP %s failures and asks again only when the caller does',
-    async (status) => {
+  it.each([
+    [400, 'TRANSIT_UNAVAILABLE'],
+    [404, 'TRANSIT_UNAVAILABLE'],
+    // Whatever body comes with it, a refused key or API is not worth a retry.
+    [401, 'TRANSIT_NOT_CONFIGURED'],
+    [403, 'TRANSIT_NOT_CONFIGURED'],
+  ])(
+    'sanitizes an HTTP %s failure as %s and asks again only when the caller does',
+    async (status, code) => {
       const fetcher = vi
         .fn()
         .mockResolvedValueOnce(
@@ -224,8 +237,9 @@ describe('Bundled station selection and Kakao Map transit contract', () => {
       const error = await p
         .shortestSeconds(origin, destination, signal())
         .catch((e) => e);
-      expect(error.response.code).toBe('TRANSIT_UNAVAILABLE');
+      expect(error.response.code).toBe(code);
       expect(JSON.stringify(error)).not.toContain(settings.KAKAO_REST_API_KEY);
+      expect(fetcher).toHaveBeenCalledTimes(1);
       expect(await p.shortestSeconds(origin, destination, signal())).toBe(1200);
       expect(fetcher).toHaveBeenCalledTimes(2);
     },
@@ -650,5 +664,185 @@ describe('one budget, quota block and cooldown per Kakao product', () => {
     expect(
       fetcher.mock.calls.filter(([url]) => url.pathname.endsWith('/walk')),
     ).toHaveLength(1);
+  });
+});
+
+describe('a trace of every failed Kakao call, without the request', () => {
+  const lines = () => warned.mock.calls.map(([line]) => String(line));
+  const failing = async (
+    answer: () => Promise<Response>,
+    run: (p: HttpTransitProvider) => Promise<unknown>,
+    env = {},
+  ) => {
+    vi.stubGlobal('fetch', vi.fn(answer));
+    await run(provider({ TRANSIT_TIMEOUT_MS: 100, ...env })).catch(() => {});
+    // An origin search sends two lookups; let the slower one finish too.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    return lines();
+  };
+  const timed =
+    (mode: 'transit' | 'walk' | 'car') => (p: HttpTransitProvider) =>
+      p.shortestSeconds(origin, destination, signal(), mode);
+
+  it('names the product, the HTTP status and the error code or type Kakao gave', async () => {
+    expect(
+      await failing(
+        async () => json({ code: -401, msg: 'ip mismatched' }, 401),
+        timed('transit'),
+      ),
+    ).toEqual([
+      'Kakao call failed | product=transit reason=refused http=401 code=-401',
+    ]);
+    warned.mockClear();
+    expect(
+      await failing(
+        async () =>
+          json(
+            { errorType: 'AccessDeniedError', message: 'query=동작구청' },
+            403,
+          ),
+        (p) => p.origins('동작구청', 20),
+      ),
+    ).toEqual(
+      Array(2).fill(
+        'Kakao call failed | product=search reason=refused http=403 type=AccessDeniedError',
+      ),
+    );
+    warned.mockClear();
+    expect(
+      await failing(
+        async () =>
+          json({ code: -10, msg: 'API limit has been exceeded.' }, 400),
+        timed('car'),
+      ),
+    ).toEqual([
+      'Kakao call failed | product=car reason=quota http=400 code=-10',
+    ]);
+    warned.mockClear();
+    expect(await failing(async () => json({}, 429), timed('walk'))).toEqual([
+      'Kakao call failed | product=walk reason=rate-limited http=429',
+    ]);
+  });
+  it('tells a timeout, a lost connection and a 5xx apart, once for each attempt', async () => {
+    expect(
+      await failing(
+        (_url?: URL, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) =>
+            init!.signal!.addEventListener('abort', () =>
+              reject(new DOMException('aborted', 'TimeoutError')),
+            ),
+          ),
+        timed('walk'),
+      ),
+    ).toEqual(
+      Array(2).fill(
+        'Kakao call failed | product=walk reason=timeout error=TimeoutError',
+      ),
+    );
+    warned.mockClear();
+    expect(
+      await failing(
+        () =>
+          Promise.reject(
+            new TypeError('fetch failed', {
+              cause: Object.assign(new Error('read 126.97'), {
+                code: 'ECONNRESET',
+              }),
+            }),
+          ),
+        timed('transit'),
+      ),
+    ).toEqual(
+      Array(2).fill(
+        'Kakao call failed | product=transit reason=network error=TypeError cause=ECONNRESET',
+      ),
+    );
+    warned.mockClear();
+    expect(
+      await failing(
+        async () => new Response('', { status: 502 }),
+        timed('car'),
+      ),
+    ).toEqual(
+      Array(2).fill(
+        'Kakao call failed | product=car reason=server-error http=502',
+      ),
+    );
+  });
+  it('names an answer it cannot read by its status or result code only', async () => {
+    expect(
+      await failing(
+        async () => json({ status: 'INVALID_REQUEST', message: '126.97' }),
+        timed('transit'),
+      ),
+    ).toEqual([
+      'Kakao call failed | product=transit reason=unexpected-answer http=200 status=INVALID_REQUEST',
+    ]);
+    warned.mockClear();
+    expect(
+      await failing(
+        async () => json({ routes: [{ result_code: 999 }] }),
+        timed('car'),
+      ),
+    ).toEqual([
+      'Kakao call failed | product=car reason=unexpected-answer http=200 result=999',
+    ]);
+    warned.mockClear();
+    expect(
+      await failing(
+        async () => json({ documents: [{ x: 'east' }] }),
+        (p) => p.origins('동작구청', 20),
+      ),
+    ).toEqual(
+      Array(2).fill(
+        'Kakao call failed | product=search reason=unexpected-answer http=200',
+      ),
+    );
+  });
+  it('writes the used-up daily budget once, and nothing for a result or a place without a route', async () => {
+    kakao({
+      publictraffic: () => json({ status: 'NO_RESULTS' }),
+      walk: () => json({ status: 'ROUTE_RESULT_NOT_FOUND' }),
+      directions: () => json({ routes: [{ result_code: 104 }] }),
+    });
+    const p = provider({ TRANSIT_DAILY_CALL_LIMIT: 1 });
+    expect(await timed('transit')(p)).toBeNull();
+    expect(await timed('car')(p)).toBe(0);
+    expect(warned).not.toHaveBeenCalled();
+    for (let i = 0; i < 3; i++) await timed('car')(p).catch(() => {});
+    expect(lines()).toEqual([
+      'Kakao call failed | product=car reason=daily-budget-used',
+    ]);
+  });
+  it('never writes the key, the search text, a coordinate or a message from Kakao', async () => {
+    const secret = [
+      settings.KAKAO_REST_API_KEY,
+      '동작구청',
+      '126.9',
+      '37.5',
+      'echo',
+    ];
+    const answers = [
+      async () =>
+        json({ code: -3, msg: 'echo 동작구청 126.97 route-test-only' }, 403),
+      async () =>
+        json({ errorType: '126.97', status: '37.51', code: 'echo' }, 400),
+      async () => new Response('echo route-test-only 126.97', { status: 500 }),
+      () =>
+        Promise.reject(
+          Object.assign(new Error('echo 126.97,37.5'), {
+            name: 'echo 37.5',
+            cause: { code: '126.97' },
+          }),
+        ),
+    ];
+    for (const answer of answers) {
+      await failing(answer, timed('transit'));
+      await failing(answer, timed('car'));
+      await failing(answer, (p) => p.origins('동작구청', 20));
+    }
+    expect(lines().length).toBeGreaterThan(12);
+    for (const line of lines())
+      for (const value of secret) expect(line).not.toContain(value);
   });
 });

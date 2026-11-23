@@ -1,6 +1,6 @@
-import { beforeAll, afterAll, describe, it, expect } from '@jest/globals';
+import { beforeAll, afterAll, describe, it, expect, jest } from '@jest/globals';
 import { randomUUID } from 'node:crypto';
-import { ServiceUnavailableException } from '@nestjs/common';
+import { Logger, ServiceUnavailableException } from '@nestjs/common';
 import request from 'supertest';
 import { createApiContext } from './support/api-context.mjs';
 import { assertResponse } from './support/openapi-contract.mjs';
@@ -498,11 +498,19 @@ it('cancels a filtered search on its overall deadline and releases provider slot
           '/api/v1/places?originStationId=krrail:000000000000000000000101&maxTravelMinutes=30',
         )
         .set('Authorization', 'Bearer ' + u.token);
+    const warned = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => {});
     hang = true;
     try {
       expect((await call().expect(503)).body.code).toBe('TRANSIT_UNAVAILABLE');
+      // The trace names the mode and nothing about where the search started.
+      expect(warned.mock.calls).toEqual([
+        ['Travel search passed its deadline | mode=transit'],
+      ]);
     } finally {
       hang = false;
+      warned.mockRestore();
     }
     expect(active).toBe(0);
     await call().expect(200);
