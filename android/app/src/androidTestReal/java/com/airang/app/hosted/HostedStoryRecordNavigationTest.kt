@@ -22,6 +22,7 @@ class HostedStoryRecordNavigationTest {
     private val attempts = AtomicInteger()
     private val favoriteWrites = java.util.concurrent.CopyOnWriteArrayList<String>()
     private val shared = mutableSetOf("park")
+    private val personal = mutableSetOf("forest")
     private fun place(id: String) = json("id" to id, "kind" to "place",
         "title" to if (id == "park") "우리 가족 공원" else "내가 담아 둔 숲", "description" to "산책 장소")
 
@@ -42,7 +43,12 @@ class HostedStoryRecordNavigationTest {
                 path == "users/me/favorites/book" -> """{"contentId":"book","favorite":true}"""
                 path == "users/me/favorites?limit=50&kind=play" -> """{"items":[]}"""
                 path == "users/me/favorites?limit=50&kind=place" ->
-                    json("items" to JSONArray().put(place("forest"))).toString()
+                    json("items" to JSONArray(personal.map(::place))).toString()
+                path == "users/me/favorites/forest" && method != "GET" -> {
+                    favoriteWrites += "$method $path"
+                    if (method == "PUT") personal.add("forest") else personal.remove("forest")
+                    ""
+                }
                 path == "families/family/favorite-places?limit=50" ->
                     json("items" to JSONArray(shared.map(::place))).toString()
                 path.startsWith("families/family/favorite-places/") -> {
@@ -143,6 +149,26 @@ class HostedStoryRecordNavigationTest {
         awaitNode(hasText("✓ 장소")).assertIsSelected()
         awaitNode(hasText("내가 담아 둔 숲")).assertExists()
         assertEquals(listOf("PUT families/family/favorite-places/forest"), favoriteWrites.toList())
+    }
+
+    @Test fun oldPersonalPlaceCanBeRemovedAndBroughtBack() {
+        launch()
+        awaitNode(hasTestTag("tab_마이") and isEnabled()).performClick()
+        click("찜 목록")
+        click("장소")
+        click("이전에 나만 찜한 장소 보기")
+        awaitNode(hasText("내가 담아 둔 숲")).assertExists()
+        // The first "찜 해제" belongs to the family list above; the second to the place only I had saved.
+        ui.onAllNodes(hasText("찜 해제") and hasClickAction()).assertCountEquals(2)[1].performScrollTo().performClick()
+        click("되돌리기")
+        awaitNode(hasText("내가 담아 둔 숲")).assertExists()
+        assertEquals(listOf("DELETE users/me/favorites/forest", "PUT users/me/favorites/forest"), favoriteWrites.toList())
+        ui.onAllNodes(hasText("찜 해제") and hasClickAction())[1].performScrollTo().performClick()
+        awaitNode(hasText("되돌리기")).assertExists()
+        ui.onNodeWithText("내가 담아 둔 숲").assertDoesNotExist()
+        awaitNode(hasText("우리 가족 공원")).assertExists()
+        assertEquals(emptySet<String>(), personal)
+        assertEquals(setOf("park"), shared)
     }
 
     @Test fun outingFavoritesReturnToTheSameListAfterRemovingAPlace() {

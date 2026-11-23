@@ -87,11 +87,12 @@ private val favoriteTypes = mapOf("play" to ActivityType.PLAY, "story" to Activi
     }
     val items = my.items.takeIf { my.listKind == kind }
     if (legacy) {
-        if (items.isNullOrEmpty() && !failed) return
+        // The section stays while an "undo" for the place just removed is on offer.
+        if (items.isNullOrEmpty() && !failed && removed == null) return
         LinkButton(if (expanded) "이전에 나만 찜한 장소 접기" else "이전에 나만 찜한 장소 보기",
             { expanded = !expanded }, enabled = !busy)
         if (!expanded) return
-        if (open != null) AText("이전에 저장한 장소예요. 장소 상세에서 가족 찜을 선택할 수 있어요.", 13)
+        if (open != null) AText("이전에 저장한 장소예요. 장소 상세에서 가족 찜을 선택할 수 있고, 여기서 지울 수도 있어요.", 13)
     } else {
         if (shared) Intro("가족이 찜한 장소", "가족 누구나 장소를 담거나 뺄 수 있어요.")
         ScreenRefresh(loading, enabled = !busy) { load(false) }
@@ -112,7 +113,7 @@ private val favoriteTypes = mapOf("play" to ActivityType.PLAY, "story" to Activi
         val type = favoriteTypes[itemKind] ?: return@forEach
         FavoriteCard(type, row.getString("title"), row.optString("description"),
             open?.let { navigate -> { navigate(itemKind, id) } }, !busy,
-            remove = if (legacy) null else ({ removed = row; my.toggle(id, false) }))
+            remove = { removed = row; my.toggle(id, false) })
     }
     if (items != null && my.cursor != null) PrimaryButton("찜 더 보기", { load(true) }, enabled = !busy && !loading, arrow = false)
     if (reloadButton && !failed) LinkButton("목록 다시 불러오기", { load(false) }, Modifier.fillMaxWidth(), enabled = !busy && !loading)

@@ -429,6 +429,20 @@ class HostedOutingDetailsTest {
         compose.waitUntil(5_000) { compose.onAllNodesWithText("나들이 후기 읽기").fetchSemanticsNodes().isNotEmpty() }
     }
 
+    @Test fun readingThePreviewAgainKeepsTheConsentsThatWereTicked() {
+        f.outings.own("r")
+        host()
+        compose.onNodeWithTag("outing_primary").assert(hasText("후기 공개 게시")).assertIsNotEnabled()
+        click("이 문안을 공개하는 데 동의합니다.")
+        click("선택한 사진 속 모든 인물의 공개 동의를 확인했습니다.")
+        compose.onNodeWithTag("outing_primary").assertIsEnabled()
+        compose.onNodeWithTag("pull_to_refresh").performTouchInput { swipeDown() }
+        compose.waitUntil(5_000) { paths.count { it == "reviews/r/preview" } == 2 }
+        compose.onNodeWithText("이 문안을 공개하는 데 동의합니다.").assertIsOn()
+        compose.onNodeWithTag("outing_primary").assertIsEnabled()
+        assertFalse(published)
+    }
+
     @Test fun disabledPolicyOffersPrivatePreviewOnly() {
         policy = false
         f.outings.own("r")

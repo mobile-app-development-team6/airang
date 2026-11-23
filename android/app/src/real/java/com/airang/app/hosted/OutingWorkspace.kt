@@ -468,7 +468,14 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
         f.screen = "preview"
         preview = f.get("reviews/$id/preview").also { policy = it.getBoolean("enabled") }
     }
-    fun refreshPreview() = f.request { loadPreview(checkNotNull(previewId)) }
+    /**
+     * The preview stays on screen while it is read again. The two publish consents are tied to the review's version,
+     * so a pull keeps what was ticked unless the review itself changed.
+     */
+    fun refreshPreview() = f.request {
+        val id = checkNotNull(previewId)
+        preview = f.get("reviews/$id/preview").also { policy = it.getBoolean("enabled") }
+    }
     fun mine(more: Boolean = false) = f.request { mine.read(f, "users/me/reviews?limit=20", more); f.screen = "mine" }
     fun own(id: String) = f.request {
         reviewActivity = null
