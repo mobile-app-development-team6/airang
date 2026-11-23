@@ -53,9 +53,13 @@ internal val outingDetailRoutes = mapOf("place" to OutingScreen.PLACE, "visit" t
     var consent by rememberSaveable(preview?.optString("id"), preview?.optInt("version")) { mutableStateOf(false) }
     var imageConsent by rememberSaveable(preview?.optString("id"), preview?.optInt("version")) { mutableStateOf(false) }
     val closePreview = if (o.previewOrigin == "outingSaved") records else back
+    val sharingOff = o.policy == false
+    // Sharing is switched off on the server: nothing is left to choose here, so the visit goes on to the family records.
+    if (route == "outingSaved" && sharingOff) LaunchedEffect(busy) { if (!busy) records() }
     val footer = when (route) {
         "place" -> "다녀왔어요 · 기록 남기기" to { o.visit(true) }
-        "outingSaved" -> "공유할 내용 고르기" to o::draft
+        // Keeping the visit in the family is the main choice. Publishing about a child is never the default.
+        "outingSaved" -> (if (sharingOff) "우리 가족 기록 보기" else "우리 가족만 간직할게요") to records
         "preview" -> if (canPublish) "후기 공개 게시" to { o.publish(consent, imageConsent) } else "미리보기 닫기" to closePreview
         "public" -> if (o.publicReview != null) "이 동네 장소 보기" to o::reviewAreaPlaces else null
         else -> null
@@ -71,7 +75,7 @@ internal val outingDetailRoutes = mapOf("place" to OutingScreen.PLACE, "visit" t
         when (route) {
             "place" -> o.place?.let { p -> HostedPlace(p, f, busy) { message = it } }
             "outingSaved" -> SavedVisitContent(f.record?.getString("title").orEmpty(),
-                "가족 기록을 저장했어요. 공유할 문장과 사진을 따로 고를 수 있어요.", !busy, records)
+                "가족 기록을 저장했어요. 공유할 문장과 사진을 따로 고를 수 있어요.", !busy, if (sharingOff) null else o::draft)
             "preview" -> HostedReviewPreview(f, busy, canPublish, consent, { consent = it }, imageConsent, { imageConsent = it }, closePreview)
             "community" -> HostedFeed(f, busy) { openRecords("outing") }
             "public" -> HostedPublicReview(f, busy)

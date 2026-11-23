@@ -161,6 +161,31 @@ class HostedOutingDetailsTest {
         assertEquals(listOf("DELETE $shared", "PUT $shared"), favoriteWrites)
     }
 
+    @Test fun withSharingSwitchedOffASavedVisitGoesStraightOnToTheFamilyRecords() {
+        policy = false
+        f.outings.detail("p")
+        host()
+        click("다녀왔어요 · 기록 남기기")
+        field("방문 시간(분)", "12")
+        click("즐거워요")
+        click("가족 기록에 저장")
+        compose.waitUntil(5_000) { f.screen == "records" }
+        compose.onNodeWithText("공유할 내용 고르기").assertDoesNotExist()
+        assertEquals(1, posts.size)
+        assertEquals(false, f.outings.policy)
+    }
+
+    @Test fun withSharingOnKeepingTheVisitInTheFamilyIsTheMainButton() {
+        f.outings.policy = true
+        f.screen = "outingSaved"
+        f.record = json("id" to "visit", "title" to "공원", "photoMediaIds" to JSONArray())
+        host()
+        compose.onNodeWithText("공유할 내용 고르기").assertExists()
+        compose.onNodeWithTag("outing_primary").assert(hasText("우리 가족만 간직할게요")).assertIsEnabled().performClick()
+        compose.waitUntil(5_000) { f.screen == "records" }
+        assertTrue(posts.isEmpty())
+    }
+
     @Test fun sharingAsksBeforeDiscardingOnlyAfterInput() {
         f.screen = "outingSaved"
         f.record = json("id" to "visit", "title" to "공원", "photoMediaIds" to JSONArray())
