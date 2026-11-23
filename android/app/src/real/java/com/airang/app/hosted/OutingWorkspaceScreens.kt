@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.airang.app.domain.OutingScreen
+import com.airang.app.domain.travelLimitLabel
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -100,7 +101,7 @@ import com.airang.app.ui.*
             val summary = when {
                 o.browsingReviewArea -> o.publicReview?.textOrNull("neighborhood").orEmpty()
                 o.allPlaces -> "전체 장소"
-                else -> listOfNotNull(origin?.name, transit.mode.label, "${transit.minutes}분 이내").joinToString(" · ")
+                else -> listOfNotNull(origin?.name, transit.mode.label, "${travelLimitLabel(transit.minutes)} 이내").joinToString(" · ")
             }
             Intro("같이 가면 더 좋은 곳", when {
                 o.browsingReviewArea -> "후기에 공개된 동네의 장소예요."

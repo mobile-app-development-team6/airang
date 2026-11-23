@@ -695,11 +695,13 @@ internal fun errorText(e: Exception): String {
         "VOICE_DELETE_FAILED" -> "목소리를 지우지 못했어요. 잠시 뒤 다시 시도해 주세요."
         "GOOGLE_NOT_CONFIGURED" -> "Google 로그인 설정을 준비 중이에요. 이메일 로그인을 이용해주세요."
         "GOOGLE_CANCELLED" -> "Google 로그인을 취소했어요."
-        "GOOGLE_BROWSER_API_UNAVAILABLE" -> "서버에서 Google 로그인을 준비 중이에요. 기존 이메일 계정으로 로그인할 수 있어요."
+        "GOOGLE_BROWSER_API_UNAVAILABLE" -> "Google 로그인을 준비 중이에요. 기존 이메일 계정으로 로그인할 수 있어요."
         "GOOGLE_BROWSER_UNAVAILABLE" -> "Google 로그인 화면을 열 수 없어요. 브라우저를 사용할 수 있는지 확인해주세요."
         "GOOGLE_OAUTH_CONFIGURATION" -> "Google 로그인 주소를 확인할 수 없어요. 잠시 후 다시 시도해주세요."
-        "GOOGLE_LOGIN_REQUIRED", "GOOGLE_TOKEN_INVALID", "GOOGLE_CHALLENGE_INVALID",
-        "GOOGLE_BROWSER_CODE_INVALID", "GOOGLE_BROWSER_CODE_EXPIRED", "GOOGLE_RESTART_REQUIRED" -> "Google 인증을 다시 시작해주세요."
+        // None of these can succeed by sending the same request again: the attempt itself is spent.
+        "GOOGLE_LOGIN_REQUIRED", "GOOGLE_TOKEN_INVALID", "GOOGLE_CHALLENGE_INVALID", "GOOGLE_PKCE_INVALID",
+        "GOOGLE_BROWSER_CODE_INVALID", "GOOGLE_BROWSER_CODE_EXPIRED", "GOOGLE_BROWSER_CODE_USED",
+        "GOOGLE_RESTART_REQUIRED" -> "Google 인증을 다시 시작해주세요."
         "GOOGLE_CREDENTIAL_FAILED" -> "Google 로그인을 완료하지 못했어요. 다시 시도해주세요."
         "GOOGLE_LINK_REQUIRED" -> "같은 이메일의 계정이 있어요. 이메일로 로그인한 뒤 내 프로필에서 Google을 연결해주세요."
         "GOOGLE_ACCOUNT_CONFLICT", "GOOGLE_EMAIL_MISMATCH" -> "현재 계정과 같은 이메일의 Google 계정을 선택해주세요. 다른 계정에 연결된 계정은 사용할 수 없어요."

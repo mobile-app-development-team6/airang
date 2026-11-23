@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import com.airang.app.domain.OutingScreen
 import com.airang.app.domain.OutingOrigin
 import com.airang.app.domain.OutingTravelMode
+import com.airang.app.domain.travelLimitLabel
 
 @Composable internal fun OutingSearchIntro() {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -131,7 +132,7 @@ import com.airang.app.domain.OutingTravelMode
 
 @Composable internal fun TravelTimePicker(minutes: Int, enabled: Boolean, select: (Int) -> Unit) {
     TravelOptions("이동할 수 있는 시간", listOf(30, 60, 90), minutes, enabled,
-        label = { if (it == 60) "1시간" else "${it}분" }, tag = { "outing_travel_$it" }, select = select)
+        label = ::travelLimitLabel, tag = { "outing_travel_$it" }, select = select)
 }
 
 @Composable private fun <T> TravelOptions(title: String, options: List<T>, current: T, enabled: Boolean,
