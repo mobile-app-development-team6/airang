@@ -111,7 +111,7 @@ import org.json.JSONArray
                 WelcomeArtwork()
                 s.error?.takeIf { s.googleError == null }?.let { Notice("확인해주세요", it) }
                 s.message?.let { Notice("안내", it) }
-                GoogleNotice(s)
+                GoogleNotice(s, vm)
                 if (s.options != null) {
                     if (!googleEnabled) AText("이메일로 로그인할 수 있어요.", 14)
                     if (!registration) AText("지금은 기존 계정으로 로그인할 수 있어요.", 14)
@@ -155,11 +155,18 @@ import org.json.JSONArray
         }
         if (screen != IdentityScreen.START) {
             s.message?.let { Notice("안내", it) }
-            GoogleNotice(s)
+            GoogleNotice(s, vm)
         }
     }
 }
 
-@Composable internal fun GoogleNotice(s: AccountUi) {
+@Composable internal fun GoogleNotice(s: AccountUi, vm: HostedAccountModel) {
     s.googleError?.let { Notice("Google 로그인 안내", it) }
+    if (s.googleWaiting) {
+        val activity = LocalActivity.current
+        val what = if (s.signedIn) "Google 확인" else "Google 로그인"
+        Notice("${what}이 아직 끝나지 않았어요", "Google 화면에서 마치면 여기로 돌아와 이어서 진행해요. 화면이 닫혔다면 다시 열 수 있어요.")
+        PrimaryButton("Google 화면 다시 열기", { activity?.let(vm::reopenGoogle) }, enabled = !s.busy, arrow = false)
+        PrimaryButton("$what 그만두기", vm::cancelGoogle, enabled = !s.busy, secondary = true, arrow = false)
+    }
 }

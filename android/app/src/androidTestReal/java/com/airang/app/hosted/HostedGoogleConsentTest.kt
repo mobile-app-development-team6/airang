@@ -4,7 +4,10 @@ import android.app.Activity
 import android.app.Application
 import android.content.ContextWrapper
 import java.io.File
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
+import com.airang.app.ui.AirangTheme
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -13,9 +16,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
 
 class HostedGoogleConsentTest {
+    @get:Rule val compose = createComposeRule()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val app = instrumentation.targetContext.applicationContext as Application
     private val sessions = MemorySessions()
@@ -129,6 +134,67 @@ class HostedGoogleConsentTest {
         assertEquals(exchanges[0].getString("codeVerifier"), exchanges[1].getString("codeVerifier"))
         assertEquals(choices.toString(), exchanges[1].getJSONArray("consents").toString())
         assertNull(reopened.state.value.error)
+    }
+
+    @Test fun comingBackWithoutAnAnswerOffersTheSameGooglePageAgainOrToStop() = runBlocking {
+        val vm = model()
+        instrumentation.runOnMainSync { vm.appShown() }
+        assertFalse(vm.state.value.googleWaiting)
+
+        // Home, then the app icon: the Google page is gone and no return link has arrived.
+        val returned = start(vm)
+        assertFalse(vm.state.value.googleWaiting)
+        instrumentation.runOnMainSync { vm.appShown() }
+        assertTrue(ready(vm).googleWaiting)
+        instrumentation.runOnMainSync { vm.reopenGoogle(Activity()) }
+        assertFalse(ready(vm).googleWaiting)
+        assertEquals(listOf(authorizationUrl, authorizationUrl), launches.toList())
+        assertEquals(1, starts.size)
+
+        // The same attempt finishes: its state and verifier were kept.
+        instrumentation.runOnMainSync { vm.onGoogleBrowserReturn(returned); vm.appShown() }
+        val loggedIn = ready(vm) { it.signedIn && it.data != null }
+        assertFalse(loggedIn.googleWaiting)
+        assertEquals(1, exchanges.size)
+        assertEquals("app-access", sessions.load()!!.access)
+    }
+
+    @Test fun startScreenSaysTheGoogleSignInIsUnfinishedAndShowsBothWaysOn() = runBlocking {
+        val vm = model()
+        start(vm)
+        instrumentation.runOnMainSync { vm.appShown() }
+        compose.setContent { AirangTheme { HostedAccountApp(vm) } }
+        compose.onNodeWithText("Google 로그인이 아직 끝나지 않았어요").assertIsDisplayed()
+        compose.onNodeWithText("Google 로그인 그만두기").assertIsDisplayed()
+        compose.onNodeWithText("Google 화면 다시 열기").assertIsDisplayed().performClick()
+        compose.waitUntil(5_000) { launches.size == 2 }
+        compose.onNodeWithText("Google 화면 다시 열기").assertDoesNotExist()
+        assertEquals(1, starts.size)
+    }
+
+    @Test fun stoppingAnUnfinishedGoogleSignInDropsTheAttemptSoALateAnswerIsIgnored() = runBlocking {
+        val vm = model()
+        val returned = start(vm)
+        instrumentation.runOnMainSync { vm.appShown() }
+        assertTrue(ready(vm).googleWaiting)
+        instrumentation.runOnMainSync { vm.cancelGoogle() }
+        val stopped = ready(vm) { !it.googleWaiting }
+        assertEquals("Google 로그인을 취소했어요.", stopped.message)
+        instrumentation.runOnMainSync { vm.appShown() }
+        assertFalse(ready(vm).googleWaiting)
+        instrumentation.runOnMainSync { vm.onGoogleBrowserReturn(returned) }
+        kotlinx.coroutines.delay(500)
+        assertFalse(ready(vm).signedIn)
+        assertTrue(exchanges.isEmpty())
+        assertNull(sessions.load())
+
+        // Starting again from the button is a new attempt and clears the notice of the old one.
+        start(vm)
+        instrumentation.runOnMainSync { vm.appShown() }
+        assertTrue(ready(vm).googleWaiting)
+        start(vm)
+        assertFalse(ready(vm).googleWaiting)
+        assertEquals(3, starts.size)
     }
 
     @Test fun existingPasswordAccountShowsHowToLinkWithoutStartingAnAppSession() = runBlocking {

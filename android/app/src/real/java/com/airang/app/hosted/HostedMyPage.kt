@@ -15,7 +15,7 @@ import com.airang.app.ui.*
 @Composable internal fun AccountFeedback(vm: HostedAccountModel) {
     val state by vm.state.collectAsState()
     if (state.googleError == null) state.error?.let { Notice("확인해주세요", it) }
-    GoogleNotice(state)
+    GoogleNotice(state, vm)
     state.message?.let { Notice("안내", it) }
 }
 
