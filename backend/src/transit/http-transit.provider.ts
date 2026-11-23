@@ -159,30 +159,56 @@ export class HttpTransitProvider implements TransitProvider {
     signal: AbortSignal,
     mode: TransitMode = 'transit',
   ) {
-    if (mode === 'car') {
-      const url = new URL('https://apis-navi.kakaomobility.com/v1/directions');
-      url.search = new URLSearchParams({
-        origin: `${origin.longitude},${origin.latitude}`,
-        destination: `${destination.longitude},${destination.latitude}`,
-        priority: 'TIME',
-        summary: 'true',
-      }).toString();
-      const body = await this.request(url, signal);
-      if (!Array.isArray(body.routes) || body.routes.length === 0)
-        throw transitUnavailable();
-      const route = record(body.routes[0]);
-      if (!route) throw transitUnavailable();
-      if (
-        [1, 101, 102, 103, 104, 105, 106, 107].includes(
-          route.result_code as number,
-        )
-      )
-        return null;
-      if (route.result_code !== 0) throw transitUnavailable();
-      return duration(record(route.summary)?.duration);
+    if (mode === 'car') return this.car(origin, destination, signal);
+    if (mode === 'walk') return this.walk(origin, destination, signal);
+    const seconds = await this.transit(origin, destination, signal);
+    if (seconds !== null || !walkable(origin, destination)) return seconds;
+    // Kakao answers a place a short walk away with no bus/subway route.
+    // Ask the walking route then, so the nearest places are not dropped.
+    try {
+      return await this.walk(origin, destination, signal);
+    } catch (error) {
+      // The transit answer was complete. A walking lookup that cannot be
+      // made must not fail a list that transit alone would have answered:
+      // the place stays without a route. A caller that gave up still fails.
+      if (signal.aborted) throw error;
+      return null;
     }
-    const routeKind = mode === 'walk' ? 'walk' : 'publictraffic';
-    const url = new URL(`https://dapi.kakao.com/v2/routing/${routeKind}`);
+  }
+
+  private async car(
+    origin: Coordinates,
+    destination: Coordinates,
+    signal: AbortSignal,
+  ) {
+    const url = new URL('https://apis-navi.kakaomobility.com/v1/directions');
+    url.search = new URLSearchParams({
+      origin: `${origin.longitude},${origin.latitude}`,
+      destination: `${destination.longitude},${destination.latitude}`,
+      priority: 'TIME',
+      summary: 'true',
+    }).toString();
+    const body = await this.request(url, signal);
+    if (!Array.isArray(body.routes) || body.routes.length === 0)
+      throw transitUnavailable();
+    const route = record(body.routes[0]);
+    if (!route) throw transitUnavailable();
+    // 104: origin and destination are within 5 m of each other.
+    if (route.result_code === 104) return 0;
+    // No route or no road near an end point; none of these is a failure.
+    if ([1, 101, 102, 103, 105, 106, 107].includes(route.result_code as number))
+      return null;
+    if (route.result_code !== 0) throw transitUnavailable();
+    return duration(record(route.summary)?.duration);
+  }
+
+  private routing(
+    kind: 'walk' | 'publictraffic',
+    origin: Coordinates,
+    destination: Coordinates,
+    signal: AbortSignal,
+  ) {
+    const url = new URL(`https://dapi.kakao.com/v2/routing/${kind}`);
     url.search = new URLSearchParams({
       start_x: String(origin.longitude),
       start_y: String(origin.latitude),
@@ -191,28 +217,45 @@ export class HttpTransitProvider implements TransitProvider {
       input_coord: 'WGS84',
       output_coord: 'WGS84',
     }).toString();
-    const body = await this.request(url, signal);
-    if (mode === 'walk') {
-      if (
-        [
-          'SAME_POINT',
-          'START_LINK_NOT_FOUND',
-          'END_LINK_NOT_FOUND',
-          'TOO_FAR_AWAY',
-          'ROUTE_RESULT_NOT_FOUND',
-        ].includes(body.status as string)
-      )
-        return null;
-      if (body.status !== 'OK') throw transitUnavailable();
-      return duration(record(record(body.route)?.properties)?.totalTime);
-    }
+    return this.request(url, signal);
+  }
+
+  private async walk(
+    origin: Coordinates,
+    destination: Coordinates,
+    signal: AbortSignal,
+  ) {
+    const body = await this.routing('walk', origin, destination, signal);
+    if (body.status === 'SAME_POINT') return 0;
     if (
       [
-        'NO_RESULTS',
-        'STARTNODES_NULL',
-        'ENDNODES_NULL',
-        'EQUAL_POINTS',
+        'START_LINK_NOT_FOUND',
+        'END_LINK_NOT_FOUND',
+        'TOO_FAR_AWAY',
+        'ROUTE_RESULT_NOT_FOUND',
       ].includes(body.status as string)
+    )
+      return null;
+    if (body.status !== 'OK') throw transitUnavailable();
+    return duration(record(record(body.route)?.properties)?.totalTime);
+  }
+
+  private async transit(
+    origin: Coordinates,
+    destination: Coordinates,
+    signal: AbortSignal,
+  ) {
+    const body = await this.routing(
+      'publictraffic',
+      origin,
+      destination,
+      signal,
+    );
+    if (body.status === 'EQUAL_POINTS') return 0;
+    if (
+      ['NO_RESULTS', 'STARTNODES_NULL', 'ENDNODES_NULL'].includes(
+        body.status as string,
+      )
     )
       return null;
     if (body.status !== 'OK' || !Array.isArray(body.routes))
@@ -227,6 +270,20 @@ export class HttpTransitProvider implements TransitProvider {
     }
     return seconds.length ? Math.min(...seconds) : null;
   }
+}
+
+/**
+ * Whether the walking route is worth asking: beyond 10 km in a straight line
+ * no walk fits the largest (90-minute) filter. Saves a call, never a time.
+ */
+function walkable(a: Coordinates, b: Coordinates) {
+  const rad = Math.PI / 180;
+  const h =
+    Math.sin(((b.latitude - a.latitude) * rad) / 2) ** 2 +
+    Math.cos(a.latitude * rad) *
+      Math.cos(b.latitude * rad) *
+      Math.sin(((b.longitude - a.longitude) * rad) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h)) <= 10;
 }
 
 function duration(value: unknown): number {

@@ -13,36 +13,54 @@ it('filters real bundled-station origins through Kakao HTTP, coalesces only with
   try {
     const user = await ctx.user('kakao-user');
     const ids = Array.from(
-      { length: 5 },
+      { length: 7 },
       (_, i) => `31000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
     );
-    for (const [i, longitude] of [
-      127.01, 127.01, 127.02, 127.03, 127.04,
+    // The sixth place is at the station itself, the seventh a short walk away.
+    for (const [i, [longitude, latitude]] of [
+      [127.01, 37.51],
+      [127.01, 37.51],
+      [127.02, 37.51],
+      [127.03, 37.51],
+      [127.04, 37.51],
+      [126.963611, 37.508889],
+      [126.966, 37.5095],
     ].entries()) {
       await ctx.source.query(
         `INSERT INTO catalog_items(id,kind,title,description,neighborhood,details,source,published) VALUES($1,'place','Fixture','Synthetic','카카오테스트동',$2,'qa-kakao',true)`,
-        [ids[i], JSON.stringify({ location: { longitude, latitude: 37.51 } })],
+        [ids[i], JSON.stringify({ location: { longitude, latitude } })],
       );
     }
     globalThis.fetch = async (url, init) => {
-      expect(url.origin + url.pathname).toBe(
-        'https://dapi.kakao.com/v2/routing/publictraffic',
-      );
+      expect(url.origin).toBe('https://dapi.kakao.com');
       expect(init.headers.Authorization).toBe(
         'KakaoAK synthetic-kakao-key-only',
       );
       expect(url.searchParams.get('start_x')).toBe('126.963611');
       expect(url.searchParams.get('start_y')).toBe('37.508889');
-      calls.push(url.href);
+      calls.push(url.pathname);
       if (exhausted)
         return new Response(
           JSON.stringify({ code: -10, msg: 'fixture quota' }),
           { status: 400 },
         );
       const longitude = Number(url.searchParams.get('end_x'));
-      return new Response(
-        JSON.stringify(
-          longitude === 127.03
+      if (url.pathname === '/v2/routing/walk')
+        return Response.json(
+          longitude === 126.963611
+            ? { status: 'SAME_POINT' }
+            : {
+                status: 'OK',
+                route: {
+                  properties: { totalTime: longitude === 126.966 ? 300 : 5400 },
+                },
+              },
+        );
+      expect(url.pathname).toBe('/v2/routing/publictraffic');
+      return Response.json(
+        longitude === 126.963611
+          ? { status: 'EQUAL_POINTS' }
+          : longitude === 127.03 || longitude === 126.966
             ? { status: 'NO_RESULTS' }
             : {
                 status: 'OK',
@@ -61,7 +79,6 @@ it('filters real bundled-station origins through Kakao HTTP, coalesces only with
                   },
                 ],
               },
-        ),
       );
     };
     const call = (path) =>
@@ -82,17 +99,33 @@ it('filters real bundled-station origins through Kakao HTTP, coalesces only with
       const result = await call(filtered)
         .expect(200)
         .expect('Cache-Control', 'private, no-store');
-      expect(result.body.items.map((item) => item.id)).toEqual([
-        ids[0],
-        ids[1],
-        ids[4],
-      ]);
+      // The place at the station is 0 minutes; the two without a bus or
+      // subway route take their walking time, and only the near one fits.
       expect(
-        result.body.items.every((item) => item.estimatedTravelMinutes === 30),
-      ).toBe(true);
+        result.body.items.map((item) => [item.id, item.estimatedTravelMinutes]),
+      ).toEqual([
+        [ids[0], 30],
+        [ids[1], 30],
+        [ids[4], 30],
+        [ids[5], 0],
+        [ids[6], 5],
+      ]);
       expect(result.body.nextCursor).toBeNull();
-      expect(calls).toHaveLength((i + 1) * 4);
+      expect(calls).toHaveLength((i + 1) * 8);
     }
+    expect(calls.filter((path) => path === '/v2/routing/walk')).toHaveLength(4);
+    calls.length = 0;
+    const onFoot = await call(
+      plain +
+        '&originLatitude=37.508889&originLongitude=126.963611&travelMode=walk&maxTravelMinutes=30&limit=20',
+    ).expect(200);
+    expect(
+      onFoot.body.items.map((item) => [item.id, item.estimatedTravelMinutes]),
+    ).toEqual([
+      [ids[5], 0],
+      [ids[6], 5],
+    ]);
+    expect(calls).toEqual(Array(6).fill('/v2/routing/walk'));
     exhausted = true;
     expect((await call(filtered).expect(503)).body.code).toBe(
       'TRANSIT_QUOTA_EXCEEDED',
