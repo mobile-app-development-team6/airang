@@ -21,7 +21,7 @@ const upload =
 const activity =
   'play/story는 종류에 맞는 contentId가 필수이며 title은 보내지 않습니다. outing은 장소 contentId 또는 직접 입력한 title 중 하나를 사용합니다. memory는 title이 필수입니다. neighborhood는 outing에서만 허용됩니다. durationSeconds는 초 단위입니다. photoMediaIds는 같은 가족의 준비된 이미지 최대 5개입니다.';
 const routeFilter =
-  '주소·장소 출발은 /transit/origins 결과의 originLatitude·originLongitude, travelMode(transit/car/walk), maxTravelMinutes(30/60/90)를 함께 보냅니다. 기존 역 출발은 originStationId와 maxTravelMinutes만 보내 대중교통으로 조회할 수 있습니다. 역 ID와 출발 좌표를 함께 보내면 400입니다. 이동시간 상한은 경로의 총 소요시간을 초 단위로 비교하고 표시값 estimatedTravelMinutes는 분 단위로 올립니다. 30분에 1800초는 포함하고 1801초는 제외합니다. 출발지와 같은 지점의 장소는 0분입니다. 대중교통에서 버스·지하철 경로가 없는 장소는 도보 경로의 시간으로 판정하므로 걸어서 갈 수 있는 가까운 장소도 포함됩니다. 좌표 미확인·경로 없음은 제외하며 공급자 오류는 503입니다. 경로 결과는 현재 검색에서만 사용합니다.';
+  '주소·장소 출발은 /transit/origins 결과의 originLatitude·originLongitude, travelMode(transit/car/walk), maxTravelMinutes(30/60/90)를 함께 보냅니다. 기존 역 출발은 originStationId와 maxTravelMinutes만 보내 대중교통으로 조회할 수 있습니다. 역 ID와 출발 좌표를 함께 보내면 400입니다. 이동시간 상한은 경로의 총 소요시간을 초 단위로 비교하고 표시값 estimatedTravelMinutes는 분 단위로 올립니다. 30분에 1800초는 포함하고 1801초는 제외합니다. 출발지와 같은 지점의 장소는 0분입니다. 대중교통에서 버스·지하철 경로가 없는 장소는 도보 경로의 시간으로 판정하므로 걸어서 갈 수 있는 가까운 장소도 포함됩니다(도보 경로를 조회하지 못한 장소는 목록을 실패시키지 않고 제외). 좌표 미확인·경로 없음은 제외하며 공급자 오류는 503입니다. 경로 결과는 현재 검색에서만 사용합니다.';
 const travelLimit = {
   429: 'RATE_LIMITED: 이동 조건이 있는 장소 목록·가족 추천 조회는 로그인한 사용자별로 합쳐 분당 20회(서버 설정 TRANSIT_USER_SEARCHES_PER_MINUTE)로 제한됩니다. Retry-After 헤더의 초가 지난 뒤 다시 조회하세요. 이동 조건이 없는 조회는 세지 않습니다.',
 };

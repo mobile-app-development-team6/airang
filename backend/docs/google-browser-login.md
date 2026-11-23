@@ -60,7 +60,14 @@ PKCE는 **AIRANG의 최종 코드 교환**에 적용합니다. 앱의 codeChalle
 
 ## 3. Google 콜백과 앱 복귀
 
-서버는 OAuth state를 DB에서 한 번만 소비한 뒤 Google 코드 교환을 수행합니다. 알 수 없는 state·기한 만료·재사용은 401 `GOOGLE_CHALLENGE_INVALID`이며 앱으로 redirect하지 않습니다. 유효한 시도의 취소·검증 실패만 원래 appState와 함께 고정 앱 복귀 주소로 전달합니다.
+서버는 OAuth state를 DB에서 한 번만 소비한 뒤 Google 코드 교환을 수행합니다. 유효한 시도의 취소·검증 실패는 원래 appState와 함께 고정 앱 복귀 주소로 전달합니다.
+
+알 수 없는 state·기한 만료·재사용은 401이며 **앱으로 redirect하지 않습니다**(이 규칙은 그대로입니다). 2026-11-23(#217)에 바뀐 것은 응답의 모양뿐입니다. 이 주소는 앱이 아니라 사용자의 브라우저가 열기 때문에, 이전의 JSON 401 `GOOGLE_CHALLENGE_INVALID` 대신 사람이 읽을 수 있는 **HTTP 401 HTML 안내 페이지**를 보냅니다.
+
+- 대상: state가 없거나 형식이 다른 경우, 기록에 없는 경우(위조, 또는 만료 뒤 정리됨), 만료된 시도, 이미 한 번 받은 state(뒤로 가기·새로고침·재전송). 모두 같은 페이지입니다.
+- 페이지에는 "로그인을 완료하지 못했어요" 문구와 앱 복귀 주소(`/auth/google/return`, query 없음)로 가는 링크만 있습니다. 사용자가 링크를 누르면 앱이 열리고, 앱은 state가 없는 복귀 링크를 무시합니다. 서버가 appState나 오류 값을 앱으로 보내지는 않습니다.
+- state·nonce·PKCE·한 번만 쓰는 규칙은 그대로이며, 이 경우들에서는 Google 코드를 교환하거나 AIRANG 코드를 발급하지 않습니다.
+- 페이지는 요청 값·코드·계정 정보를 렌더링하지 않고 스크립트·폼·외부 리소스가 없으며 no-store·no-referrer·CSP를 적용합니다. 503 `GOOGLE_NOT_CONFIGURED`와 429는 이전처럼 JSON입니다.
 
 성공 시 302 Location:
 
@@ -231,7 +238,20 @@ adb shell pm get-app-links com.airang.app
 
 OAuth state와 nonce, AIRANG handoff/reauth token 원문은 DB에 보관하지 않고 SHA-256 해시만 보관합니다. appState·PKCE challenge와 검증된 Google 최소 정보(subject/email/name)는 짧은 handoff 교환에 필요합니다. 성공 교환 시 attempt의 Google 정보를 즉시 비우고, 서버가 동작하는 동안 1분 주기로 만료 행·일시 정보를 정리합니다. start에서도 정리를 실행합니다. 만료·재사용 거절은 청소 주기와 관계없이 쿼리 시점에 적용됩니다. Render 휴면·DB 장애 중 물리 청소 시점까지 보장한다는 뜻은 아닙니다.
 
-Google authorization code·client secret·ID/access/refresh token 및 AIRANG 토큰을 로그에 남기지 않습니다. Google 라이브러리 예외를 그대로 전달하지 않고 정규화합니다. 프록시/관측 도구에서 query 전체 수집도 피해야 합니다. App Links 인증서 파일은 공개 정보이며 사용자 토큰을 포함하지 않습니다.
+Google authorization code·client secret·ID/access/refresh token 및 AIRANG 토큰을 로그에 남기지 않습니다. Google 라이브러리 예외를 그대로 전달하지 않고 정규화합니다.
+
+콜백 실패는 원인을 구분할 수 있게 로그에 남깁니다(2026-11-23, #217). 남기는 값은 용도(login/link/delete), 실패한 단계, Google의 `error` 식별자, HTTP 상태, 오류 클래스 이름, DB 오류 코드뿐이며, state·code·token·이메일·오류 문장은 남기지 않습니다.
+
+```text
+Google callback refused | reason=state-missing-or-malformed
+Google callback refused | reason=state-unknown-expired-or-used
+Google callback failed | purpose=login step=google error=interaction_required
+Google code exchange failed | reason=none error=redirect_uri_mismatch http=400 type=GaxiosError code=400
+Google callback failed | purpose=login step=exchange reason=GOOGLE_OAUTH_CONFIGURATION error=none http=none type=ServiceUnavailableException code=none
+Google callback failed | purpose=login step=store reason=none error=none http=none type=QueryFailedError code=57014
+```
+
+`step`은 google(Google이 오류를 돌려줌)·exchange(코드 교환)·verify(ID token 검증)·nonce·store(DB 기록)입니다. 앱이 받는 오류 값은 바꾸지 않았으므로 DB 오류도 앱에는 여전히 `GOOGLE_OAUTH_CONFIGURATION`으로 보이며, 설정 문제인지 DB 문제인지는 로그의 `step`과 `type`으로 구분합니다. 사용자가 Google 화면에서 취소한 경우(`access_denied`)는 경고가 아닌 일반 로그입니다. 프록시/관측 도구에서 query 전체 수집도 피해야 합니다. App Links 인증서 파일은 공개 정보이며 사용자 토큰을 포함하지 않습니다.
 
 격리 PostgreSQL과 가상 Google 공급자로 신규·기존 사용자, 정책 동의 롤백/보완, state/nonce/PKCE·만료·단회 소비·동시 요청, 목적·사용자·세션 혼동, 연결 비밀번호 검증·탈퇴 재인증, 안전한 fallback/assetlinks를 검증합니다. 실제 서명 검증은 Google 공식 라이브러리의 로컬 RSA 서명 테스트로 검사합니다. 실제 Google Cloud 설정과 서명된 Android 설치본 자동 복귀는 별도 실연동 QA가 필요합니다.
 
