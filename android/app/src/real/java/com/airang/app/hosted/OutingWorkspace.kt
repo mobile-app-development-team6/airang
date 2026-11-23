@@ -77,7 +77,10 @@ internal class PlacePages {
         catch (e: CancellationException) { throw e }
         catch (e: Exception) { if (version != generation) return else throw e }
         if (version != generation) return
+        // The server pages in its own order. Within the page on screen the nearest place comes first, so the large
+        // first card is the closest of those shown. Places without an estimate keep their order after the others.
         val rows = response.getJSONArray("items").rows()
+            .sortedBy { (it.opt("estimatedTravelMinutes") as? Number)?.toInt() ?: Int.MAX_VALUE }
         val next = response.textOrNull("nextCursor")?.takeUnless { it == cursor }
         if (more && rows.isEmpty() && next == null) {
             pages[index] = pages[index].copy(next = null)
