@@ -194,7 +194,8 @@ import java.time.LocalDate
         OutingScreen.REVIEW -> s.review?.let { review -> "이 장소 살펴보기" to { vm.openPlace(review.placeId,OutingScreen.REVIEW) } }
         else -> null
     }
-    if(action!=null) Column(Modifier.fillMaxWidth().background(AirangColors.Surface).padding(horizontal=24.dp,vertical=16.dp)) {
+    if(action!=null) Column(Modifier.fillMaxWidth().background(AirangColors.Surface).padding(horizontal=24.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        if(s.screen==OutingScreen.MEMORY && !s.busy) MissingHint(s.reader.draft?.error())
         PrimaryButton(action.first,action.second,enabled=s.ready && !s.loading && !s.busy &&
             (s.screen != OutingScreen.CONDITIONS || (s.reader.conditions.valid && s.originInput == null)) &&
             (s.screen!=OutingScreen.MEMORY || (s.reader.draft?.error()==null && s.reader.draft!=null && s.place!=null)),loading=s.busy,tag="outing_primary")

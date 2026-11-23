@@ -252,7 +252,7 @@ class HostedFamilyServicesTest {
             vault.save(owner.store.load()!!)
             ActivityScenario.launch(MainActivity::class.java).use {
                 waitFor("이번 주, 함께한 순간")
-                waitFor("추억 1개")
+                waitFor("전체 기록 1개")
                 click("오늘의 활동과 최근 기록")
                 waitFor("우리 가족의 오늘")
                 waitFor("가족 산책")

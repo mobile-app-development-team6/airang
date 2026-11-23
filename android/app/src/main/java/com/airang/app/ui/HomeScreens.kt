@@ -125,7 +125,7 @@ private fun withCompanion(name: String) = "${name.withParticle("과", "와")} �
 
 @Composable internal fun HomeWeekCounts(play: Int, story: Int, total: Int) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        listOf("놀이 ${play}번" to "hm01_icon_play1", "동화 ${story}편" to "hm01_icon_book", "추억 ${total}개" to "hm01_icon_heart1").forEach { (label, icon) ->
+        listOf("놀이 ${play}번" to "hm01_icon_play1", "동화 ${story}편" to "hm01_icon_book", "전체 기록 ${total}개" to "hm01_icon_heart1").forEach { (label, icon) ->
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 SvgAsset(icon, 16.dp)
                 AText(label, 13, color = AirangColors.Secondary)

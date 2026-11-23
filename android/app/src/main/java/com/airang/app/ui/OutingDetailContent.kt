@@ -10,7 +10,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.text.style.TextAlign
+import com.airang.app.domain.withObjectParticle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -101,11 +105,22 @@ internal fun leadingDays(first: String): Pair<String, String>? =
     ActivityDateField("다녀온 날", date, latestDate, enabled, { onDate(it.toString()) }, Modifier.testTag("outing_date"), earliestDate)
     if (earliestDate != null && date < earliestDate) AText("아이가 태어난 날 이후로 선택해주세요.", 11, color = AirangColors.Error)
     AText("실제로 방문한 날짜를 선택해주세요.", 11, color = AirangColors.Muted)
-    Choices(reactions, reaction, if (enabled) onReaction else null, "우리 가족에게 어땠나요?")
+    Choices(reactions, reaction, if (enabled) onReaction else null, "우리 가족에게 어땠나요? · 필수")
     AirangField("기억할 한 줄 · 선택", memo, { onMemo(it.take(200)) }, "${memo.length} / 200자", enabled = enabled, tag = "outing_memo")
     fields()
     photo()
     AText("먼저 우리 가족에게만 저장해요. 공개 후기는 별도로 선택해요.", 12, color = AirangColors.Secondary)
+}
+
+/** "방문 시간, 가족의 반응을 남기면 저장할 수 있어요." for the names of what a form still needs. */
+internal fun missingHint(items: List<String>): String? =
+    if (items.isEmpty()) null else items.joinToString(", ").withObjectParticle() + " 남기면 저장할 수 있어요."
+
+/** Shown right above a save button that is not active yet, so the grey button is never a dead end. */
+@Composable internal fun MissingHint(text: String?) {
+    if (text == null) return
+    AText(text, 12, color = AirangColors.Secondary, modifier = Modifier.fillMaxWidth().testTag("missing_hint")
+        .semantics { liveRegion = LiveRegionMode.Polite }, align = TextAlign.Center)
 }
 
 /**

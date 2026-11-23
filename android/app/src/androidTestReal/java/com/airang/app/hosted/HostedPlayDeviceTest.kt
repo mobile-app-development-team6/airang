@@ -118,7 +118,7 @@ class HostedPlayDeviceTest {
                     val mediaId = record.photos.single()
                     assertTrue(runBlocking { test.api.audio(mediaId) }.isNotEmpty())
                 }
-                waitText("놀이 1번 · 동화 0편 · 소중한 추억 1개")
+                waitText("놀이 1번 · 동화 0편 · 전체 기록 1개")
                 waitText(record.title)
                 compose.onNodeWithText("✓ 전체").assertIsSelected()
                 capture("RC-01")

@@ -33,7 +33,7 @@ class HostedPlayRetryTest {
             HostedPlayDraftStore(context, UUID.randomUUID().toString(), family.family.id),
             request = { runBlocking { it() } }, close = {})
         flow.records()
-        assertEquals("놀이 17번 · 동화 3편 · 소중한 추억 24개", flow.weekly)
+        assertEquals("놀이 17번 · 동화 3편 · 전체 기록 24개", flow.weekly)
         assertTrue(runCatching { flow.loadPage(true) }.exceptionOrNull() is IOException)
         assertEquals(listOf("one"), flow.page!!.items.map { it.id })
         flow.loadPage(true)

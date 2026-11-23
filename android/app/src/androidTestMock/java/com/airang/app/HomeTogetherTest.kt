@@ -102,7 +102,7 @@ class HomeTogetherTest {
         repository.result = CompletableDeferred(listOf(ActivityRecord("record-1", "cups", "종이컵 마음 탑",
             System.currentTimeMillis(), 600, "즐거워요", "함께 웃었어요.")))
         compose.runOnIdle { model.loadRecords() }
-        waitText("놀이 1번"); waitText("추억 1개")
+        waitText("놀이 1번"); waitText("전체 기록 1개")
         shot("HM-01-records", "HM-01")
     }
 
