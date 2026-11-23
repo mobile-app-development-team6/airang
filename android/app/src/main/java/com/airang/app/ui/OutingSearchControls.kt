@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -49,14 +52,24 @@ import com.airang.app.domain.OutingTravelMode
 ) {
     val focus = LocalFocusManager.current
     val shape = RoundedCornerShape(14.dp)
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    // The suggestions and the status line appear under the field, where the keyboard and the pinned footer can
+    // cover them. While the field is in use they are scrolled into view together with it.
+    val whole = remember { BringIntoViewRequester() }
+    var typing by remember { mutableStateOf(false) }
+    LaunchedEffect(typing, loading, error, options) {
+        if (typing && selected == null && (loading || error != null || options != null)) {
+            withFrameNanos { }
+            whole.bringIntoView()
+        }
+    }
+    Column(Modifier.bringIntoViewRequester(whole), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         AText("출발 위치", 15, true, modifier = Modifier.semantics { heading() })
         OutlinedTextField(
             value = selected?.name ?: query,
             onValueChange = onQueryChange,
             enabled = enabled,
             singleLine = true,
-            modifier = Modifier.fillMaxWidth().testTag("outing_origin_input")
+            modifier = Modifier.fillMaxWidth().testTag("outing_origin_input").onFocusChanged { typing = it.isFocused }
                 .semantics { contentDescription = "출발 위치" },
             textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, color = AirangColors.Ink),
             placeholder = { AText("장소명 또는 주소 검색", color = AirangColors.Muted) },
