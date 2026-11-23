@@ -39,6 +39,22 @@ class HostedMessagesTest {
         assertNotEquals(message(409, "SOMETHING_ELSE"), message(409, "READING_NOT_FINISHED"))
     }
 
+    @Test fun spentGoogleAttemptsAskToStartAgainInsteadOfToRetry() {
+        val restart = message(401, "GOOGLE_RESTART_REQUIRED")
+        assertEquals("Google 인증을 다시 시작해주세요.", restart)
+        // Both used to fall through to "try again", which cannot work for an attempt that is already spent.
+        assertEquals(restart, message(400, "GOOGLE_PKCE_INVALID"))
+        assertEquals(restart, message(409, "GOOGLE_BROWSER_CODE_USED"))
+        assertEquals(restart, message(500, "GOOGLE_BROWSER_CODE_USED"))
+        assertFalse("서버" in message(404, "GOOGLE_BROWSER_API_UNAVAILABLE"))
+    }
+
+    @Test fun travelLimitReadsTheSameInThePickerAndInTheResultHeader() {
+        assertEquals("30분", com.airang.app.domain.travelLimitLabel(30))
+        assertEquals("1시간", com.airang.app.domain.travelLimitLabel(60))
+        assertEquals("90분", com.airang.app.domain.travelLimitLabel(90))
+    }
+
     @Test fun serverTimesAreShownInSeoulTime() {
         assertEquals("2026.11.24 14:12 (서울)", seoulTime("2026-11-24T05:12:33.123Z"))
         assertEquals("not a time", seoulTime("not a time"))

@@ -70,8 +70,8 @@ internal class OutingOriginSearch(
     private var stationOnly by mutableStateOf(false)
     val availabilityHint: String? get() = when {
         !stationOnly -> null
-        mode == OutingTravelMode.TRANSIT -> "현재 서버에서는 지하철역을 출발 위치로 선택할 수 있어요."
-        else -> "현재 서버에서는 역에서 출발하는 대중교통만 지원해요. 이동수단에서 대중교통을 선택해주세요."
+        mode == OutingTravelMode.TRANSIT -> "지금은 지하철역을 출발 위치로 선택할 수 있어요."
+        else -> "지금은 역에서 출발하는 대중교통만 찾을 수 있어요. 이동수단에서 대중교통을 선택해주세요."
     }
     val canSearch get() = confirmed?.let { !it.legacyStation || mode == OutingTravelMode.TRANSIT } == true
 

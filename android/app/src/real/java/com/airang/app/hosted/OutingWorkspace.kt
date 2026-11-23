@@ -255,7 +255,7 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
             val code = (e as? ApiError)?.code
             val unsupported = (e is ApiError && e.status == 501) || code in setOf("UNSUPPORTED_TRAVEL_MODE", "TRAVEL_MODE_UNSUPPORTED")
             canRetryPlaces = !unsupported && code !in setOf("TRANSIT_QUOTA_EXCEEDED", "TRANSIT_NOT_CONFIGURED")
-            placeError = if (unsupported) "현재 서버에서 ${transit.mode.label} 경로를 지원하지 않아요. 조건에서 다른 이동수단을 선택해주세요."
+            placeError = if (unsupported) "지금은 ${transit.mode.label} 경로를 찾을 수 없어요. 조건에서 다른 이동수단을 선택해주세요."
             else when (code) {
                 "TRANSIT_NOT_CONFIGURED" -> "${transit.mode.label} 경로 조회를 준비하고 있어요."
                 "TRANSIT_BUSY" -> "이동시간을 조회하는 사람이 많아요. 잠시 후 다시 시도해주세요."

@@ -20,7 +20,7 @@ data class OutingConditions(
 ) {
     internal val origin get() = demoOrigins.find { it.id == originId }
     val valid get() = origin != null && minutes in listOf(30, 60, 90) && space in listOf("실내", "실외", "무관")
-    val summary get() = "${origin?.name.orEmpty()} · ${mode.label} ${minutes}분 이내 · $space" + if (stroller) " · 유모차" else ""
+    val summary get() = "${origin?.name.orEmpty()} · ${mode.label} ${travelLimitLabel(minutes)} 이내 · $space" + if (stroller) " · 유모차" else ""
 
     companion object {
         internal val demoOrigins = listOf(
@@ -127,3 +127,6 @@ object DemoOutingCatalog {
         OutingReview("demo-hidden","demo-museum","숨김 예시","강남구",4,"괜찮아요","숨김 상태",0,visible=false)
     )
 }
+
+/** The travel limit as the picker names it, so the conditions and the result header read the same. */
+fun travelLimitLabel(minutes: Int) = if (minutes == 60) "1시간" else "${minutes}분"
