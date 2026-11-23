@@ -39,15 +39,19 @@ import java.util.Locale
     RecommendationContent("${s.childName} · ${s.conditions.age}세 맞춤", s.conditions.minutes, s.conditions.space,
         s.recommendations.map { PlaySuggestion(it.id, it.title, it.description, it.minutes, it.materialLabel, it.icon, it.id == "cups") },
         s.loadingRecommendations, s.recommendationsLoaded, s.recommendationError,
-        vm::openConditions, { vm.recommend(refresh = s.recommendations.isNotEmpty()) }, vm::openPlay)
+        vm::openConditions, { vm.recommend(refresh = s.recommendations.isNotEmpty(), reroll = false) },
+        { vm.recommend(refresh = true) }, vm::openPlay)
 }
 
 internal data class PlaySuggestion(val id: String, val title: String, val description: String, val minutes: Int,
     val materialLabel: String, val icon: String = "play", val cups: Boolean = false)
 
 @Composable internal fun RecommendationContent(eyebrow: String, minutes: Int, space: String, plays: List<PlaySuggestion>,
-    loading: Boolean, loaded: Boolean, error: String?, conditions: () -> Unit, refresh: () -> Unit, open: (String) -> Unit) {
-    ScreenRefresh(loading, onRefresh = refresh)
+    loading: Boolean, loaded: Boolean, error: String?, conditions: () -> Unit, reload: () -> Unit, reroll: () -> Unit,
+    open: (String) -> Unit) {
+    // A pull reads the same suggestions again. A different set is asked for with the button under the list,
+    // so nobody loses the play they were looking at to an accidental pull.
+    ScreenRefresh(loading, onRefresh = reload)
     val firstLoading = loading && plays.isEmpty()
     Intro(if (firstLoading) "지금 맞는 놀이를 찾고 있어요" else "지금 우리에게 맞는 놀이",
         if (firstLoading) "잠시만 기다려주세요." else "시간과 준비물에 맞춰 골라봤어요.", eyebrow, size = 22)
@@ -62,7 +66,7 @@ internal data class PlaySuggestion(val id: String, val title: String, val descri
         }
     }
     if (firstLoading) { SkeletonRows(); Notice("선택한 조건은 유지해요", "목록을 불러오면 바로 보여드릴게요."); return }
-    error?.let { ErrorNotice(it) { refresh() } }
+    error?.let { ErrorNotice(it) { reload() } }
     if (plays.isEmpty()) {
         if (loaded && error == null) {
             Feature("조건에 맞는 놀이가 없어요", "시간이나 장소, 준비물을 바꿔볼까요?", "play")
@@ -99,6 +103,7 @@ internal data class PlaySuggestion(val id: String, val title: String, val descri
                 if (loading) null else ({ open(play.id) }), large = true, chevron = true)
         }
     }
+    PrimaryButton("다시 추천", reroll, enabled = !loading, secondary = true, arrow = false, tag = "reroll_plays")
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         SvgAsset("pl02_icon_heart", 14.dp); Spacer(Modifier.width(6.dp))
         AText("짧아도 괜찮아요. 함께하는 게 중요하니까요.", 10, color = AirangColors.Muted, modifier = Modifier.weight(1f, false))

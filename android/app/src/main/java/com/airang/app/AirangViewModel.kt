@@ -165,14 +165,15 @@ class AirangViewModel @JvmOverloads constructor(
         }
     }
 
-    fun recommend(refresh: Boolean = false) {
+    /** [refresh] keeps the list on screen while loading. [reroll] asks for a different set instead of the same one again. */
+    fun recommend(refresh: Boolean = false, reroll: Boolean = refresh) {
         if (!BuildConfig.MOCK_MODE || _state.value.saving) return
         if (state.value.screen == Screen.RECOMMENDATIONS && recommendationJob?.isActive == true) return
         recommendationJob?.cancel()
         val version = ++recommendationVersion
         val s = _state.value
         val keep = if (refresh) s.recommendations else emptyList()
-        if (refresh) variation++
+        if (reroll) variation++
         change { it.copy(screen = Screen.RECOMMENDATIONS, loadingRecommendations = true,
             recommendations = keep, recommendationError = null, recommendationsLoaded = false) }
         recommendationJob = viewModelScope.launch {

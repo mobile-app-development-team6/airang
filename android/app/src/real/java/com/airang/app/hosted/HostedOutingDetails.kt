@@ -384,6 +384,9 @@ private fun reviewAuthor(r: JSONObject) = listOfNotNull(r.textOrNull("authorAlia
             }
         })
     if (active && o.feed.cursor != null) PrimaryButton("후기 더 보기", o::moreFeed, enabled = !busy, arrow = false)
+    // Not loaded, switched off or empty: reading it again is one visible tap, not only a pull.
+    if (!busy && (!active || o.feed.items.isNullOrEmpty()))
+        PrimaryButton(if (o.policy == null) "다시 시도" else "후기 다시 확인", o::community, secondary = true, arrow = false)
     WhiteCard(onClick = if (busy) null else ({ o.mine() })) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             SvgAsset("outing_record_88", 48.dp)

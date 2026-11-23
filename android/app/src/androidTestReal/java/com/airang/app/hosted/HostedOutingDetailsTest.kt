@@ -413,6 +413,22 @@ class HostedOutingDetailsTest {
         assertTrue(f.outings.reviewUnavailable)
     }
 
+    @Test fun reviewsThatAreSwitchedOffOrFailedToLoadCanBeReadAgainWithAButton() {
+        policy = false
+        f.outings.community()
+        host()
+        compose.onNodeWithText("공개 후기를 준비 중이에요").assertExists()
+        policy = true
+        click("후기 다시 확인")
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("나들이 후기 읽기").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("후기 다시 확인").assertDoesNotExist()
+        feedReadError = ApiError(503, "UNAVAILABLE")
+        compose.runOnIdle { runCatching { f.outings.community() } }
+        feedReadError = null
+        click("후기 다시 확인")
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("나들이 후기 읽기").fetchSemanticsNodes().isNotEmpty() }
+    }
+
     @Test fun disabledPolicyOffersPrivatePreviewOnly() {
         policy = false
         f.outings.own("r")

@@ -93,7 +93,8 @@ private fun inviteError(e: Exception) = when ((e as? ApiError)?.status) {
     var cursor by remember(refresh) { mutableStateOf<String?>(null) }
     var loading by loadingState
     var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(refresh, cursor) {
+    var attempt by remember { mutableIntStateOf(0) }
+    LaunchedEffect(refresh, cursor, attempt) {
         loading = true
         error = null
         try {
@@ -106,7 +107,10 @@ private fun inviteError(e: Exception) = when ((e as? ApiError)?.status) {
     }
     AText("발급한 초대", 16, true)
     if (loading) SkeletonRows()
-    error?.let { AText(it) }
+    error?.let {
+        AText(it)
+        if (!loading) PrimaryButton("다시 시도", { attempt++ }, enabled = enabled, secondary = true, arrow = false)
+    }
     if (!loading && error == null && items.isEmpty()) AText("발급한 초대가 없어요.")
     items.forEach { listed ->
         val item = checkedInvite?.takeIf { it.id == listed.id } ?: listed
@@ -141,6 +145,7 @@ private fun inviteError(e: Exception) = when ((e as? ApiError)?.status) {
         val row = status
         if (row == null) {
             if (checking) AText("초대 상태를 확인하고 있어요.")
+            else PrimaryButton("상태 다시 확인", { scope.launch { read() } }, enabled = enabled, secondary = true, arrow = false)
             return@WhiteCard
         }
         AText("${inviteRole(row.role)} · ${stateLabel(row.state)}")

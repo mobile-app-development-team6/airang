@@ -94,7 +94,7 @@ import java.time.format.DateTimeFormatter
                             Screen.CONDITIONS -> HostedConditions(flow, eyebrow, busy) { dialog = "materials" }
                             Screen.RECOMMENDATIONS -> RecommendationContent(eyebrow, f.minutes, f.space,
                                 flow.recommendations.map { it.suggestion() }, busy, flow.loadedRecommendations, state.error,
-                                { if (!busy) { vm.clearPlayError(); flow.conditions() } }, flow::recommend, flow::detail)
+                                { if (!busy) { vm.clearPlayError(); flow.conditions() } }, flow::reloadRecommendations, flow::recommend, flow::detail)
                             Screen.PLAY_DETAIL -> flow.play?.let { p ->
                                 val labels = listOfNotNull("${p.minutes}분", p.space, p.minMonths?.let {
                                     if (it % 12 == 0) "${it / 12}세부터" else "${it}개월부터"
@@ -159,7 +159,7 @@ import java.time.format.DateTimeFormatter
         }
         "favorites" -> PlayOptionsDialog("찜한 놀이", { dialog = null }) {
             state.error?.let { Notice("확인해주세요", it) }
-            Favorites(vm.my, busy, kind = "play", open = { _, id ->
+            Favorites(vm.my, busy, kind = "play", reloadButton = true, open = { _, id ->
                 dialog = null
                 flow.detail(id)
             })

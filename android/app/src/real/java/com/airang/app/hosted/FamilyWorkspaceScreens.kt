@@ -54,6 +54,7 @@ import java.time.LocalDate
             MyRow(row.getString("title"), row.getString("childName"), enabled = !busy) { f.detail(row.getString("id")) }
         }
     }
+    if (f.dashboard == null && !busy) PrimaryButton("다시 시도", f::home, secondary = true, arrow = false)
     PrimaryButton("주간 리포트", { f.weekly(LocalDate.now(korea)) }, enabled = !busy, secondary = true)
     PrimaryButton("가족 기억 작성", { f.editor(false) }, enabled = !busy && f.family.children.isNotEmpty())
     ScreenRefresh(busy, onRefresh = f::home)
