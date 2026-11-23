@@ -24,6 +24,9 @@ private val birthDayFormat = java.time.format.DateTimeFormatter.ofPattern("yyyy�
 internal fun birthLabel(date: String) = runCatching { LocalDate.parse(date).format(birthDayFormat) + "생" }.getOrDefault(date)
 internal fun elapsedLabel(seconds: Long) = "${seconds / 60}분 ${seconds % 60}초"
 
+/** The family desk's own screens. Every other screen of the workspace belongs to the outing flow. */
+private val recordScreens = setOf("home", "detail", "weekly", "editor")
+
 internal class FamilyWorkspace(val context: Context, val family: FamilyDetails, val user: String,
     val api: HostedApi, val my: MyServices, val request: (suspend () -> Unit) -> Unit, val close: () -> Unit) {
     val drafts = FamilyRecordDrafts(context, user, family.family.id)
@@ -37,7 +40,8 @@ internal class FamilyWorkspace(val context: Context, val family: FamilyDetails, 
     var screen: String
         get() = currentScreen
         set(value) {
-            if (currentScreen == "places" && value != currentScreen) outings.leaveResults()
+            // A loaded place list stays while its places are opened. It goes when the outing screens are left.
+            if (value in recordScreens) outings.leaveResults()
             currentScreen = value
         }
     var dashboard by mutableStateOf<JSONObject?>(null)
