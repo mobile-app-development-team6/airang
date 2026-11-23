@@ -93,18 +93,36 @@ export class HttpTransitProvider implements TransitProvider {
   async station(id: string) {
     return this.catalog.station(id);
   }
+  /**
+   * One Kakao answer. A route call that timed out, lost its connection or got
+   * a 5xx is sent once more, inside the caller's deadline; the second attempt
+   * reserves budget like any other call. Origin search is not repeated.
+   */
   private async request(
     product: Product,
     url: URL,
     signal?: AbortSignal,
   ): Promise<Json> {
+    const body = await this.attempt(product, url, signal);
+    if (body) return body;
+    if (product === 'search' || signal?.aborted) throw transitUnavailable();
+    const again = await this.attempt(product, url, signal);
+    if (again) return again;
+    throw transitUnavailable();
+  }
+  /** Null is a failure worth one more attempt; every other failure throws. */
+  private async attempt(
+    product: Product,
+    url: URL,
+    signal?: AbortSignal,
+  ): Promise<Json | null> {
     const apiKey = this.apiKey();
     if (signal?.aborted) throw transitUnavailable();
     const use = this.reserveCall(product);
     const timeout = AbortSignal.timeout(
       this.config.get<number>('TRANSIT_TIMEOUT_MS') ?? 3000,
     );
-    let response: Response, body: Json | undefined;
+    let response: Response, text: string;
     try {
       response = await fetch(url, {
         method: 'GET',
@@ -116,10 +134,18 @@ export class HttpTransitProvider implements TransitProvider {
         cache: 'no-store',
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       });
-      if (response.status === 429) use.cooldownUntil = Date.now() + 30000;
-      body = record(await response.json());
+      text = await response.text();
     } catch {
-      throw transitUnavailable();
+      // The caller gave up (client gone or search deadline): nothing to repeat.
+      if (signal?.aborted) throw transitUnavailable();
+      return null;
+    }
+    if (response.status === 429) use.cooldownUntil = Date.now() + 30000;
+    let body: Json | undefined;
+    try {
+      body = record(JSON.parse(text));
+    } catch {
+      body = undefined;
     }
     if (body?.code === -10) {
       use.quotaBlocked = true;
@@ -134,6 +160,7 @@ export class HttpTransitProvider implements TransitProvider {
         message: 'Check the Kakao REST key and API permissions',
       });
     }
+    if (response.status >= 500) return null;
     if (!response.ok || !body || body.code !== undefined)
       throw transitUnavailable();
     return body;

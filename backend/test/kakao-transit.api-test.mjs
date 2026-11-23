@@ -243,3 +243,130 @@ it('searches non-station origins by keyword and address and validates the HTTP/S
     await ctx.close();
   }
 });
+
+it('repeats one failed route call instead of failing the list, and fails the whole list when it fails twice', async () => {
+  const ctx = await createApiContext('kakaoretry', {
+    config: { KAKAO_REST_API_KEY: 'synthetic-retry-key' },
+  });
+  const originalFetch = globalThis.fetch;
+  try {
+    const user = await ctx.user('retry-user');
+    const ids = [1, 2, 3].map(
+      (n) => `32000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
+    );
+    for (const [i, longitude] of [127.01, 127.02, 127.03].entries())
+      await ctx.source.query(
+        `INSERT INTO catalog_items(id,kind,title,description,neighborhood,details,source,published) VALUES($1,'place','Fixture','Synthetic','재시도동',$2,'qa-kakao',true)`,
+        [ids[i], JSON.stringify({ location: { longitude, latitude: 37.51 } })],
+      );
+    let failures = 1;
+    const sent = [];
+    globalThis.fetch = async (url) => {
+      const longitude = Number(url.searchParams.get('end_x'));
+      sent.push(longitude);
+      if (longitude === 127.02 && failures-- > 0)
+        return new Response('upstream down', { status: 503 });
+      return Response.json({
+        status: 'OK',
+        route: { properties: { totalTime: 600 } },
+      });
+    };
+    const call = () =>
+      request(ctx.http)
+        .get('/api/v1/places')
+        .query({
+          neighborhood: '재시도동',
+          originLatitude: 37.51,
+          originLongitude: 127,
+          travelMode: 'walk',
+          maxTravelMinutes: 30,
+        })
+        .set('Authorization', 'Bearer ' + user.token);
+    const listed = await call().expect(200);
+    expect(listed.body.items.map((item) => item.id)).toEqual(ids);
+    expect(sent.filter((longitude) => longitude === 127.02)).toHaveLength(2);
+    expect(sent).toHaveLength(4);
+    failures = 2;
+    sent.length = 0;
+    expect((await call().expect(503)).body.code).toBe('TRANSIT_UNAVAILABLE');
+    expect(sent.filter((longitude) => longitude === 127.02)).toHaveLength(2);
+  } finally {
+    globalThis.fetch = originalFetch;
+    await ctx.close();
+  }
+});
+
+it('keeps a transit list answering, without the place, when the extra walking lookup cannot be made', async () => {
+  const ctx = await createApiContext('kakaowalkfail', {
+    config: { KAKAO_REST_API_KEY: 'synthetic-fallback-key' },
+  });
+  const originalFetch = globalThis.fetch;
+  try {
+    const user = await ctx.user('fallback-user');
+    const [reached, near] = [1, 2].map(
+      (n) => `33000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
+    );
+    for (const [placeId, longitude] of [
+      [reached, 127.01],
+      [near, 127.001],
+    ])
+      await ctx.source.query(
+        `INSERT INTO catalog_items(id,kind,title,description,neighborhood,details,source,published) VALUES($1,'place','Fixture','Synthetic','도보대체동',$2,'qa-kakao',true)`,
+        [placeId, JSON.stringify({ location: { longitude, latitude: 37.51 } })],
+      );
+    let walking = () => new Response('upstream down', { status: 503 });
+    let walks = 0;
+    globalThis.fetch = async (url) => {
+      if (url.pathname === '/v2/routing/walk') {
+        walks++;
+        return walking();
+      }
+      return Response.json(
+        Number(url.searchParams.get('end_x')) === 127.001
+          ? { status: 'NO_RESULTS' }
+          : {
+              status: 'OK',
+              routes: [{ properties: { type: 'BUS', totalTime: 900 } }],
+            },
+      );
+    };
+    const listed = async (mode) => {
+      const result = await request(ctx.http)
+        .get('/api/v1/places')
+        .query({
+          neighborhood: '도보대체동',
+          originLatitude: 37.51,
+          originLongitude: 127,
+          travelMode: mode,
+          maxTravelMinutes: 30,
+        })
+        .set('Authorization', 'Bearer ' + user.token);
+      return result.status === 200
+        ? result.body.items.map((item) => item.id)
+        : result.body.code;
+    };
+    // Sent twice and failed twice: the place is left out, as it was before
+    // the walking lookup existed, and the rest of the list still answers.
+    expect(await listed('transit')).toEqual([reached]);
+    expect(walks).toBe(2);
+    walking = () =>
+      Response.json({
+        status: 'OK',
+        route: { properties: { totalTime: 240 } },
+      });
+    expect(await listed('transit')).toEqual([reached, near]);
+    walking = () =>
+      new Response(JSON.stringify({ code: -10, msg: 'fixture quota' }), {
+        status: 400,
+      });
+    expect(await listed('transit')).toEqual([reached]);
+    walks = 0;
+    expect(await listed('transit')).toEqual([reached]);
+    expect(walks).toBe(0);
+    // A walking list has no other answer to give and still reports the block.
+    expect(await listed('walk')).toBe('TRANSIT_QUOTA_EXCEEDED');
+  } finally {
+    globalThis.fetch = originalFetch;
+    await ctx.close();
+  }
+});
