@@ -233,6 +233,77 @@ class HostedPlaceAreasTest {
         assertNull(o.places.items)
     }
 
+    @Test fun recommendationIsOfferedOnlyWhenTheServerHasAPlaceForTheChildAndAskingCostsNoRoute() {
+        val normal = places
+        places = { uri ->
+            if (uri.path == "/families/f/place-recommendations" && uri.getQueryParameter("maxTravelMinutes") == null)
+                """{"items":[],"nextCursor":null,"emptyReason":"PLACE_RECOMMENDATION_REVIEW_REQUIRED"}"""
+            else normal(uri)
+        }
+        val held = workspace()
+        held.outings.conditions()
+        compose.setContent { AirangTheme { HostedOutingSearch(held, false, null) {} } }
+        compose.waitUntil(5_000) { held.outings.canRecommend == false }
+        compose.onNodeWithText("우리 가족 장소 추천").assertDoesNotExist()
+        compose.onNodeWithText("우리 가족 장소 찾기").assertExists()
+        val check = requests.single { it.path == "/families/f/place-recommendations" }
+        assertEquals("kid", check.getQueryParameter("childId"))
+        assertEquals("1", check.getQueryParameter("limit"))
+        for (name in listOf("originLatitude", "originLongitude", "originStationId", "travelMode", "maxTravelMinutes"))
+            assertNull(name, check.getQueryParameter(name))
+
+        places = normal
+        val ready = workspace().outings
+        runBlocking { ready.lookupRecommendations(); ready.lookupRecommendations() }
+        assertEquals(true, ready.canRecommend)
+        assertEquals(2, requests.count { it.path == "/families/f/place-recommendations" })
+    }
+
+    @Test fun everyPlaceCanBeBrowsedWithoutAnOriginFromTheConditionsAndFromAShortOrEmptyResult() {
+        val f = workspace()
+        val o = f.outings
+        o.conditions()
+        compose.setContent { AirangTheme { HostedOutingSearch(f, false, null) {} } }
+        compose.onNodeWithText("우리 가족 장소 찾기").assertIsNotEnabled()
+        compose.onNodeWithText(allPlacesLabel).performScrollTo().assertIsEnabled().performClick()
+        compose.waitUntil(5_000) { o.places.items != null }
+        assertTrue(o.allPlaces)
+        val all = requests.last { it.path == "/places" }
+        assertEquals("6", all.getQueryParameter("limit"))
+        for (name in listOf("originLatitude", "originLongitude", "originStationId", "travelMode", "maxTravelMinutes", "cursor"))
+            assertNull(name, all.getQueryParameter(name))
+        compose.onNodeWithText("전체 장소").assertIsDisplayed()
+        compose.onNodeWithText("첫 번째 장소").assertIsDisplayed()
+        compose.onNodeWithText("약 17분", substring = true).assertDoesNotExist()
+        compose.onNodeWithText(allPlacesLabel).assertDoesNotExist()
+        compose.runOnIdle { o.nextPage() }
+        assertEquals(cursor, requests.last().getQueryParameter("cursor"))
+        assertNull(requests.last().getQueryParameter("maxTravelMinutes"))
+        compose.onNodeWithText("두 번째 장소").assertIsDisplayed()
+        // Opening a place from this list and coming back keeps it as well.
+        val asked = requests.count { it.path == "/places" }
+        compose.runOnIdle { o.detail("a"); f.back() }
+        assertEquals(asked, requests.count { it.path == "/places" })
+        assertEquals(1, o.places.index)
+
+        // A travel-time search that finds nothing, or runs out of lookups, still leads to the whole list.
+        compose.runOnIdle { f.back() }
+        selectOrigin(o)
+        val normal = places
+        places = { uri -> if (uri.getQueryParameter("maxTravelMinutes") != null) """{"items":[],"nextCursor":null}""" else normal(uri) }
+        compose.runOnIdle { o.search(false) }
+        assertFalse(o.allPlaces)
+        compose.onNodeWithText("조건에 맞는 장소가 없어요").assertIsDisplayed()
+        compose.onNodeWithText(allPlacesLabel).performScrollTo().assertIsDisplayed()
+        places = { uri -> if (uri.getQueryParameter("maxTravelMinutes") != null) throw ApiError(503, "TRANSIT_QUOTA_EXCEEDED") else normal(uri) }
+        compose.runOnIdle { f.back(); o.search(false) }
+        assertNotNull(o.placeError)
+        compose.onNodeWithText(allPlacesLabel).performScrollTo().performClick()
+        compose.waitUntil(5_000) { o.allPlaces && o.places.items != null }
+        assertNull(o.placeError)
+        compose.onNodeWithText("첫 번째 장소").assertIsDisplayed()
+    }
+
     @Test fun invalidSavedIdAndUnavailableStationRequireReselectionButRateLimitKeepsTheId() {
         val legacy = "$user/f/outing-stations"
         prefs.edit().putString(legacy, """{"동작역":{"district":"동작구","neighborhood":"상도동"}}""")
