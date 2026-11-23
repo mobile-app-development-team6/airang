@@ -136,6 +136,10 @@ export class GoogleBrowserService implements OnModuleInit, OnModuleDestroy {
     }).toString();
     return { authorizationUrl: url.href, expiresIn: 600 };
   }
+  /** The fixed address that opens the app; safe to show in a page. */
+  get appReturnUrl() {
+    return this.settings.returnUrl;
+  }
   private returnToApp(appState: string, key: 'code' | 'error', value: string) {
     const url = new URL(this.settings.returnUrl);
     url.search = new URLSearchParams({

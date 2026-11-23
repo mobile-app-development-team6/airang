@@ -38,10 +38,10 @@ export const operationContracts: Record<string, OperationContract> = {
   ],
   GoogleBrowserController_callback: [
     'Google 브라우저 인증 결과 수신 (Google 전용)',
-    'Google이 state와 code 또는 error를 전달합니다. 서버가 state를 한 번만 소비하고 Google 코드 교환·ID token audience/issuer/만료/nonce 검증 후 고정 HTTPS /auth/google/return?state=<appState>&code=<AIRANG 코드>로 302 이동합니다. 실패는 code 대신 error를 전달합니다. AIRANG 코드는 최대 2분 유효하며 Google 토큰·AIRANG 세션·개인정보는 URL에 전달하지 않습니다. 잘못된 state는 앱으로 이동하지 않고 401입니다. Android가 직접 호출하는 API가 아닙니다.',
+    'Google이 state와 code 또는 error를 전달합니다. 서버가 state를 한 번만 소비하고 Google 코드 교환·ID token audience/issuer/만료/nonce 검증 후 고정 HTTPS /auth/google/return?state=<appState>&code=<AIRANG 코드>로 302 이동합니다. 실패는 code 대신 error를 전달합니다. AIRANG 코드는 최대 2분 유효하며 Google 토큰·AIRANG 세션·개인정보는 URL에 전달하지 않습니다. 알 수 없거나 만료·이미 사용한 state는 앱으로 이동하지 않고, 사용자의 브라우저가 읽을 수 있는 401 안내 페이지(HTML, 앱 복귀 링크 포함)를 보냅니다. Android가 직접 호출하는 API가 아닙니다.',
     'redirect',
     {
-      401: 'GOOGLE_CHALLENGE_INVALID: 알 수 없거나 만료·이미 사용한 OAuth state',
+      401: '알 수 없거나 만료·이미 사용한 OAuth state. JSON이 아닌 HTML 안내 페이지',
       503: 'GOOGLE_NOT_CONFIGURED',
       429: '인증 결과 수신 횟수 제한',
     },
