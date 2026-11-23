@@ -8,11 +8,16 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.airang.app.domain.StoryScreen
 
@@ -57,6 +62,63 @@ import com.airang.app.domain.StoryScreen
 @Composable internal fun StoryPageArt(text: String, title: String, highlight: Boolean = false) {
     Feature(text, title, "book", 104.dp, assetFile = "story_book_104",
         titleColor = if (highlight) AirangColors.Primary else AirangColors.Ink)
+}
+
+/**
+ * BK-07. The sentence is what the family reads together, so it gets the page: large type in a tall card,
+ * with the book's picture and title kept small around it.
+ */
+@Composable internal fun StorySentence(text: String, title: String, highlight: Boolean = false) {
+    RevealOnScroll(delayMillis = 60) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(AirangColors.Feature)
+            .heightIn(min = 300.dp).padding(horizontal = 24.dp, vertical = 28.dp).testTag("reader_sentence"),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)) {
+            SvgAsset("story_book_64", 64.dp)
+            AText(text, 26, true, if (highlight) AirangColors.Primary else AirangColors.Ink, align = TextAlign.Center, lineHeight = 40)
+            AText(title, 12, color = AirangColors.Secondary, align = TextAlign.Center)
+        }
+    }
+}
+
+/** Whose voice this is and how far the book has come: one small line and a thin bar under the sentence. */
+@Composable internal fun StoryReadingStatus(voice: String, progress: String, fraction: Float, note: String? = null) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            AText("지금 읽는 목소리 · $voice", 12, color = AirangColors.Secondary, modifier = Modifier.weight(1f))
+            AText(progress, 12, color = AirangColors.Muted)
+        }
+        LinearProgressIndicator(progress = { fraction.coerceIn(0f, 1f) },
+            modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
+            color = AirangColors.Primary, trackColor = AirangColors.Line, gapSize = 0.dp, drawStopIndicator = {})
+        note?.let { AText(it, 12, color = AirangColors.Muted) }
+    }
+}
+
+/**
+ * The one entry to what is needed now and then (recording a line, starting over), so those do not sit
+ * beside the sentence at the same weight. What it opens is drawn by the caller right below it.
+ */
+@Composable internal fun StoryMoreEntry(title: String, summary: String, expanded: Boolean, enabled: Boolean = true, toggle: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(16.dp)).background(AirangColors.Surface)
+        .clickable(enabled = enabled, role = Role.Button, onClick = toggle)
+        .semantics { stateDescription = if (expanded) "펼침" else "접힘" }.testTag("reader_more")
+        .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            AText(title, 14, true)
+            AText(summary, 12, color = AirangColors.Secondary)
+        }
+        SvgAsset("pl02_icon_down", 14.dp, Modifier.rotate(if (expanded) 180f else 0f))
+    }
+}
+
+/** A state of the fixed controls that is not an action. It keeps the height of the button it stands in for. */
+@Composable internal fun StoryControlStatus(text: String, tag: String) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag).padding(horizontal = 16.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center) {
+        AText(text, 14, color = AirangColors.Secondary, align = TextAlign.Center)
+    }
 }
 
 @Composable internal fun StoryCompleteArt(title: String) {

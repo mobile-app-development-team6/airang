@@ -136,10 +136,11 @@ import java.time.format.DateTimeFormatter
         StoryScreen.PLAYER -> if (b != null && reading != null) {
             val line = b.sentences[reading.position.coerceIn(b.sentences.indices)]
             val prepared = reading.prepared[line.id]
-            AText("${line.page + 1} / ${b.pages}쪽 · ${if (prepared?.fallback == true) "기본 음성으로 대체" else vm.voiceLabel(reading.casting[line.role])}", 12, true, AirangColors.Primary)
-            StoryPageArt(line.text, b.title)
-            Notice("${b.roles.find { it.id == line.role }?.name}의 이야기", if (reading.casting[line.role]?.kind == VoiceKind.DIRECT && prepared?.fallback != true) "가족이 직접 읽은 문장이에요." else "한국어 데모 음성이에요. 가족의 목소리를 복제하지 않았어요.")
-            LinearProgressIndicator(progress = { reading.position.toFloat() / b.sentences.size }, modifier = Modifier.fillMaxWidth().height(8.dp), color = AirangColors.Primary)
+            StorySentence(line.text, b.title)
+            StoryReadingStatus(listOfNotNull(b.roles.find { it.id == line.role }?.name,
+                if (prepared?.fallback == true) "기본 음성으로 대체" else vm.voiceLabel(reading.casting[line.role])).joinToString(" · "),
+                "${line.page + 1} / ${b.pages}쪽", (reading.position + 1f) / b.sentences.size,
+                if (reading.casting[line.role]?.kind == VoiceKind.DIRECT && prepared?.fallback != true) "가족이 직접 읽은 문장이에요." else "한국어 데모 음성이에요. 가족의 목소리를 복제하지 않았어요.")
             PrimaryButton(if (s.playing) "일시정지" else if (s.playLoading) "재생 준비 중" else "재생", vm::togglePlay, Modifier.heightIn(min = 64.dp), tag = "story_play")
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 PrimaryButton("이전 쪽", { vm.page(-1) }, Modifier.weight(1f).heightIn(min = 64.dp), enabled = line.page > 0 && !s.busy, secondary = true)
@@ -148,8 +149,8 @@ import java.time.format.DateTimeFormatter
             b.sentences.withIndex().filter { it.value.page == line.page }.forEach { (index, sentence) ->
                 WhiteCard(onClick = { vm.selectLine(index) }) { AText((if (reading.highlight && index == reading.position) "▶ " else "") + sentence.text, color = if (reading.highlight && index == reading.position) AirangColors.Primary else AirangColors.Ink) }
             }
-            PrimaryButton("보호자 읽기 설정", vm::requestSettings, secondary = true)
-            PrimaryButton("음성 준비 상태 보기", { vm.show(StoryScreen.PREPARE) }, secondary = true)
+            LinkButton("보호자 읽기 설정", vm::requestSettings, Modifier.fillMaxWidth())
+            LinkButton("음성 준비 상태 보기", { vm.show(StoryScreen.PREPARE) }, Modifier.fillMaxWidth())
         }
         StoryScreen.SETTINGS -> {
             StoryReadingSettings(reading?.speed ?: 1f, reading?.autoPage == true, reading?.highlight == true,

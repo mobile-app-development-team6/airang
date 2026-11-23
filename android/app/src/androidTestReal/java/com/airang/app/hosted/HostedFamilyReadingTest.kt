@@ -200,7 +200,15 @@ class HostedFamilyReadingTest {
         ui.onNodeWithText("이 문장은 가족 목소리로 만들지 못했어요").assertExists()
         ui.onNodeWithText("가족 음성 다시 만들기").assertExists()
         ui.onNodeWithText("가족 목소리 듣기").assertDoesNotExist()
-        assertEquals(listen, bounds("reader_listen"))
+        // Whatever stands in the listen slot (another voice, or the plain status when nothing can be played) keeps its place.
+        val slot = if (ui.onAllNodesWithTag("reader_listen").fetchSemanticsNodes().isEmpty()) "reader_status" else "reader_listen"
+        assertEquals(listen, bounds(slot))
+        if (slot == "reader_status") {
+            // A state is text. A disabled button here used to read as something broken.
+            ui.onNodeWithTag("reader_status", useUnmergedTree = true).onChildren().assertAny(hasText("이 문장은 직접 읽어 주세요"))
+            ui.onNodeWithTag("reader_status").assert(SemanticsMatcher.keyNotDefined(androidx.compose.ui.semantics.SemanticsProperties.Disabled))
+            ui.onNodeWithTag("reader_status").assertHasNoClickAction()
+        }
         assertEquals(previous, bounds("reader_previous"))
         assertEquals(next, bounds("reader_next"))
         ui.onNodeWithTag("reader_next").assertIsNotEnabled()
@@ -225,7 +233,49 @@ class HostedFamilyReadingTest {
         assertFalse(calls.contains("audio/media-old"))
         // A recording is available, so a missing device voice is not the reader's concern here.
         ui.onNodeWithText("이 기기에 한국어 기본 음성이 없어요", substring = true).assertDoesNotExist()
+        ui.onAllNodesWithText("낭독 삭제").assertCountEquals(0)
+        ui.onNodeWithTag("reader_more").performScrollTo().performClick()
         ui.onAllNodesWithText("낭독 삭제").assertCountEquals(1)
+    }
+
+    @Test fun theSentenceLeadsAndRecordingAndRestartWaitBehindOneEntry() {
+        val f = flow()
+        f.previousJob = "job"
+        f.sound = SoundJob("job", "partial", false, mapOf("one" to "https://example.invalid/one"), false, null, null, setOf("two"))
+        f.clips = listOf(Clip("take", "one", "media", user))
+        f.start()
+        show(f)
+        // The sentence is the largest text on the screen; the voice and the progress are small lines under it.
+        fun size(text: String): Float {
+            val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            ui.onNodeWithText(text, substring = true).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(results)
+            return results.single().layoutInput.style.fontSize.value
+        }
+        assertEquals(26f, size("달님이 반짝여요."))
+        assertEquals(12f, size("지금 읽는 목소리 · 달님 · 가족 목소리"))
+        assertEquals(12f, size("1 / 2 문장"))
+        val sentence = ui.onNodeWithText("달님이 반짝여요.").fetchSemanticsNode().boundsInRoot
+        val voice = ui.onNodeWithText("지금 읽는 목소리", substring = true).fetchSemanticsNode().boundsInRoot
+        assertTrue(sentence.bottom <= voice.top)
+        ui.onNodeWithTag("reader_listen").assertTextEquals("가족 목소리 듣기").assertIsEnabled()
+
+        // Another voice, recording this line, deleting a shared take and starting over are closed at first.
+        for (label in listOf("보호자의 낭독 듣기", "이 문장 직접 녹음", "녹음 시작", "낭독 삭제", "처음부터 새로 읽기"))
+            ui.onNodeWithText(label).assertDoesNotExist()
+        ui.onNodeWithText("보호자 읽기 설정").assertExists().assertHasClickAction()
+        val listen = bounds("reader_listen")
+        val next = bounds("reader_next")
+        ui.onNodeWithTag("reader_more").performScrollTo().assertTextContains("직접 녹음과 다시 읽기").performClick()
+        for (label in listOf("보호자의 낭독 듣기", "이 문장 직접 녹음", "녹음 시작", "낭독 삭제", "처음부터 새로 읽기"))
+            ui.onNodeWithText(label).assertExists()
+        // Opening it leaves the fixed controls where they were, and it stays open on the next sentence.
+        assertEquals(listen, bounds("reader_listen"))
+        assertEquals(next, bounds("reader_next"))
+        ui.onNodeWithTag("reader_next").performClick()
+        ui.onNodeWithText("모두 잘 자요.").assertExists()
+        ui.onNodeWithText("처음부터 새로 읽기").assertExists()
+        ui.onNodeWithTag("reader_more").performScrollTo().performClick()
+        ui.onNodeWithText("처음부터 새로 읽기").assertDoesNotExist()
     }
 
     @Test fun pageTurnsWhileTheSaveFailsAndNothingBlocksTheReader() {

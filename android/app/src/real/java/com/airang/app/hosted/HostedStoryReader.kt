@@ -7,8 +7,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -39,6 +39,14 @@ internal class ReaderUi(
     /** This sentence has no family audio and waiting will not bring one. */
     val failedLine get() = !expired && !deadLink && job != null && job.state != "invalidated" && line.id !in job.links &&
         (job.state == "failed" || line.id in job.failed)
+
+    /** The voice named on the line under the sentence. */
+    fun voice(source: Narration?) = when (source) {
+        Narration.Family -> "가족 목소리"
+        Narration.Device -> "기기 기본 음성"
+        is Narration.Recording -> (flow.family.members.find { it.id == source.owner }?.name ?: "가족") + "의 낭독"
+        null -> "직접 읽기"
+    }
 
     fun label(source: Narration) = when (source) {
         Narration.Family -> "가족 목소리 듣기"
@@ -202,8 +210,13 @@ internal class ReaderUi(
     var settingsPrompt by remember { mutableStateOf(false) }
     var retried by remember(line.id) { mutableStateOf(false) }
     val role = r.book.roles.find { it.id == line.role }?.name
-    AText("${r.index + 1} / ${r.book.lines.size} 문장" + (role?.let { " · $it" } ?: ""), 12, true, AirangColors.Primary)
-    StoryPageArt(line.text, r.book.row.title, highlight = f.highlight)
+    // Recording a line and starting over stay one tap away; a take in progress or waiting to be sent keeps them open.
+    var more by rememberSaveable { mutableStateOf(false) }
+    val capture = f.recordingTarget(line.id)
+    val capturing = f.recorder.destination == capture || f.target == capture
+    StorySentence(line.text, r.book.row.title, highlight = f.highlight)
+    StoryReadingStatus(listOfNotNull(role, r.voice(r.main)).joinToString(" · "),
+        "${r.index + 1} / ${r.book.lines.size} 문장", (r.index + 1f) / r.book.lines.size)
     r.notice?.let { Notice("음성 안내", it) }
     if (r.expired) {
         // A job replaced by a newer one did not run out of time; it only needs to be asked for again.
@@ -237,12 +250,6 @@ internal class ReaderUi(
     } else if (job?.needsRefresh == true && line.id !in job.links) {
         AText("이 문장의 가족 음성을 준비하고 있어요. 기다리는 동안 직접 읽을 수 있어요.", 12)
     }
-    r.others.forEach { source ->
-        PrimaryButton(r.label(source), { r.play(source) }, secondary = true, enabled = !busy)
-    }
-    f.latestClip(f.user, line.id)?.let { clip ->
-        ConfirmStory("낭독 삭제", "공유한 이 문장의 녹음을 지울까요?", busy) { f.removeClip(clip) }
-    }
     // Only when the device voice would have been the way to listen: with family audio or a recording
     // available, a missing device voice is not the reader's problem.
     if (player.deviceVoiceUnavailable && r.main == null)
@@ -252,13 +259,25 @@ internal class ReaderUi(
         AirangField("완독 메모", f.memo, { f.editReflection(newMemo = it) }, "${f.memo.length} / 200자", enabled = !busy)
         PrimaryButton("완독 기록 저장", f::complete, enabled = !busy && f.reaction in PlayDraft.reactions, arrow = false)
     }
-    PrimaryButton("보호자 읽기 설정", { player.stop(); settingsPrompt = true }, secondary = true, enabled = !busy, arrow = true)
+    StoryMoreEntry("직접 녹음과 다시 읽기",
+        if (r.others.isEmpty()) "이 문장을 녹음하거나 처음부터 새로 읽어요."
+        else "다른 목소리로 듣거나, 녹음하거나, 처음부터 새로 읽어요.",
+        expanded = more || capturing, enabled = !capturing) { more = !more }
+    if (more || capturing) {
+        r.others.forEach { source ->
+            PrimaryButton(r.label(source), { r.play(source) }, secondary = true, enabled = !busy)
+        }
+        key(line.id) { CaptureForm(f, capture, busy, player, failed) }
+        f.latestClip(f.user, line.id)?.let { clip ->
+            ConfirmStory("낭독 삭제", "공유한 이 문장의 녹음을 지울까요?", busy) { f.removeClip(clip) }
+        }
+        val restartPrompt = if (f.reaction.isNotEmpty() || f.memo.isNotEmpty())
+            "입력한 완독 메모와 반응을 지우고 첫 문장부터 새로 읽을까요?" else "이번 진행을 닫고 첫 문장부터 시작할까요?"
+        ConfirmStory("처음부터 새로 읽기", restartPrompt, busy, f::restart)
+    }
+    LinkButton("보호자 읽기 설정", { player.stop(); settingsPrompt = true }, Modifier.fillMaxWidth(), enabled = !busy)
     if (settingsPrompt) ConfirmDialog("보호자 읽기 설정", "보호자가 읽기 속도와 화면 이동 방식을 설정해주세요.", "보호자예요",
         { settingsPrompt = false; f.page = StoryPage.SETTINGS }, { settingsPrompt = false })
-    key(line.id) { CaptureForm(f, f.recordingTarget(line.id), busy, player, failed) }
-    val restartPrompt = if (f.reaction.isNotEmpty() || f.memo.isNotEmpty())
-        "입력한 완독 메모와 반응을 지우고 첫 문장부터 새로 읽을까요?" else "이번 진행을 닫고 첫 문장부터 시작할까요?"
-    ConfirmStory("처음부터 새로 읽기", restartPrompt, busy, f::restart)
 }
 
 /**
@@ -274,13 +293,15 @@ internal class ReaderUi(
             player.playing -> PrimaryButton("재생 멈추기", player::stop, secondary = true, arrow = false, tag = "reader_listen")
             main != null -> PrimaryButton(r.label(main), { r.play(main) }, enabled = !busy,
                 secondary = main != Narration.Family, arrow = false, tag = "reader_listen")
-            else -> PrimaryButton("이 문장은 직접 읽어 주세요", {}, enabled = false, secondary = true, arrow = false, tag = "reader_listen")
+            // Nothing to play here. That is a state, not an action, so it is text in the button's place.
+            else -> StoryControlStatus("이 문장은 직접 읽어 주세요", "reader_status")
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PrimaryButton("이전 문장", { player.stop(); f.position(r.book.lines[r.index - 1].position) }, Modifier.weight(1f),
                 enabled = r.index > 0, secondary = true, arrow = false, tag = "reader_previous")
+            // One filled button at a time: listening when there is something to hear, otherwise moving on.
             PrimaryButton(if (r.last) "마지막 문장" else "다음 문장", { player.stop(); f.position(r.book.lines[r.index + 1].position) },
-                Modifier.weight(1f), enabled = !r.last, arrow = false, tag = "reader_next")
+                Modifier.weight(1f), enabled = !r.last, secondary = player.playing || main != null, arrow = false, tag = "reader_next")
         }
     }
 }
