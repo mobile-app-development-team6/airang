@@ -81,7 +81,10 @@ internal class StoryCaptureStore(context: Context, private val user: String, fam
     }
 }
 
-/** A stopped take finishes writing even if rotation disposes its original form. */
+/**
+ * Owned by the story flow, so a take keeps running while a rotation rebuilds its form.
+ * A stopped take finishes writing even if its form has gone by then.
+ */
 internal class StoryRecorder(
     private val drafts: StoryCaptureStore,
     private val record: suspend (() -> Boolean, (Int) -> Unit) -> ByteArray = StoryWav::capture,
@@ -121,11 +124,18 @@ internal class StoryRecorder(
 
     fun stop() { stopping.set(true) }
 
+    /** The form went away for good or the app left the foreground: the microphone stops and the take is not kept. */
     fun leave(target: String) {
-        if (destination == target && !stopping.get()) job?.cancel()
+        if (destination != target || stopping.get()) return
+        job?.cancel()
+        failure = target to droppedTake
     }
 
     fun errorFor(target: String) = failure?.takeIf { it.first == target }?.second
 
     fun clearError() { failure = null }
+
+    companion object {
+        const val droppedTake = "다른 화면으로 나가서 녹음이 멈췄어요. 이번 녹음은 저장되지 않았어요. 다시 녹음해 주세요."
+    }
 }

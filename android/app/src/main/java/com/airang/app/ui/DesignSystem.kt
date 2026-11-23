@@ -166,6 +166,36 @@ fun illustration(name: String, size: Dp = 40.dp): String = when (name) {
     }
 }
 
+/**
+ * Holds the display in the orientation it has now while [active]. A parent reads aloud for up to two minutes with
+ * the phone in hand, and a tilt would re-flow the page under their eyes. Large screens may ignore the request,
+ * so whatever runs meanwhile still has to survive a configuration change.
+ */
+@Composable fun LockOrientation(active: Boolean) {
+    val activity = androidx.activity.compose.LocalActivity.current
+    DisposableEffect(activity, active) {
+        if (activity == null || !active) return@DisposableEffect onDispose {}
+        val before = activity.requestedOrientation
+        activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LOCKED
+        onDispose { activity.requestedOrientation = before }
+    }
+}
+
+/**
+ * A button keeps its place while its meaning changes from one screen to the next.
+ * Returns a check that is false for a moment after [screen] appears, so a second tap meant for the
+ * previous screen does not act on this one. Used only where that second tap would do something
+ * the person did not ask for (end a play, start voice generation, end a recording).
+ */
+@Composable fun rememberSettled(screen: Any?, enabled: Boolean = true, afterMillis: Long = 450): () -> Boolean {
+    var settled by remember(screen) { mutableStateOf(false) }
+    LaunchedEffect(screen) {
+        kotlinx.coroutines.delay(afterMillis)
+        settled = true
+    }
+    return { !enabled || settled }
+}
+
 @Composable fun WhiteCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null,
     padding: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) {
     val interaction = remember { MutableInteractionSource() }
