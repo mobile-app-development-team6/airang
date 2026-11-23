@@ -304,6 +304,23 @@ class HostedPlaceAreasTest {
         compose.onNodeWithText("첫 번째 장소").assertIsDisplayed()
     }
 
+    @Test fun placesOnAPageAreShownNearestFirstAndThoseWithoutAnEstimateLast() {
+        fun place(id: String, minutes: Int?) = json("id" to id, "title" to "장소 $id", "neighborhood" to "상도동",
+            "estimatedTravelMinutes" to (minutes ?: JSONObject.NULL))
+        places = { json("items" to JSONArray(listOf(place("far", 52), place("unknown", null), place("near", 42),
+            place("unknown2", null), place("mid", 50), place("same", 42))), "nextCursor" to JSONObject.NULL).toString() }
+        val f = workspace()
+        val o = f.outings
+        o.conditions()
+        selectOrigin(o)
+        o.search(false)
+        assertEquals(listOf("near", "same", "mid", "far", "unknown", "unknown2"), o.places.items!!.map { it.getString("id") })
+        compose.setContent { AirangTheme { HostedOutingSearch(f, false, null) {} } }
+        // The large first card with its own button is the nearest place.
+        compose.onNodeWithText("대중교통 약 42분 · 상도동").assertIsDisplayed()
+        compose.onNodeWithText("이 장소 자세히 보기").assertIsDisplayed()
+    }
+
     @Test fun invalidSavedIdAndUnavailableStationRequireReselectionButRateLimitKeepsTheId() {
         val legacy = "$user/f/outing-stations"
         prefs.edit().putString(legacy, """{"동작역":{"district":"동작구","neighborhood":"상도동"}}""")
