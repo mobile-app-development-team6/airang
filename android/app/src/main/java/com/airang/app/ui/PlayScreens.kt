@@ -163,9 +163,11 @@ internal data class PlaySuggestion(val id: String, val title: String, val descri
         }
         Notice("${current + 1}/${steps.size}단계 · $stage", steps[current],
             Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        // Both buttons keep their slot on every step. When one disappeared, the other slid under the finger
+        // and a second tap on "next" at the last step went back instead.
         if (steps.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (current > 0) StepButton("이전 단계", { onStep(-1) }, Modifier.weight(1f))
-            if (current < steps.lastIndex) StepButton("다음 단계", { onStep(1) }, Modifier.weight(1f))
+            StepButton("이전 단계", { onStep(-1) }, Modifier.weight(1f), enabled = current > 0)
+            StepButton("다음 단계", { onStep(1) }, Modifier.weight(1f), enabled = current < steps.lastIndex)
         }
     }
     PrimaryButton(if (running) "잠깐 멈추기" else "계속하기", onToggle, secondary = true, tag = "toggle_timer")
@@ -195,10 +197,10 @@ internal data class PlaySuggestion(val id: String, val title: String, val descri
     AirangField("기억할 한 줄 · 선택", memo, onMemo, "${memo.length} / 200자", enabled = enabled, tag = "memo_input")
 }
 
-@Composable private fun StepButton(label: String, onClick: () -> Unit, modifier: Modifier) {
-    Box(modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).background(Color.White)
-        .clickable(role = Role.Button, onClick = onClick).padding(12.dp),
+@Composable private fun StepButton(label: String, onClick: () -> Unit, modifier: Modifier, enabled: Boolean) {
+    Box(modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).background(if (enabled) Color.White else AirangColors.Line)
+        .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(12.dp),
         contentAlignment = Alignment.Center) {
-        AText(label, 12, color = AirangColors.Secondary, align = TextAlign.Center)
+        AText(label, 12, color = if (enabled) AirangColors.Secondary else AirangColors.Muted, align = TextAlign.Center)
     }
 }

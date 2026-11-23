@@ -32,7 +32,7 @@ class PlayRecordFlowTest {
         compose.onNodeWithTag("timer_value").assertTextEquals("01:02"); f.shot()
         val steps = checkNotNull(PlayCatalog.find(f.model.state.value.draft!!.playId)).steps
         repeat(steps.lastIndex) { f.click("다음 단계") }
-        compose.onNodeWithText("다음 단계").assertDoesNotExist()
+        compose.onNodeWithText("다음 단계").assertIsNotEnabled()
         compose.onNodeWithText("놀이 마치고 기록").assertIsEnabled().performClick()
         f.screen("PL-05")
         compose.onNodeWithTag("primary_action").assertIsNotEnabled()

@@ -12,13 +12,15 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.airang.app.ui.AirangTheme
 import com.airang.app.ui.TimerContent
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
 class PlayTimerScreenTest {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun firstMiddleAndLastStepsOfferOnlyValidMoves() {
+    @Test fun bothStepButtonsKeepTheirPlaceAndTheMoveThatIsNotThereIsDisabled() {
         val steps = listOf("색종이 고르기", "색종이 접기", "날개 펼치기", "비행기 날리기")
         var step by mutableIntStateOf(0)
         var running by mutableStateOf(true)
@@ -32,8 +34,12 @@ class PlayTimerScreenTest {
         fun next() = compose.onNodeWithText("다음 단계").assertIsEnabled().performScrollTo().performClick()
         fun previous() = compose.onNodeWithText("이전 단계").assertIsEnabled().performScrollTo().performClick()
 
+        fun left(label: String) = compose.onNodeWithText(label).fetchSemanticsNode().boundsInRoot.left
         compose.onNodeWithText(steps.first()).assertExists()
-        compose.onNodeWithText("이전 단계").assertDoesNotExist()
+        compose.onNodeWithText("이전 단계").assertIsNotEnabled()
+        val previousLeft = left("이전 단계")
+        val nextLeft = left("다음 단계")
+        assertTrue(previousLeft < nextLeft)
         next()
         compose.onNodeWithText(steps[1]).assertExists()
         previous()
@@ -46,7 +52,11 @@ class PlayTimerScreenTest {
         next()
         compose.onNodeWithText("4/4단계 · 마지막 단계").assertExists()
         compose.onNodeWithText(steps.last()).assertExists()
-        compose.onNodeWithText("다음 단계").assertDoesNotExist()
+        // A second tap where "next" was must not land on "previous".
+        compose.onNodeWithText("다음 단계").assertIsNotEnabled().performClick()
+        compose.onNodeWithText(steps.last()).assertExists()
+        assertEquals(previousLeft, left("이전 단계"), 0.5f)
+        assertEquals(nextLeft, left("다음 단계"), 0.5f)
         compose.onNodeWithText("잠깐 멈추기").performScrollTo().performClick()
         compose.onNodeWithText("계속하기").assertIsEnabled().performClick()
         previous()
