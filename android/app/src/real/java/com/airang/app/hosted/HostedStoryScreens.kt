@@ -75,6 +75,7 @@ internal const val devicePlaybackHint = "기기 소리 설정을 확인하고 �
     // A 60-second voice sample or a story played sentence after sentence outlasts the screen timeout.
     // The short tail covers the gap while the next sentence is fetched.
     KeepScreenOn(f.recorder.destination != null || player.playing, lingerMillis = 8_000)
+    LockOrientation(f.recorder.destination != null)
     f.statusNotice?.let { Notice("음성 상태", it) }
     BackHandler(onBack = leaveAction(busy, f::back))
     // The reading page has its own stop button in the fixed controls.
@@ -205,7 +206,8 @@ internal const val devicePlaybackHint = "기기 소리 설정을 확인하고 �
             showMicSettings = false
             error = ""
         }
-        onStopOrDispose { visible = false; recorder.leave(destination) }
+        // A rotation or any other configuration change rebuilds this form while the take goes on in the recorder.
+        onStopOrDispose { visible = false; if (activity?.isChangingConfigurations != true) recorder.leave(destination) }
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         if (it) {

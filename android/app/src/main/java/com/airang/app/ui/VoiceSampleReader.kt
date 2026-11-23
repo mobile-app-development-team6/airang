@@ -66,9 +66,13 @@ private val voiceStoryParagraphs = listOf(
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (recording) AText(progress, 14, bold = true, color = AirangColors.Primary)
                     else AText(durationHint, 14, color = AirangColors.Secondary)
+                    // Start and stop share this spot: the second tap of a double tap must not end the take it just began.
+                    val settled = rememberSettled(recording, enabled = recording)
                     PrimaryButton(if (recording) stopLabel else startLabel, {
-                        preview = false
-                        if (recording) onStop() else onStart()
+                        if (settled()) {
+                            preview = false
+                            if (recording) onStop() else onStart()
+                        }
                     }, enabled = recording || canStart, arrow = false)
                 }
             }

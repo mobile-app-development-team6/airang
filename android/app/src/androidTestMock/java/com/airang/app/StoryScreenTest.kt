@@ -125,12 +125,16 @@ class StoryScreenTest {
         click("직접 녹음한 본인의 목소리입니다.");click("목소리 준비 데모와 가족 내 사용에 동의합니다.");primary();screen("VC-02");shot("VC-02")
         click("녹음 시작")
         waitFor { vm.state.value.recording }
+        // The parent holds the phone while reading: a tilt must not turn the page round under the take.
+        compose.runOnIdle { assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LOCKED, compose.activity.requestedOrientation) }
         audio.elapsedMs = 65_000
         waitFor { vm.state.value.meter.durationMs >= 65_000 }
         compose.onNodeWithText("잠이 들었답니다", substring = true).performScrollTo().assertIsDisplayed()
         assertTrue(vm.state.value.recording)
         compose.onNodeWithText("녹음 끝내기 · 확인").assertIsDisplayed().performClick()
-        screen("VC-03");shot("VC-03");primary();screen("VC-04");shot("VC-04")
+        screen("VC-03")
+        compose.runOnIdle { assertNotEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LOCKED, compose.activity.requestedOrientation) }
+        shot("VC-03");primary();screen("VC-04");shot("VC-04")
         onMain { voiceReady.complete(Unit) };waitFor { vm.state.value.ownVoice.status==VoiceJobState.READY };primary();screen("VC-05");shot("VC-05")
         click("목소리 삭제");screen("VC-06");shot("VC-06");click("계속 사용할게요");screen("VC-05")
         assertNotNull(vm.state.value.ownVoice.current);click("목소리 삭제");primary();screen("VC-05");assertNull(vm.state.value.ownVoice.current)

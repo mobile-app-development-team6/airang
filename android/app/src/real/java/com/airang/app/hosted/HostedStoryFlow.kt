@@ -35,7 +35,9 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
     private val prefs = context.getSharedPreferences("server-story/$user/${family.family.id}".replace('/', '_'), Context.MODE_PRIVATE)
     val voiceSetting = DeviceVoiceSetting(context, user)
     val captures = StoryCaptureStore(context, user, family.family.id)
-    val recorder = StoryRecorder(captures)
+    /** The microphone. A test replaces it with a take of its own. */
+    var capture: suspend (() -> Boolean, (Int) -> Unit) -> ByteArray = StoryWav::capture
+    val recorder = StoryRecorder(captures) { stopping, seconds -> capture(stopping, seconds) }
     private val sampleFile = File(context.noBackupFilesDir, "story-upload-$user-${family.family.id}.wav")
     var page by mutableStateOf(StoryPage.SHELF)
     var books by mutableStateOf<List<BookRow>?>(null)
