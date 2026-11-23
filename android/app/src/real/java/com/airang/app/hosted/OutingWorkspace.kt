@@ -118,6 +118,27 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
     private var failedNext = false
     var recommended by mutableStateOf(false)
         private set
+    /** The list on screen is the whole catalogue, asked without an origin or a travel time. */
+    var allPlaces by mutableStateOf(false)
+        private set
+    private val recommendable = mutableStateMapOf<String, Boolean>()
+    /** Whether the server has any place it would recommend for the chosen child. Null until known. */
+    val canRecommend get() = recommendable[child]
+
+    /**
+     * Asked without an origin or travel time, so the server answers from its catalogue and spends no route lookup.
+     * While the age review of every place is on hold the answer is "none", and a recommendation button
+     * would only lead to an empty screen.
+     */
+    suspend fun lookupRecommendations() {
+        val id = child
+        if (id.isBlank() || id in recommendable) return
+        try {
+            val result = f.get("${f.familyPath}/place-recommendations?childId=${Uri.encode(id)}&limit=1")
+            recommendable[id] = result.getJSONArray("items").length() > 0
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { }
+    }
     var policy by mutableStateOf<Boolean?>(null)
     private val reviewLock = Mutex()
     var reaction by mutableStateOf<HelpfulReaction?>(null)
@@ -161,8 +182,10 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
     fun returnToResults() {
         f.screen = "places"
         // Only when the list is no longer held, for example after the outing screens were left in between.
-        if (!browsingReviewArea && catalog.items == null && placeError == null) search(recommended)
+        if (!browsingReviewArea && catalog.items == null && placeError == null) again()
     }
+
+    private fun again() = if (allPlaces) browseAll() else search(recommended)
 
     fun previousPage() {
         places.previous()
@@ -179,7 +202,20 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
 
     fun retryPlaces() {
         if (!canRetryPlaces) return
-        if (failedNext) nextPage() else search(recommended)
+        if (failedNext) nextPage() else again()
+    }
+
+    /**
+     * Every published place with the server's normal paging, without an origin or a travel time.
+     * A place with no coordinates can never pass a travel-time filter, so this is the only list it appears in.
+     * It needs no route lookup and works when the day's lookups are used up.
+     */
+    fun browseAll() = f.request {
+        browsingReviewArea = false
+        recommended = false
+        allPlaces = true
+        f.screen = "places"
+        readCatalog(more = false) { catalog.first("places?limit=6", f::get) }
     }
 
     fun search(matches: Boolean) {
@@ -191,6 +227,7 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
             if (route != transit.routeQuery()) return@request
             browsingReviewArea = false
             recommended = matches
+            allPlaces = false
             f.screen = "places"
             readCatalog(more = false) { catalog.first(path, f::get) }
         }

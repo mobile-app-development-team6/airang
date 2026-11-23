@@ -57,6 +57,7 @@ import com.airang.app.ui.*
             val transit = o.transit
             LaunchedEffect(transit, transit.revision) { transit.lookup() }
             LaunchedEffect(o) { o.lookupPolicy() }
+            LaunchedEffect(o, o.child) { o.lookupRecommendations() }
             OutingSearchIntro()
             TravelModePicker(transit.mode, enabled = !busy, select = transit::setMode)
             TravelTimePicker(transit.minutes, enabled = !busy, select = transit::setMinutes)
@@ -65,7 +66,8 @@ import com.airang.app.ui.*
                 onQueryChange = transit::edit, onSelect = transit::choose,
                 onRetry = if (transit.canRetry) transit::retry else null, onClear = transit::clear)
             transit.availabilityHint?.let { AText(it, 12, color = AirangColors.Secondary) }
-            if (o.child.isNotBlank()) {
+            // Shown only once the server says it has a place to recommend for this child.
+            if (o.child.isNotBlank() && o.canRecommend == true) {
                 PrimaryButton("우리 가족 장소 추천", { o.search(true) }, enabled = !busy && transit.canSearch,
                     secondary = true, arrow = true)
             }
@@ -90,14 +92,19 @@ import com.airang.app.ui.*
                 LinkButton("직접 방문 기록", { o.visit(false) }, modifier = Modifier.weight(1f),
                     enabled = !busy && o.child.isNotBlank())
             }
+            LinkButton(allPlacesLabel, o::browseAll, Modifier.fillMaxWidth(), enabled = !busy)
         }
         "places" -> {
             val transit = o.transit
-            val origin = transit.selected?.takeUnless { o.browsingReviewArea }
-            val summary = if (o.browsingReviewArea) o.publicReview?.textOrNull("neighborhood").orEmpty()
-                else listOfNotNull(origin?.name, transit.mode.label, "${transit.minutes}분 이내").joinToString(" · ")
+            val origin = transit.selected?.takeUnless { o.browsingReviewArea || o.allPlaces }
+            val summary = when {
+                o.browsingReviewArea -> o.publicReview?.textOrNull("neighborhood").orEmpty()
+                o.allPlaces -> "전체 장소"
+                else -> listOfNotNull(origin?.name, transit.mode.label, "${transit.minutes}분 이내").joinToString(" · ")
+            }
             Intro("같이 가면 더 좋은 곳", when {
                 o.browsingReviewArea -> "후기에 공개된 동네의 장소예요."
+                o.allPlaces -> "이동시간과 상관없이 등록된 장소를 모두 보여드려요."
                 o.recommended -> "아이 연령과 이동 조건에 맞는 장소예요."
                 else -> "선택한 출발지에서 갈 수 있는 곳이에요."
             }, summary)
@@ -107,9 +114,13 @@ import com.airang.app.ui.*
             }
             if (!busy && o.placeError == null && o.places.items?.isEmpty() == true) {
                 Notice("조건에 맞는 장소가 없어요", when (o.places.emptyReason) {
-                    "PLACE_RECOMMENDATION_REVIEW_REQUIRED" -> "장소별 연령·이용 조건을 검토 중이에요. 일반 장소 목록을 확인해주세요."
-                    "PLACE_DATA_NOT_CONFIGURED" -> "서버에 게시된 장소가 없어요. 방문한 곳을 직접 기록할 수 있어요."
-                    else -> if (origin != null) "등록된 나들이 장소 중 이 시간 안에 갈 수 있는 곳이 없어요. 이동시간이나 출발지를 바꿔보세요." else "이 동네에 등록된 장소가 없어요."
+                    "PLACE_RECOMMENDATION_REVIEW_REQUIRED" -> "장소별 연령·이용 조건을 검토 중이에요. 전체 장소에서 찾아보세요."
+                    "PLACE_DATA_NOT_CONFIGURED" -> "아직 등록된 장소가 없어요. 방문한 곳을 직접 기록할 수 있어요."
+                    else -> when {
+                        origin != null -> "등록된 나들이 장소 중 이 시간 안에 갈 수 있는 곳이 없어요. 이동시간이나 출발지를 바꿔보세요."
+                        o.allPlaces -> "아직 등록된 장소가 없어요. 방문한 곳을 직접 기록할 수 있어요."
+                        else -> "이 동네에 등록된 장소가 없어요."
+                    }
                 })
             }
             o.places.items.orEmpty().forEachIndexed { index, place ->
@@ -132,6 +143,13 @@ import com.airang.app.ui.*
             if (o.places.index > 0 || o.places.hasNext)
                 PlacePager(o.places.index, o.places.hasNext && (o.placeError == null || o.canRetryPlaces),
                     !busy, o::previousPage, o::nextPage)
+            // A place whose travel time cannot be worked out never appears in a travel-time list.
+            // Where that list ends, is empty or cannot be read, the whole catalogue is one tap away.
+            if (!busy && !o.browsingReviewArea && !o.allPlaces &&
+                (o.placeError != null || (o.places.items != null && !o.places.hasNext))) {
+                AText("이동시간을 알 수 없는 장소는 이 목록에 나오지 않아요.", 12, color = AirangColors.Secondary)
+                PrimaryButton(allPlacesLabel, o::browseAll, secondary = true, arrow = true)
+            }
             PrimaryButton("조건 바꾸기", o::conditions, enabled = !busy, secondary = true)
         }
         "mine" -> {
@@ -157,5 +175,7 @@ import com.airang.app.ui.*
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, enabled, Role.Checkbox, onValueChange = onChange),
         verticalAlignment = Alignment.CenterVertically) { Checkbox(checked, null, enabled = enabled); AText(label) }
 }
+
+internal const val allPlacesLabel = "이동시간 없이 전체 장소 보기"
 
 internal fun reviewState(s: String) = when (s) { "draft" -> "초안"; "published" -> "게시됨"; "hidden" -> "숨김"; else -> "철회·삭제됨" }
