@@ -36,10 +36,12 @@ it('filters real bundled-station origins through Kakao HTTP, coalesces only with
       expect(init.headers.Authorization).toBe(
         'KakaoAK synthetic-kakao-key-only',
       );
+      calls.push(url.pathname);
+      if (url.pathname.startsWith('/v2/local/search/'))
+        return Response.json({ documents: [] });
       expect(url.searchParams.get('start_x')).toBe('126.963611');
       expect(url.searchParams.get('start_y')).toBe('37.508889');
-      calls.push(url.pathname);
-      if (exhausted)
+      if (exhausted && url.pathname === '/v2/routing/publictraffic')
         return new Response(
           JSON.stringify({ code: -10, msg: 'fixture quota' }),
           { status: 400 },
@@ -115,10 +117,10 @@ it('filters real bundled-station origins through Kakao HTTP, coalesces only with
     }
     expect(calls.filter((path) => path === '/v2/routing/walk')).toHaveLength(4);
     calls.length = 0;
-    const onFoot = await call(
+    const walking =
       plain +
-        '&originLatitude=37.508889&originLongitude=126.963611&travelMode=walk&maxTravelMinutes=30&limit=20',
-    ).expect(200);
+      '&originLatitude=37.508889&originLongitude=126.963611&travelMode=walk&maxTravelMinutes=30&limit=20';
+    const onFoot = await call(walking).expect(200);
     expect(
       onFoot.body.items.map((item) => [item.id, item.estimatedTravelMinutes]),
     ).toEqual([
@@ -140,6 +142,20 @@ it('filters real bundled-station origins through Kakao HTTP, coalesces only with
       200,
     );
     expect(calls).toHaveLength(afterQuota);
+    // Only transit routing is blocked: origin search and the walking list
+    // keep their own budget and still answer.
+    await call('/transit/origins?query=' + encodeURIComponent('흑석')).expect(
+      200,
+    );
+    expect((await call(walking).expect(200)).body.items).toHaveLength(2);
+    expect(calls.slice(afterQuota).sort()).toEqual([
+      '/v2/local/search/address.json',
+      '/v2/local/search/keyword.json',
+      ...Array(6).fill('/v2/routing/walk'),
+    ]);
+    expect((await call(filtered).expect(503)).body.code).toBe(
+      'TRANSIT_QUOTA_EXCEEDED',
+    );
   } finally {
     globalThis.fetch = originalFetch;
     await ctx.close();

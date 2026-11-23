@@ -104,6 +104,13 @@ export function validateEnvironment(env: Environment): Environment {
       1,
       1000,
     ),
+    TRANSIT_SEARCH_DAILY_CALL_LIMIT: integer(
+      env,
+      'TRANSIT_SEARCH_DAILY_CALL_LIMIT',
+      3000,
+      1,
+      100000,
+    ),
     AI_TIMEOUT_MS: aiTimeout,
     AI_REGISTER_TIMEOUT_MS: integer(
       env,
