@@ -44,6 +44,10 @@ services:
       # AI_RETRIES, AI_RETRY_BASE_MS (docs/ai-contract.md), AI_POLL_GRACE_SECONDS, AI_LINK_CHECK_SECONDS
       # (docs/story-jobs.md). TRUST_PROXY stays unset until the number of proxies
       # in front of this service has been checked (docs/free-deployment.md).
+      # Outing travel times (docs/transit-outings.md), also optional with defaults:
+      # TRANSIT_TIMEOUT_MS, TRANSIT_SEARCH_TIMEOUT_MS, TRANSIT_DAILY_CALL_LIMIT
+      # (per routing product), TRANSIT_SEARCH_DAILY_CALL_LIMIT (origin search),
+      # TRANSIT_USER_SEARCHES_PER_MINUTE (filtered list loads per signed-in user).
       - key: PUBLIC_SHARING_ENABLED
         value: 'false'
       - key: SWAGGER_ENABLED
