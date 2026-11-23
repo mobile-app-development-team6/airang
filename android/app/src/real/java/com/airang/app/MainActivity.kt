@@ -36,6 +36,12 @@ class MainActivity : ComponentActivity() {
         acceptGoogleReturn(intent)
     }
 
+    // A Google answer arrives in onNewIntent before this, so only a return without an answer is announced.
+    override fun onResume() {
+        super.onResume()
+        model.appShown()
+    }
+
     private fun acceptGoogleReturn(incoming: Intent) {
         if (incoming.action != Intent.ACTION_VIEW) return
         val link = incoming.dataString

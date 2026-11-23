@@ -21,7 +21,7 @@ internal fun org.json.JSONObject.browserGoogleEnabled() = optBoolean("googleBrow
 
 internal data class AccountUi(val signedIn: Boolean = false, val busy: Boolean = false, val needsLoad: Boolean = true,
     val data: AccountData? = null, val error: String? = null, val form: String? = null, val deletion: String? = null,val options:org.json.JSONObject?=null,val message:String?=null,
-    val googleBusy: Boolean = false, val googleError: String? = null, val resetAllowedAt: Long = 0,
+    val googleBusy: Boolean = false, val googleError: String? = null, val googleWaiting: Boolean = false, val resetAllowedAt: Long = 0,
     val inviteRevision: Int = 0, val familyInput: String = "", val invitePreview: org.json.JSONObject? = null)
 
 internal class HostedAccountModel(
@@ -268,13 +268,56 @@ internal class HostedAccountModel(
     // Reauthorizing an account change requires the same live UI that the user confirmed.
     private var googleLinkPassword: String? = null
     private var pendingGoogleSignup: BrowserProof? = null
+    /** The Google page of the attempt that still waits for its answer, and when it was opened. */
+    private var googlePage: String? = null
+    private var googlePageAt = 0L
+    /** The server keeps an attempt for ten minutes. Past this, showing the page again could not be finished in time. */
+    private val googlePageMillis = 8 * 60_000L
 
     private fun discardGoogleAttempt() {
         val previous = activeGoogleState
         activeGoogleState = null
         googleLinkPassword = null
         pendingGoogleSignup = null
+        googlePage = null
+        if (state.value.googleWaiting) mutable.value = state.value.copy(googleWaiting = false)
         if (previous != null) viewModelScope.launch { browserLogin.clear(previous) }
+    }
+
+    private fun restartGoogle() {
+        discardGoogleAttempt()
+        val feedback = errorText(ApiError(401, "GOOGLE_RESTART_REQUIRED"))
+        mutable.value = state.value.copy(error = feedback, googleError = feedback)
+    }
+
+    /**
+     * The app is in front again. Coming back through the app icon closes the Google page without an answer,
+     * and so does closing the page by hand. Say that the sign-in is unfinished instead of standing there in silence.
+     */
+    fun appShown() {
+        if (googlePage == null || activeGoogleState == null || state.value.busy) return
+        if (android.os.SystemClock.elapsedRealtime() - googlePageAt >= googlePageMillis) restartGoogle()
+        else if (!state.value.googleWaiting) mutable.value = state.value.copy(googleWaiting = true)
+    }
+
+    /** Shows the Google page of the same attempt again. Its state and PKCE values stay as they were issued. */
+    fun reopenGoogle(activity: Activity) {
+        val page = googlePage ?: return
+        if (state.value.busy) return
+        if (android.os.SystemClock.elapsedRealtime() - googlePageAt >= googlePageMillis) return restartGoogle()
+        mutable.value = state.value.copy(googleWaiting = false, error = null, googleError = null, message = null)
+        try { openGoogleBrowser(activity, page) }
+        catch (e: Exception) {
+            discardGoogleAttempt()
+            val feedback = errorText(e)
+            mutable.value = state.value.copy(error = feedback, googleError = feedback)
+        }
+    }
+
+    fun cancelGoogle() {
+        if (state.value.busy || !state.value.googleWaiting) return
+        discardGoogleAttempt()
+        mutable.value = state.value.copy(error = null, googleError = null, message = errorText(ApiError(400, "GOOGLE_CANCELLED")))
     }
 
     fun google(activity: Activity, purpose: String = "login", password: String = "") {
@@ -293,6 +336,8 @@ internal class HostedAccountModel(
             }
             activeGoogleState = launch.state
             googleLinkPassword = password.takeIf { purpose == "link" }
+            googlePage = launch.authorizationUrl
+            googlePageAt = android.os.SystemClock.elapsedRealtime()
             try { openGoogleBrowser(activity, launch.authorizationUrl) }
             catch (e: Exception) {
                 discardGoogleAttempt()
@@ -302,6 +347,11 @@ internal class HostedAccountModel(
     }
 
     fun onGoogleBrowserReturn(result: GoogleBrowserReturn) {
+        // The answer is here: the page has done its work, so there is nothing left to show again or to wait for.
+        if (result.state == activeGoogleState) {
+            googlePage = null
+            if (state.value.googleWaiting) mutable.value = state.value.copy(googleWaiting = false)
+        }
         viewModelScope.launch {
             // A verified link can start a fresh process while reload() is still restoring its session.
             while (true) {
