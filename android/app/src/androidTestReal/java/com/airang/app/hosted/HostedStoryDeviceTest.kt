@@ -53,7 +53,7 @@ class HostedStoryDeviceTest {
             ActivityScenario.launch(MainActivity::class.java).use {
                 click("가족 목소리")
                 waitFor("아직 등록된 목소리가 없어요.")
-                click("돌아가기")
+                compose.onNodeWithTag("story_back").performClick()
                 click("목소리 동화")
                 if (books.isEmpty()) { waitFor("아직 게시된 동화가 없어요"); return@use }
                 click("가족 목소리로 읽어줘")

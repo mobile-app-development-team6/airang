@@ -152,8 +152,6 @@ internal const val devicePlaybackHint = "기기 소리 설정을 확인하고 �
         else ConfirmStory("기기 초안 삭제", "업로드 결과를 확인하지 못했어요. 이 기기의 녹음 초안을 지울까요?", busy, f::cancelUpload)
     }
     if (busy) SkeletonRows()
-    if (f.page == StoryPage.VOICES || f.page == StoryPage.SHELF)
-        PrimaryButton("돌아가기", f::back, enabled = !busy, secondary = true)
 }
 
 @Composable private fun BookSetup(f: HostedStoryFlow, busy: Boolean, my: MyServices) {

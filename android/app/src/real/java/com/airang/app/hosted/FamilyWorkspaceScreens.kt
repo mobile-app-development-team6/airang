@@ -33,7 +33,8 @@ import java.time.LocalDate
         else -> OutingScreens(f, busy)
     }
     if (busy) SkeletonRows()
-    PrimaryButton("돌아가기", f::back, enabled = !busy, secondary = true)
+    // The record detail has the top bar's back arrow. The other pages are drawn under the plain header, without one.
+    if (f.screen != "detail") PrimaryButton("돌아가기", f::back, enabled = !busy, secondary = true)
 }
 
 @Composable internal fun FamilyDraftButtons(f: FamilyWorkspace, enabled: Boolean, resume: (String) -> Unit) {

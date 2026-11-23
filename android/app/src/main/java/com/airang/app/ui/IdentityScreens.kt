@@ -40,8 +40,9 @@ import java.time.format.DateTimeFormatter
             IdentityScreen.SIGNUP -> "가입하고 가족 연결"
             IdentityScreen.RESET -> "재설정 메일 보내기"
             IdentityScreen.CONNECT -> if (s.preview == null) "초대 코드 확인" else "이 가족에 참여하기"
-            IdentityScreen.CHILD -> if (!s.data.canManage) "돌아가기" else if (s.draft.editing) "아이 정보 저장" else "저장하고 다음"
-            IdentityScreen.SUPPLIES -> if (s.data.canManage) "준비물 저장" else "돌아가기"
+            // Someone who cannot edit has nothing to save here; the top bar's arrow is the way back.
+            IdentityScreen.CHILD -> if (!s.data.canManage) null else if (s.draft.editing) "아이 정보 저장" else "저장하고 다음"
+            IdentityScreen.SUPPLIES -> if (s.data.canManage) "준비물 저장" else null
             IdentityScreen.WELCOME -> "AIRANG 시작하기"
             IdentityScreen.FAMILY -> if (s.data.canManage) "함께할 가족 초대" else null
             IdentityScreen.INVITE -> "초대 코드 공유"
@@ -57,14 +58,14 @@ import java.time.format.DateTimeFormatter
                         IdentityScreen.SIGNUP -> vm.register()
                         IdentityScreen.RESET -> vm.reset()
                         IdentityScreen.CONNECT -> if (s.preview == null) vm.previewInvite() else vm.acceptInvite()
-                        IdentityScreen.CHILD -> if (s.data.canManage) vm.saveChild() else vm.back()
-                        IdentityScreen.SUPPLIES -> if (s.data.canManage) vm.saveSupplies() else vm.back()
+                        IdentityScreen.CHILD -> vm.saveChild()
+                        IdentityScreen.SUPPLIES -> vm.saveSupplies()
                         IdentityScreen.WELCOME -> vm.finishSetup()
                         IdentityScreen.FAMILY -> vm.openInvite()
                         IdentityScreen.INVITE -> shareInvite(context, s, vm)
                         IdentityScreen.MAIN -> Unit
                     }
-                }, enabled = s.canSubmit || s.ready && !s.data.canManage && s.screen in setOf(IdentityScreen.CHILD, IdentityScreen.SUPPLIES), loading = s.busy, tag = "identity_primary")
+                }, enabled = s.canSubmit, loading = s.busy, tag = "identity_primary")
             }
         }
     }) {
