@@ -162,7 +162,9 @@ class HostedHomeTabsTest {
         compose.onNodeWithTag("back").performClick()
         click("책장 열기")
         waitFor("아직 게시된 동화가 없어요")
-        click("돌아가기")
+        // The shelf has the top bar's back arrow and no second button for the same thing.
+        compose.onNodeWithText("돌아가기").assertDoesNotExist()
+        compose.onNodeWithTag("story_back").performClick()
         click("장소와 후기 둘러보기")
         waitFor("직접 방문 기록")
         val back = hasTestTag("outing_back") and isEnabled()
