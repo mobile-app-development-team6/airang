@@ -116,7 +116,9 @@ class HostedMessagesTest {
     @Test fun displayHelpersReadLikeTheRestOfTheApp() {
         assertEquals("2022년 11월 22일생", birthLabel("2022-11-22"))
         assertEquals("미정", birthLabel("미정"))
-        assertEquals("AIRANG 자체 조사 · 2026-11-18", placeSourceLabel("AIRANG Dongjak research 2026-11-18"))
+        val today = java.time.LocalDate.of(2026, 11, 23)
+        assertEquals("AIRANG 자체 조사 · 11월 18일", placeSourceLabel("AIRANG Dongjak research 2026-11-18", today))
+        assertEquals("AIRANG 자체 조사 · 2026년 11월 18일", placeSourceLabel("AIRANG Dongjak research 2026-11-18", today.plusYears(1)))
         assertEquals("동작구청", placeSourceLabel("동작구청"))
         assertNull(placeSourceLabel(null))
         assertTrue("되돌릴 수 없어요" in confirmDetail("준비물 삭제"))

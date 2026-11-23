@@ -126,7 +126,7 @@ private fun dateOf(epoch: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(
     photos: @Composable () -> Unit) {
     Feature(r.title, "${dateOf(r.createdAt, zone).format(DateTimeFormatter.ofPattern("yyyy.MM.dd"))} · ${r.authorName.withParticle("과", "와")} ${r.childName}", if (r.kind == "동화") "book" else if (r.kind == "나들이") "pin" else playIcon, 88.dp, assetFile = when (r.kind) { "동화" -> "auth_book_88"; "나들이" -> "outing_pin_88"; else -> null })
     if (r.kind != "기억") Choices(if (r.kind == "나들이") listOf("나들이", r.reaction) else listOf(activityDurationLabel(r.durationSeconds), r.reaction), null)
-    if (r.kind == "나들이" && r.visitedOn.isNotBlank()) Notice("방문 기억", "방문일 · ${r.visitedOn}\n유모차 경험 · ${r.strollerExperience.ifBlank { "기록 없음" }}")
+    if (r.kind == "나들이" && r.visitedOn.isNotBlank()) Notice("방문 기억", "방문일 · ${dayLabel(r.visitedOn)}\n유모차 경험 · ${r.strollerExperience.ifBlank { "기록 없음" }}")
     Notice("기억할 한 줄", r.memo.ifBlank { "한 줄 대신 함께한 마음을 남겼어요." })
     photos()
     if (r.kind != "기억") Notice("우리의 작은 이야기", TemplateStoryProvider().summarize(r))
