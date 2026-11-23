@@ -67,7 +67,7 @@ internal val outingDetailRoutes = mapOf("place" to OutingScreen.PLACE, "visit" t
     OutingDetailFrame(screen, busy, error, back, footer = {
         footer?.let { (label, action) ->
             val confirmed = !canPublish || (consent && (preview?.optInt("selectedImageCount") == 0 || imageConsent))
-            OutingFooter(label, !busy && confirmed && (route != "place" || o.child.isNotBlank()), action)
+            OutingFooter(label, !busy && confirmed && (route != "place" || o.child.isNotBlank()), action = action)
         }
         if (route == "community") tabs()
     }) {
@@ -158,8 +158,10 @@ internal val outingDetailRoutes = mapOf("place" to OutingScreen.PLACE, "visit" t
     }
 }
 
-@Composable private fun OutingFooter(label: String, enabled: Boolean, action: () -> Unit) {
-    Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp)) {
+@Composable private fun OutingFooter(label: String, enabled: Boolean, hint: String? = null, action: () -> Unit) {
+    Column(Modifier.fillMaxWidth().background(AirangColors.Surface).padding(horizontal = 24.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        MissingHint(hint)
         PrimaryButton(label, action, enabled = enabled, tag = "outing_primary")
     }
 }
@@ -214,7 +216,14 @@ internal fun placeSourceLabel(source: String?, today: LocalDate = LocalDate.now(
         val valid = !busy && (draft.pendingCreate != null || (f.family.children.any { it.id == fields.child } && fields.title.isNotBlank() && LocalDate.parse(fields.day) <= today &&
             (birthOf(f.family, fields.child)?.let { LocalDate.parse(fields.day) >= it } ?: true) &&
             fields.minutes.toIntOrNull() in 1..1440 && fields.reaction in PlayDraft.reactions))
-        OutingFooter("가족 기록에 저장", valid) {
+        // The button stays grey until the visit can be saved; this line names what it is waiting for.
+        val missing = if (busy || draft.pendingCreate != null) emptyList() else buildList {
+            if (o.place == null && fields.title.isBlank()) add("방문 장소")
+            if (f.family.children.none { it.id == fields.child }) add("함께 간 아이")
+            if (fields.reaction !in PlayDraft.reactions) add("가족의 반응")
+            if (fields.minutes.toIntOrNull() !in 1..1440) add("방문 시간")
+        }
+        OutingFooter("가족 기록에 저장", valid, missingHint(missing)) {
             o.saveVisit(fields.title.trim(), fields.minutes.toInt() * 60, fields.reaction, fields.memo, fields.area.trim(),
                 LocalDate.parse(fields.day), photo, draft.key)
         }
@@ -230,7 +239,9 @@ internal fun placeSourceLabel(source: String?, today: LocalDate = LocalDate.now(
                 if (f.family.children.size > 1 || f.family.children.none { it.id == fields.child }) f.family.children.forEach { c ->
                     PrimaryButton(c.name, { f.changeEntry { it.copy(child = c.id) } }, enabled = editable, secondary = fields.child != c.id, arrow = false)
                 }
-                AirangField("방문 시간(분)", fields.minutes, { text -> f.changeEntry { it.copy(minutes = text.filter(Char::isDigit).take(4)) } }, "1~1440분", numeric = true, enabled = editable)
+                AirangField("방문 시간(분) · 필수", fields.minutes, { text -> f.changeEntry { it.copy(minutes = text.filter(Char::isDigit).take(4)) } },
+                    "머문 시간을 1~1440분 사이로 적어주세요.", numeric = true, enabled = editable,
+                    error = fields.minutes.isNotEmpty() && fields.minutes.toIntOrNull() !in 1..1440, tag = "방문 시간(분)")
             }, photo = {
                 PrimaryButton("사진 추가 · 선택", {
                     try { picker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) }

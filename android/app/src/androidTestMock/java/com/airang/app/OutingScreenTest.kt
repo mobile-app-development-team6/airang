@@ -81,7 +81,8 @@ class OutingScreenTest {
     @Test fun homeToRecommendationVisitPreviewAndFamilyRecords() {
         start();shot("OT-01");primary();screen("OT-02");shot("OT-02");click("이 장소 자세히 보기");screen("OT-03");shot("OT-03")
         click("가족과 함께 찜하기");idle();primary();screen("OT-04");compose.onNodeWithTag("outing_primary").assertIsNotEnabled()
-        click("좋았어요");compose.onNodeWithTag("outing_memo").performScrollTo().performTextInput("가족만 보는 지우의 메모");hideKeyboard();shot("OT-04")
+        compose.onNodeWithTag("missing_hint").assertTextEquals("우리 가족에게 어땠는지 고르면 저장할 수 있어요.")
+        click("좋았어요");compose.onNodeWithTag("missing_hint").assertDoesNotExist();compose.onNodeWithTag("outing_memo").performScrollTo().performTextInput("가족만 보는 지우의 메모");hideKeyboard();shot("OT-04")
         primary();screen("SH-01");shot("SH-01")
         // Keeping the visit in the family is the main button; sharing is the smaller choice above it.
         compose.onNodeWithTag("outing_primary").assert(hasText("우리 가족만 간직할게요"))

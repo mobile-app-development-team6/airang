@@ -50,7 +50,7 @@ data class OutingDraft(val id: String = UUID.randomUUID().toString(), val placeI
     fun error(today: LocalDate = LocalDate.now()): String? = when {
         runCatching { LocalDate.parse(visitedOn) }.getOrNull() == null -> "방문일을 YYYY-MM-DD 형식으로 입력해주세요."
         LocalDate.parse(visitedOn) > today -> "실제로 다녀온 날을 선택해주세요. 미래 날짜는 저장할 수 없어요."
-        reaction !in reactions -> "방문 반응을 골라주세요."
+        reaction !in reactions -> "우리 가족에게 어땠는지 고르면 저장할 수 있어요."
         memo.length > 200 -> "메모는 200자까지 남길 수 있어요."
         stroller !in strollerExperiences -> "유모차 경험을 확인해주세요."
         else -> null

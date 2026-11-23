@@ -274,10 +274,10 @@ internal const val devicePlaybackHint = "기기 소리 설정을 확인하고 �
                     error = "기기 설정 → 앱 → AIRANG → 권한에서 마이크를 허용해 주세요."
                 }
             }, enabled = !busy, secondary = true)
-            if (isVoice) PrimaryButton("녹음 파일 업로드 (WAV)", {
+            if (isVoice) PrimaryButton("녹음해 둔 파일 올리기", {
                 voicePicker.launch(arrayOf("audio/wav", "audio/x-wav", "audio/wave", "audio/*", "application/octet-stream"))
             }, secondary = true, enabled = !busy && recorder.destination == null && !loadingFile, loading = loadingFile)
-            if (isVoice) AText("파일은 16비트 모노 PCM WAV, 60초~2분, 12MB 이하를 지원해요.", 12)
+            if (isVoice) AText("1분에서 2분 길이의 WAV 파일(모노·16비트, 12MB 이하)을 올릴 수 있어요.", 12)
             else AText("1초에서 2분까지 녹음할 수 있어요.", 12)
         }
         val audio = saved

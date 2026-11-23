@@ -66,7 +66,7 @@ internal class HostedPlayRepository(private val api: HostedApi, family: String) 
     suspend fun weeklyCounts(): String {
         val report = JSONObject(api.request("GET", "$familyPath/weekly-report"))
         val counts = report.getJSONObject("byKind")
-        return "놀이 ${counts.getInt("play")}번 · 동화 ${counts.getInt("story")}편 · 소중한 추억 ${report.getInt("activityCount")}개"
+        return "놀이 ${counts.getInt("play")}번 · 동화 ${counts.getInt("story")}편 · 전체 기록 ${report.getInt("activityCount")}개"
     }
 
     suspend fun delete(record: ServerActivity) {

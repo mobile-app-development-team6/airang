@@ -43,7 +43,7 @@ private fun dateOf(epoch: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(
     val weekly = weeklyRecords(s.records)
     RecordListContent(s.records.filter { s.recordFilter == "전체" || it.kind == s.recordFilter }, s.recordFilter,
         "${s.childName}와 우리 가족", s.recordsLoading, s.recordsError,
-        "놀이 ${weekly.count { it.kind == "놀이" }}번 · 동화 ${weekly.count { it.kind == "동화" }}편 · 소중한 추억 ${weekly.size}개",
+        "놀이 ${weekly.count { it.kind == "놀이" }}번 · 동화 ${weekly.count { it.kind == "동화" }}편 · 전체 기록 ${weekly.size}개",
         "기기 저장", ZoneId.systemDefault(), { PlayCatalog.find(it)?.icon ?: "play" }, vm::loadRecords, vm::filter, vm::openRecord,
         vm::openConditions, { vm.openExtra(Screen.MEMORY) }, { vm.openExtra(Screen.REPORT) }, onFindOutings)
 }
@@ -82,10 +82,22 @@ private fun dateOf(epoch: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(
         AText((if (date == LocalDate.now(zone)) "오늘 · " else "") + date.format(DateTimeFormatter.ofPattern("M월 d일")), 12, true)
         records.forEach { r ->
             key(r.id) {
-                ContentRow(r.title, if (r.memo.isBlank()) "함께한 순간을 남겼어요." else "“${r.memo}”",
+                ContentRow(r.title, if (r.memo.isBlank()) recordSummary(r) else "“${r.memo}”",
                     if (r.kind == "기억") "${r.authorName} · 가족 기억" else "${r.authorName} · ${if (r.kind == "나들이") "방문 기록" else activityDurationLabel(r.durationSeconds)} · ${r.reaction} · $storage", if (r.kind == "동화") "book" else if (r.kind == "나들이") "pin" else playIcon(r.playId), if (loading) null else ({ onOpen(r.id) }))
             }
         }
+    }
+}
+
+/** What a record without a memo says about itself: who it was with and what kind of time it was. */
+internal fun recordSummary(r: ActivityRecord): String {
+    val child = r.childName.trim().takeIf { it.isNotEmpty() }?.withParticle("과", "와")
+    val together = child?.let { "$it 함께 " } ?: "함께 "
+    return when (r.kind) {
+        "놀이" -> if (r.durationSeconds > 0) "$together${activityDurationLabel(r.durationSeconds)} 동안 놀았어요." else "${together}놀았어요."
+        "동화" -> "${together}끝까지 들었어요."
+        "나들이" -> "${together}다녀왔어요."
+        else -> "함께한 순간을 남겼어요."
     }
 }
 

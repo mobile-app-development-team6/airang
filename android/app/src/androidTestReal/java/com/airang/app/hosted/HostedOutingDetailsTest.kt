@@ -210,8 +210,15 @@ class HostedOutingDetailsTest {
         shot("OT-03")
         click("다녀왔어요 · 기록 남기기")
         compose.onNodeWithTag("outing_primary").assertIsNotEnabled()
+        // The grey button is not a dead end: the form marks what is required and names what is still missing.
+        compose.onNodeWithText("방문 시간(분) · 필수").assertExists()
+        compose.onNodeWithText("우리 가족에게 어땠나요? · 필수").assertExists()
+        compose.onNodeWithTag("missing_hint").assertTextEquals("가족의 반응, 방문 시간을 남기면 저장할 수 있어요.")
         field("방문 시간(분)", "12")
+        compose.onNodeWithTag("missing_hint").assertTextEquals("가족의 반응을 남기면 저장할 수 있어요.")
         click("즐거워요")
+        compose.onNodeWithTag("missing_hint").assertDoesNotExist()
+        compose.onNodeWithTag("outing_primary").assertIsEnabled()
         field("outing_memo", "가족 전용 메모")
         shot("OT-04")
         failVisit = true

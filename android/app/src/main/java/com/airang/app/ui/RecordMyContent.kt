@@ -86,15 +86,17 @@ import java.time.format.DateTimeFormatter
 @Composable internal fun MyOverview(name: String, family: String, memberCount: String, child: String,
     supplies: String, voice: String, enabled: Boolean, profile: () -> Unit, household: () -> Unit,
     children: () -> Unit, materials: () -> Unit, voices: () -> Unit, favorites: () -> Unit, settings: () -> Unit) {
+    // Every row here opens a page, so every row ends with the arrow, whatever its value says.
+    fun opens(value: String) = if (value.endsWith("›")) value else "$value ›".trim()
     Feature(name, family, "user", 64.dp, assetFile = "my_profile")
     WhiteCard(padding = 0.dp) {
         MyRow("내 프로필", "›", enabled, profile)
-        MyRow("우리 가족", memberCount, enabled, household)
-        MyRow("아이 프로필", child, enabled, children)
-        MyRow("우리 집 준비물", supplies, enabled, materials)
+        MyRow("우리 가족", opens(memberCount), enabled, household)
+        MyRow("아이 프로필", opens(child), enabled, children)
+        MyRow("우리 집 준비물", opens(supplies), enabled, materials)
     }
     WhiteCard(padding = 0.dp) {
-        MyRow("내 목소리", voice, enabled, voices)
+        MyRow("내 목소리", opens(voice), enabled, voices)
         MyRow("찜 목록", "›", enabled, favorites)
         MyRow("앱 설정", "›", enabled, settings)
     }
@@ -155,12 +157,20 @@ import java.time.format.DateTimeFormatter
             Box(Modifier.size(56.dp).background(AirangColors.Soft, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
                 SvgAsset(art, 40.dp)
             }
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 AText(title, 16, true)
-                AText(description, 12)
-                if (detail != null) AText(label, 12, color = AirangColors.Primary)
+                AText(description, 12, color = AirangColors.Secondary)
             }
         }
-        if (remove != null) TextButton(onClick = remove, enabled = enabled) { AText("찜 해제", 12, color = AirangColors.Primary) }
+        // One row of actions under the content: opening it on the left, taking it off the list quietly on the right.
+        if (detail != null || remove != null) Row(Modifier.fillMaxWidth().heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (detail != null) {
+                AText(label, 12, true, if (enabled) AirangColors.Primary else AirangColors.Muted)
+                Spacer(Modifier.width(4.dp))
+                SvgAsset("hm01_icon_chevron", 12.dp)
+            }
+            Spacer(Modifier.weight(1f))
+            if (remove != null) TextButton(onClick = remove, enabled = enabled) { AText("찜 해제", 12, color = AirangColors.Secondary) }
+        }
     }
 }

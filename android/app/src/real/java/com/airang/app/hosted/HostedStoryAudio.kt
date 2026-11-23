@@ -65,7 +65,7 @@ internal object StoryWav {
     }
 
     internal fun validateVoice(bytes: ByteArray): ByteArray {
-        fun invalid(): Nothing = throw InvalidVoiceFile("16비트 모노 PCM WAV 파일을 선택해주세요.")
+        fun invalid(): Nothing = throw InvalidVoiceFile("이 파일은 사용할 수 없어요. 모노·16비트로 저장한 WAV 파일을 골라주세요.")
         if (bytes.size < 44 || bytes.size > maxBytes || String(bytes, 0, 4, Charsets.US_ASCII) != "RIFF" ||
             String(bytes, 8, 4, Charsets.US_ASCII) != "WAVE") invalid()
         val wav = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
