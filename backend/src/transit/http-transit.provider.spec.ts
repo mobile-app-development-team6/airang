@@ -18,7 +18,21 @@ const route = (totalTime: number, type = 'BUS', walkTime = 120) => ({
   steps: [{ properties: { type: 'WALKING', time: walkTime } }],
 });
 const paths = (...routes: unknown[]) => ({ status: 'OK', routes });
+const walked = (totalTime: number) => ({
+  status: 'OK',
+  route: { properties: { totalTime } },
+});
 const signal = () => new AbortController().signal;
+/** Answers each Kakao product by the last segment of its path. */
+function kakao(products: Record<string, () => Response>) {
+  const fetcher = vi.fn(async (url: URL) => {
+    const answer = products[url.pathname.split('/').at(-1)!];
+    if (!answer) throw new Error(`unexpected call to ${url.pathname}`);
+    return answer();
+  });
+  vi.stubGlobal('fetch', fetcher);
+  return fetcher;
+}
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -71,25 +85,113 @@ describe('Bundled station selection and Kakao Map transit contract', () => {
       await provider().shortestSeconds(origin, destination, signal()),
     ).toBe(1801);
   });
-  it.each(['NO_RESULTS', 'STARTNODES_NULL', 'ENDNODES_NULL', 'EQUAL_POINTS'])(
-    'handles explicit %s as no usable transit route, never a fabricated zero-minute route',
+  it.each(['NO_RESULTS', 'STARTNODES_NULL', 'ENDNODES_NULL'])(
+    'asks the walking route when transit answers %s, and keeps no route when walking has none either',
     async (status) => {
-      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ status })));
+      const fetcher = kakao({
+        publictraffic: () => json({ status }),
+        walk: vi
+          .fn()
+          .mockReturnValueOnce(json(walked(420)))
+          .mockReturnValueOnce(json({ status: 'ROUTE_RESULT_NOT_FOUND' })),
+      });
+      const p = provider();
+      expect(await p.shortestSeconds(origin, destination, signal())).toBe(420);
+      expect(await p.shortestSeconds(origin, destination, signal())).toBeNull();
+      expect(fetcher.mock.calls.map(([url]) => (url as URL).pathname)).toEqual([
+        '/v2/routing/publictraffic',
+        '/v2/routing/walk',
+        '/v2/routing/publictraffic',
+        '/v2/routing/walk',
+      ]);
+      const walk = fetcher.mock.calls[1]![0] as URL;
+      expect(Object.fromEntries(walk.searchParams)).toMatchObject({
+        start_x: '126.97',
+        start_y: '37.5',
+        end_x: '126.98',
+        end_y: '37.51',
+      });
+    },
+  );
+  it('uses the walking time when transit lists no bus or subway route, and never for a usable one', async () => {
+    const fetcher = kakao({
+      publictraffic: vi
+        .fn()
+        .mockReturnValueOnce(json(paths(route(20, 'AIRPLANE'))))
+        .mockReturnValueOnce(json(paths()))
+        .mockReturnValueOnce(json(paths(route(1900)))),
+      walk: () => json(walked(600)),
+    });
+    const p = provider();
+    expect(await p.shortestSeconds(origin, destination, signal())).toBe(600);
+    expect(await p.shortestSeconds(origin, destination, signal())).toBe(600);
+    expect(await p.shortestSeconds(origin, destination, signal())).toBe(1900);
+    expect(fetcher).toHaveBeenCalledTimes(5);
+  });
+  it('does not ask the walking route for a place too far to walk within any filter', async () => {
+    const fetcher = kakao({
+      publictraffic: () => json({ status: 'NO_RESULTS' }),
+    });
+    expect(
+      await provider().shortestSeconds(
+        origin,
+        { longitude: 127.09, latitude: 37.5 },
+        signal(),
+      ),
+    ).toBeNull();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+  it('keeps the place without a route when the walking lookup fails, and fails only for a caller that gave up', async () => {
+    kakao({
+      publictraffic: () => json({ status: 'NO_RESULTS' }),
+      walk: () => json({ status: 'INVALID_REQUEST' }),
+    });
+    expect(
+      await provider().shortestSeconds(origin, destination, signal()),
+    ).toBeNull();
+    const caller = new AbortController();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: URL, init: RequestInit) =>
+        url.pathname.endsWith('/walk')
+          ? new Promise((_resolve, reject) => {
+              init.signal!.addEventListener('abort', () => reject(new Error()));
+              caller.abort();
+            })
+          : Promise.resolve(json({ status: 'NO_RESULTS' })),
+      ),
+    );
+    await expect(
+      provider().shortestSeconds(origin, destination, caller.signal),
+    ).rejects.toMatchObject({ response: { code: 'TRANSIT_UNAVAILABLE' } });
+  });
+  it('counts a same-point answer as zero seconds in every mode without a second call', async () => {
+    const fetcher = kakao({
+      publictraffic: () => json({ status: 'EQUAL_POINTS' }),
+      walk: () => json({ status: 'SAME_POINT' }),
+      directions: () => json({ routes: [{ result_code: 104 }] }),
+    });
+    const p = provider();
+    for (const mode of ['transit', 'walk', 'car'] as const)
+      expect(await p.shortestSeconds(origin, origin, signal(), mode)).toBe(0);
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+  it.each([
+    ['walk', { status: 'START_LINK_NOT_FOUND' }],
+    ['walk', { status: 'END_LINK_NOT_FOUND' }],
+    ['walk', { status: 'TOO_FAR_AWAY' }],
+    ['car', { routes: [{ result_code: 1 }] }],
+    ['car', { routes: [{ result_code: 102 }] }],
+    ['car', { routes: [{ result_code: 103 }] }],
+  ] as const)(
+    'keeps a %s answer without a road or path as no route, not zero: %j',
+    async (mode, body) => {
+      kakao({ walk: () => json(body), directions: () => json(body) });
       expect(
-        await provider().shortestSeconds(origin, destination, signal()),
+        await provider().shortestSeconds(origin, destination, signal(), mode),
       ).toBeNull();
     },
   );
-  it('accepts an empty route list and excludes non-local transport', async () => {
-    const fetcher = vi
-      .fn()
-      .mockResolvedValueOnce(json(paths(route(20, 'AIRPLANE'))))
-      .mockResolvedValueOnce(json(paths()));
-    vi.stubGlobal('fetch', fetcher);
-    const p = provider();
-    expect(await p.shortestSeconds(origin, destination, signal())).toBeNull();
-    expect(await p.shortestSeconds(origin, destination, signal())).toBeNull();
-  });
   it.each([
     paths({ properties: { type: 'BUS', totalTime: '1800' } }),
     paths(route(-1)),
@@ -129,17 +231,19 @@ describe('Bundled station selection and Kakao Map transit contract', () => {
     },
   );
   it('never reuses a previous request result, including no-path results', async () => {
-    const fetcher = vi
-      .fn()
-      .mockResolvedValueOnce(json(paths(route(1800))))
-      .mockResolvedValueOnce(json({ status: 'NO_RESULTS' }))
-      .mockResolvedValueOnce(json(paths(route(1900))));
-    vi.stubGlobal('fetch', fetcher);
+    const fetcher = kakao({
+      publictraffic: vi
+        .fn()
+        .mockReturnValueOnce(json(paths(route(1800))))
+        .mockReturnValueOnce(json({ status: 'NO_RESULTS' }))
+        .mockReturnValueOnce(json(paths(route(1900)))),
+      walk: () => json({ status: 'ROUTE_RESULT_NOT_FOUND' }),
+    });
     const p = provider();
     expect(await p.shortestSeconds(origin, destination, signal())).toBe(1800);
     expect(await p.shortestSeconds(origin, destination, signal())).toBeNull();
     expect(await p.shortestSeconds(origin, destination, signal())).toBe(1900);
-    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(fetcher).toHaveBeenCalledTimes(4);
   });
   it('reserves a bounded budget atomically under concurrent calls and resets at Korean midnight', async () => {
     vi.useFakeTimers();

@@ -510,7 +510,7 @@ export const responseSchemas: Record<string, SchemaObject> = {
       details: ref('PlaceDetails'),
       estimatedTravelMinutes: nullable(
         integer(
-          '선택한 출발 위치·이동수단 기준 예상 이동시간(분 단위 올림). 이동 필터를 생략하면 null',
+          '선택한 출발 위치·이동수단 기준 예상 이동시간(분 단위 올림). 출발지와 같은 지점은 0. 이동 필터를 생략하면 null',
           30,
         ),
       ),
