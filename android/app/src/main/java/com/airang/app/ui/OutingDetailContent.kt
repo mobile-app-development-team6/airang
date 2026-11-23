@@ -60,11 +60,16 @@ import java.time.LocalDate
     AText("먼저 우리 가족에게만 저장해요. 공개 후기는 별도로 선택해요.", 12, color = AirangColors.Secondary)
 }
 
-@Composable internal fun SavedVisitContent(place: String, explanation: String, enabled: Boolean, records: () -> Unit) {
+/**
+ * Keeping the visit in the family is the screen's main button, in the footer. Sharing is the smaller choice here,
+ * and [share] is null where nothing can be shared: the screen then only confirms the saved visit.
+ */
+@Composable internal fun SavedVisitContent(place: String, explanation: String, enabled: Boolean, share: (() -> Unit)?) {
     Feature("우리 가족의 추억에\n잘 담았어요", "$place · 나들이 기록 저장 완료", "record", 88.dp, celebrate = true, assetFile = "outing_record_88")
+    if (share == null) return
     Notice("다른 부모에게도 알려줄까요?", explanation)
     ContentRow("공유할 수 있는 내용", "장소 · 연령대 · 짧은 후기", "사진은 자동으로 첨부하지 않아요.", "pin", illustrationFile = "outing_pin_40")
-    PrimaryButton("우리 가족만 간직할게요", records, enabled = enabled, secondary = true)
+    PrimaryButton("공유할 내용 고르기", share, enabled = enabled, secondary = true, arrow = true)
 }
 
 @Composable internal fun ShareContent(subtitle: String, title: String, author: String, detail: String, content: @Composable () -> Unit) {

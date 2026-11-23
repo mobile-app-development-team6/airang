@@ -111,8 +111,9 @@ class HostedHomeTabsTest {
 
     private fun openFamilyOutingRecords() {
         click("주말 나들이")
-        click("부모들의 후기")
-        click("우리 가족 나들이 기록 보기")
+        // Public sharing is switched off on this server: the card offers the family's own records, not reviews.
+        click("우리 가족 나들이 기록")
+        compose.onNodeWithText("부모들의 후기").assertDoesNotExist()
     }
 
     @Test fun outingFeedShowsOnlyFamilyVisitsFromMixedRecords() {

@@ -139,7 +139,7 @@ import java.time.LocalDate
                     }
                 })
         }
-        OutingScreen.SAVED -> SavedVisitContent(p?.title.orEmpty(), "공유할 내용만 따로 골라보세요. 지금은 미리보기만 제공해요.", !s.busy, records)
+        OutingScreen.SAVED -> SavedVisitContent(p?.title.orEmpty(), "공유할 내용만 따로 골라보세요. 지금은 미리보기만 제공해요.", !s.busy, vm::openPreview)
         OutingScreen.PREVIEW -> r.preview?.let { preview ->
             ShareContent("공유 화면 미리보기 · 실제로 게시되지 않아요.", p?.title.orEmpty(),
                 "${preview.nickname} · ${preview.neighborhood} · ${preview.ageBand}", "${preview.reaction} · 나들이") {
@@ -189,7 +189,7 @@ import java.time.LocalDate
         OutingScreen.CONDITIONS -> "우리 가족 장소 찾기" to { vm.search() }
         OutingScreen.PLACE -> if(s.place!=null) "다녀왔어요 · 기록 남기기" to vm::beginMemory else null
         OutingScreen.MEMORY -> "가족 기록에 저장" to vm::saveMemory
-        OutingScreen.SAVED -> "공유할 내용 고르기" to vm::openPreview
+        OutingScreen.SAVED -> "우리 가족만 간직할게요" to records
         OutingScreen.PREVIEW -> "미리보기 닫기" to records
         OutingScreen.REVIEW -> s.review?.let { review -> "이 장소 살펴보기" to { vm.openPlace(review.placeId,OutingScreen.REVIEW) } }
         else -> null

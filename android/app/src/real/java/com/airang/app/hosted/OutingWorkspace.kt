@@ -245,7 +245,20 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
         if (photoUri.isNotEmpty()) body.put("photoMediaIds", JSONArray().put(f.visitPhoto(photoUri, photoKey)))
         f.record = f.createEntry("${f.familyPath}/outings", body, photoKey)
         f.finishEntry()
+        // The next screen offers sharing only where the server allows it.
+        lookupPolicy()
         f.screen = "outingSaved"
+    }
+
+    /**
+     * Whether the server lets reviews be published, read once so screens do not lead to a feature that is switched off.
+     * A failed read leaves it unknown and never fails the action around it; the reviews screen asks again when opened.
+     */
+    suspend fun lookupPolicy() {
+        if (policy != null) return
+        try { policy = f.get("${f.familyPath}/review-policy").getBoolean("enabled") }
+        catch (e: CancellationException) { throw e }
+        catch (_: Exception) { }
     }
     private fun feedQuery(area: String, age: String) = buildString {
         append("public/reviews?limit=20")

@@ -82,7 +82,10 @@ class OutingScreenTest {
         start();shot("OT-01");primary();screen("OT-02");shot("OT-02");click("이 장소 자세히 보기");screen("OT-03");shot("OT-03")
         click("가족과 함께 찜하기");idle();primary();screen("OT-04");compose.onNodeWithTag("outing_primary").assertIsNotEnabled()
         click("좋았어요");compose.onNodeWithTag("outing_memo").performScrollTo().performTextInput("가족만 보는 지우의 메모");hideKeyboard();shot("OT-04")
-        primary();screen("SH-01");shot("SH-01");primary();screen("SH-02")
+        primary();screen("SH-01");shot("SH-01")
+        // Keeping the visit in the family is the main button; sharing is the smaller choice above it.
+        compose.onNodeWithTag("outing_primary").assert(hasText("우리 가족만 간직할게요"))
+        click("공유할 내용 고르기");screen("SH-02")
         compose.onNodeWithTag("outing_public_body").assertTextEquals("")
         compose.onNodeWithText("가족만 보는 지우의 메모").assertDoesNotExist()
         compose.onNodeWithTag("outing_public_body").performScrollTo().performTextInput("공개 미리보기 문장");hideKeyboard();shot("SH-02");primary();screen("RC-01")

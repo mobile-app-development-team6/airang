@@ -23,7 +23,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import com.airang.app.ui.*
 
-@Composable internal fun HostedOutingSearch(desk: FamilyWorkspace, busy: Boolean, error: String?, tabs: @Composable () -> Unit) {
+@Composable internal fun HostedOutingSearch(desk: FamilyWorkspace, busy: Boolean, error: String?,
+    outingRecords: (() -> Unit)? = null, tabs: @Composable () -> Unit) {
     val conditions = desk.screen == "outingConditions"
     val screen = if (conditions) OutingScreen.CONDITIONS else OutingScreen.RESULTS
     val leave = leaveAction(busy, desk::back)
@@ -41,7 +42,7 @@ import com.airang.app.ui.*
                     .padding(horizontal = 24.dp).padding(top = 12.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     error?.let { Notice("확인해주세요", it) }
-                    OutingScreens(desk, busy)
+                    OutingScreens(desk, busy, outingRecords)
                     if (busy) SkeletonRows()
                 }
             }
@@ -49,12 +50,13 @@ import com.airang.app.ui.*
     }
 }
 
-@Composable internal fun OutingScreens(f: FamilyWorkspace, busy: Boolean) {
+@Composable internal fun OutingScreens(f: FamilyWorkspace, busy: Boolean, outingRecords: (() -> Unit)? = null) {
     val o = f.outings
     when (f.screen) {
         "outingConditions" -> {
             val transit = o.transit
             LaunchedEffect(transit, transit.revision) { transit.lookup() }
+            LaunchedEffect(o) { o.lookupPolicy() }
             OutingSearchIntro()
             TravelModePicker(transit.mode, enabled = !busy, select = transit::setMode)
             TravelTimePicker(transit.minutes, enabled = !busy, select = transit::setMinutes)
@@ -67,12 +69,17 @@ import com.airang.app.ui.*
                 PrimaryButton("우리 가족 장소 추천", { o.search(true) }, enabled = !busy && transit.canSearch,
                     secondary = true, arrow = true)
             }
-            WhiteCard(onClick = if (busy) null else o::community) {
+            // With public sharing switched off on the server, reviews are not offered as something to open.
+            // The card then leads to what the family can use: its own outing records.
+            val reviewsOff = o.policy == false
+            if (reviewsOff && outingRecords == null) AText("부모들의 후기는 준비 중이에요.", 12, color = AirangColors.Secondary)
+            else WhiteCard(onClick = if (busy) null else if (reviewsOff) outingRecords else o::community) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     SvgAsset("story_record_40", 40.dp)
                     Column(Modifier.weight(1f)) {
-                        AText("부모들의 후기", 14, true)
-                        AText("다른 가족이 다녀온 곳을 둘러봐요.", 12, color = AirangColors.Secondary)
+                        AText(if (reviewsOff) "우리 가족 나들이 기록" else "부모들의 후기", 14, true)
+                        AText(if (reviewsOff) "다녀온 곳을 다시 볼 수 있어요. 부모들의 후기는 준비 중이에요."
+                            else "다른 가족이 다녀온 곳을 둘러봐요.", 12, color = AirangColors.Secondary)
                     }
                     SvgAsset("hm01_icon_chevron", 14.dp)
                 }
