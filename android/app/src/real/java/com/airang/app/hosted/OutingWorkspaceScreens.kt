@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.airang.app.domain.OutingScreen
 import com.airang.app.domain.travelLimitLabel
+import com.airang.app.domain.travelTimeLabel
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -128,7 +129,7 @@ import com.airang.app.ui.*
                 val title = place.getString("title")
                 val area = place.textOrNull("neighborhood") ?: place.optString("description")
                 val minutes = (place.opt("estimatedTravelMinutes") as? Number)?.toInt()
-                val travel = minutes?.takeIf { origin != null }?.let { "${transit.mode.label} 약 ${it}분" }
+                val travel = minutes?.takeIf { origin != null }?.let { travelTimeLabel(transit.mode.label, it) }
                 val open = { if (!busy) o.detail(place.getString("id")) }
                 if (index == 0) {
                     val subtitle = listOfNotNull(travel, area.takeIf { it.isNotBlank() }).joinToString(" · ")
