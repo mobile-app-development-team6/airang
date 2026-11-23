@@ -4,7 +4,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.foundation.layout.height
 import androidx.compose.ui.test.*
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import com.airang.app.domain.OutingTravelMode
@@ -319,6 +321,26 @@ class HostedPlaceAreasTest {
         // The large first card with its own button is the nearest place.
         compose.onNodeWithText("대중교통 약 42분 · 상도동").assertIsDisplayed()
         compose.onNodeWithText("이 장소 자세히 보기").assertIsDisplayed()
+    }
+
+    @Test fun originSuggestionsAndTheStatusLineAreScrolledIntoViewOnAShortScreen() {
+        val f = workspace()
+        f.outings.conditions()
+        // About what is left of a phone screen once the keyboard is up.
+        compose.setContent {
+            AirangTheme {
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.height(400.dp)) { HostedOutingSearch(f, false, null) {} }
+            }
+        }
+        val field = compose.onNodeWithTag("outing_origin_input")
+        field.performScrollTo().performTextInput("춘천")
+        compose.waitUntil(8_000) { f.outings.transit.options?.size == 1 }
+        compose.onNodeWithTag("outing_origin_$cityHallId").assertIsDisplayed()
+        field.assertIsDisplayed()
+        field.performTextReplacement("없는주소")
+        compose.waitUntil(8_000) { f.outings.transit.options?.isEmpty() == true }
+        compose.onNodeWithTag("outing_origin_status").assertIsDisplayed()
+            .assertTextEquals("검색 결과가 없어요. 장소명이나 주소를 확인해주세요.")
     }
 
     @Test fun invalidSavedIdAndUnavailableStationRequireReselectionButRateLimitKeepsTheId() {
