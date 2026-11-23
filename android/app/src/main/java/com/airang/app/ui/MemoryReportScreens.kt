@@ -58,6 +58,9 @@ import java.util.UUID
                 WeekMetrics(metrics)
                 if (report.week.isEmpty()) Notice("첫 순간을 기다리고 있어요", "짧은 놀이 하나도 우리 가족의 소중한 기억이 돼요.")
                 else {
+                    val zone = java.time.ZoneId.systemDefault()
+                    val perDay = report.week.groupingBy { java.time.Instant.ofEpochMilli(it.createdAt).atZone(zone).toLocalDate() }.eachCount()
+                    WeekDayBars(monday, List(7) { perDay[monday.plusDays(it.toLong())] ?: 0 })
                     ContentRow("많이 웃었던 놀이", report.favoritePlay?.let { "${it.key} · 즐거워요 반응 ${it.value}회" } ?: "이 주에 즐거워요로 남긴 놀이가 없어요.", "", "play", illustrationFile = "record_play")
                     ContentRow("가족의 목소리로 들었어요", report.voices.entries.joinToString("\n") { (id, count) ->
                         "${members.find { it.userId == id }?.name ?: "가족"} 목소리로 ${count}편"

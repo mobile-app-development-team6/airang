@@ -202,8 +202,3 @@ import java.time.LocalDate
 }
 
 @Composable internal fun PlaceFeature(title:String,body:String,size:Int) = Feature(title,body,"pin",size.dp,assetFile="outing_pin_$size",background=AirangColors.Outing)
-@Composable internal fun PlaceFact(label:String,value:String) {
-    Row(Modifier.fillMaxWidth().padding(vertical=8.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-        AText(label,14,modifier=Modifier.weight(1f));AText(value,12,color=AirangColors.Muted,modifier=Modifier.weight(1f))
-    }
-}

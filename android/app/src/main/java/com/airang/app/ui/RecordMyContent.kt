@@ -7,6 +7,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import com.airang.app.data.ActivityType
 import com.airang.app.domain.Screen
@@ -45,6 +48,37 @@ import java.time.format.DateTimeFormatter
                 AText(value, 23, true, AirangColors.Primary)
                 AText(label, 13)
             } }
+        }
+    }
+}
+
+/**
+ * The week as seven columns, Monday first: a bar as tall as the day's share of the busiest day, the count
+ * above it and the weekday under it. Each column is announced as one sentence, e.g. "11월 23일 월요일 2회".
+ */
+@Composable internal fun WeekDayBars(monday: LocalDate, counts: List<Int>, today: LocalDate = LocalDate.now()) {
+    val most = counts.maxOrNull()?.coerceAtLeast(1) ?: 1
+    WhiteCard {
+        AText("요일별 기록", 14, true)
+        Row(Modifier.fillMaxWidth().testTag("week_bars"), horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.Bottom) {
+            repeat(7) { index ->
+                val day = monday.plusDays(index.toLong())
+                val count = counts.getOrElse(index) { 0 }
+                Column(Modifier.weight(1f).semantics(mergeDescendants = true) {
+                    contentDescription = "${dayLabel(day, today)} ${weekdayLabel(day)}요일 ${count}회"
+                }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    // The count sits on its bar; the columns share one height so the weekdays stay on one line.
+                    Column(Modifier.heightIn(min = 88.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.Bottom)) {
+                        if (count > 0) AText("$count", 11, true, AirangColors.Primary)
+                        // A day without records keeps a short stub, so the row still reads as seven days.
+                        Box(Modifier.width(20.dp).height(if (count > 0) (12 + 52 * count / most).dp else 4.dp)
+                            .background(if (count > 0) AirangColors.Primary else AirangColors.Line, RoundedCornerShape(6.dp)))
+                    }
+                    AText(weekdayLabel(day), 12, day == today, if (day == today) AirangColors.Primary else AirangColors.Muted)
+                }
+            }
         }
     }
 }

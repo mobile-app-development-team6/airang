@@ -181,7 +181,8 @@ internal fun memoryDurationSeconds(minutes: String, seconds: String): Int? {
             else {
                 ContentRow("함께한 활동", "활동한 날 ${report.getInt("activeDays")}일", "나들이 ${counts.getInt("outing")}회 · 기억 ${counts.getInt("memory")}개", "play", illustrationFile = "record_play")
                 ContentRow("함께 읽은 동화", "완독한 동화 ${counts.getInt("story")}편", "이번 주 가족 활동 기록", "book", illustrationFile = "record_book")
-                WhiteCard { report.getJSONArray("daily").rows().forEach { AText("${it.getString("date")} · ${it.getInt("activityCount")}회") } }
+                val perDay = report.getJSONArray("daily").rows().associate { it.getString("date") to it.getInt("activityCount") }
+                WeekDayBars(f.week, List(7) { perDay[f.week.plusDays(it.toLong()).toString()] ?: 0 }, LocalDate.now(korea))
                 report.getJSONArray("byChild").rows().forEach { AText("${it.getString("childName")} · ${elapsedLabel(it.getLong("durationSeconds"))}") }
                 Notice("함께한 만큼, 천천히", "기록하지 않은 순간도 소중해요. 다음 주에도 우리 속도로 함께해요.")
             }

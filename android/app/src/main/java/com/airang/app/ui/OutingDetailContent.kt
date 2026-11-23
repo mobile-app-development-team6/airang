@@ -9,6 +9,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,9 +27,9 @@ import java.time.LocalDate
     message: (String) -> Unit, favorite: @Composable () -> Unit) {
     val context = LocalContext.current
     PlaceFeature(title, description, 96)
-    if (labels.isNotEmpty()) Choices(labels, null)
+    if (labels.isNotEmpty()) PlaceTags(labels)
     WhiteCard { facts.forEach { (label, value) -> PlaceFact(label, value) } }
-    Notice("가기 전에 확인해주세요", "운영시간·요금은 달라질 수 있어요.\n정보 확인일 · ${checkedOn ?: "미확인"}")
+    Notice("가기 전에 확인해주세요", "운영시간·요금은 달라질 수 있어요.\n정보 확인일 · ${checkedOn?.let { dayLabel(it) } ?: "미확인"}")
     favorite()
     WhiteCard {
         PlaceFact("주소", address ?: "정보 없음")
@@ -42,6 +44,52 @@ import java.time.LocalDate
                 .onFailure { message("출처 링크를 열 수 없어요.") }
         }, secondary = true)
         else AText("확인된 출처 링크가 없어요.", 11, color = AirangColors.Muted)
+    }
+}
+
+/** Short properties of a place ("실내", "24–72개월") as small tags that take only the room they need. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable internal fun PlaceTags(labels: List<String>) {
+    FlowRow(Modifier.fillMaxWidth().testTag("place_tags"), horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        labels.forEach { label ->
+            Box(Modifier.clip(RoundedCornerShape(100.dp)).background(AirangColors.Surface).padding(horizontal = 14.dp, vertical = 8.dp)) {
+                AText(label, 12, color = AirangColors.Secondary)
+            }
+        }
+    }
+}
+
+/**
+ * Splits a fact at the separators the place data already uses: ";" between groups and " / " between the
+ * items of a group. Only the separators go; every word stays as it was written.
+ */
+internal fun placeFactLines(value: String): List<List<String>> =
+    value.split(';').map { group -> group.split(" / ").map(String::trim).filter(String::isNotEmpty) }.filter { it.isNotEmpty() }
+
+private val daysThenTime = Regex("^(\\S+)\\s+(\\d{1,2}:\\d{2}.*)$")
+
+/** "월~금 09:50~11:50" → the days and the first time, so several times of the same days can line up. */
+internal fun leadingDays(first: String): Pair<String, String>? =
+    daysThenTime.find(first)?.let { it.groupValues[1] to it.groupValues[2] }
+
+/** One fact of a place: a small label with the value under it, at the full width of the card. */
+@Composable internal fun PlaceFact(label: String, value: String) {
+    val groups = remember(value) { placeFactLines(value) }
+    // Read as one item, in the original wording, however many lines it is drawn on.
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("place_fact_$label")
+        .semantics(mergeDescendants = true) { contentDescription = "$label, $value" }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        AText(label, 12, color = AirangColors.Secondary)
+        groups.forEach { lines ->
+            val days = lines.takeIf { it.size > 1 }?.let { leadingDays(it.first()) }
+            if (days == null) lines.forEach { AText(it, 14) }
+            else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                AText(days.first, 14, true, modifier = Modifier.widthIn(min = 48.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    (listOf(days.second) + lines.drop(1)).forEach { AText(it, 14) }
+                }
+            }
+        }
     }
 }
 

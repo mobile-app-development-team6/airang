@@ -167,8 +167,8 @@ internal val outingDetailRoutes = mapOf("place" to OutingScreen.PLACE, "visit" t
 private val researchNote = Regex("^AIRANG .*research (\\d{4}-\\d{2}-\\d{2})$")
 
 /** The catalogue marks its own survey with an internal note. Show it as words a parent can read. */
-internal fun placeSourceLabel(source: String?) = source?.let { text ->
-    researchNote.find(text.trim())?.let { "AIRANG 자체 조사 · ${it.groupValues[1]}" } ?: text
+internal fun placeSourceLabel(source: String?, today: LocalDate = LocalDate.now(korea)) = source?.let { text ->
+    researchNote.find(text.trim())?.let { "AIRANG 자체 조사 · ${dayLabel(it.groupValues[1], today)}" } ?: text
 }
 
 @Composable private fun HostedPlace(p: JSONObject, f: FamilyWorkspace, busy: Boolean, message: (String) -> Unit) {
