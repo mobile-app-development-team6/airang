@@ -143,7 +143,11 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
         failedNext = false
     }
 
-    /** Route estimates belong to the visible search; returning from detail requests a new result. */
+    /**
+     * The outing flow was left. Route estimates belong to the search on screen and are held in memory only,
+     * so they go with it. Opening a place and coming back is not leaving: the pages and the position stay,
+     * because asking again costs the server one route lookup per place.
+     */
     fun leaveResults() {
         if (!browsingReviewArea) {
             catalog.clear()
@@ -156,6 +160,7 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
 
     fun returnToResults() {
         f.screen = "places"
+        // Only when the list is no longer held, for example after the outing screens were left in between.
         if (!browsingReviewArea && catalog.items == null && placeError == null) search(recommended)
     }
 

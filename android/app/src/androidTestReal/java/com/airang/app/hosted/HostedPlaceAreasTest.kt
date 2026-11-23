@@ -177,7 +177,8 @@ class HostedPlaceAreasTest {
         f.back()
         assertEquals("places", f.screen)
         assertEquals(errors.last(), o.placeError)
-        assertNull(o.places.items)
+        // The page that was on screen is still there after looking at one of its places.
+        assertEquals("a", o.places.items!!.single().getString("id"))
         o.retryPlaces()
         o.nextPage()
         assertEquals(pagedRequests, requests.count { it.path == "/places" })
@@ -186,6 +187,50 @@ class HostedPlaceAreasTest {
         o.search(false)
         assertTrue(o.places.items!!.isEmpty())
         assertNull(o.placeError)
+    }
+
+    @Test fun openingAPlaceAndComingBackKeepsThePagesAndThePositionWithoutAskingAgain() {
+        val f = workspace()
+        val o = f.outings
+        o.conditions()
+        selectOrigin(o)
+        o.search(false)
+        o.nextPage()
+        assertEquals(1, o.places.index)
+        fun asked() = requests.count { it.path == "/places" }
+        val before = asked()
+        repeat(3) {
+            o.detail("a")
+            assertEquals("place", f.screen)
+            f.back()
+        }
+        assertEquals("places", f.screen)
+        assertEquals(1, o.places.index)
+        assertEquals("b", o.places.items!!.single().getString("id"))
+        compose.setContent { AirangTheme { HostedOutingSearch(f, false, null) {} } }
+        compose.onNodeWithText("두 번째 장소").assertIsDisplayed()
+        compose.onNodeWithText("자동차 약 22분", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("대중교통 약 22분", substring = true).assertIsDisplayed()
+        compose.runOnIdle { o.previousPage() }
+        compose.onNodeWithText("첫 번째 장소").assertIsDisplayed()
+        assertEquals(before, asked())
+
+        // A changed condition is a new search.
+        compose.runOnIdle { f.back() }
+        assertEquals("outingConditions", f.screen)
+        assertNull(o.places.items)
+        compose.runOnIdle { o.transit.setMinutes(30); o.search(false) }
+        assertEquals(before + 1, asked())
+        assertEquals("30", requests.last().getQueryParameter("maxTravelMinutes"))
+
+        // Leaving the outing screens drops the estimates; coming back to the list asks once more.
+        compose.runOnIdle { o.detail("a"); o.leaveResults() }
+        assertNull(o.places.items)
+        compose.runOnIdle { f.back() }
+        assertEquals("places", f.screen)
+        assertEquals(before + 2, asked())
+        compose.runOnIdle { o.detail("a"); f.screen = "home" }
+        assertNull(o.places.items)
     }
 
     @Test fun invalidSavedIdAndUnavailableStationRequireReselectionButRateLimitKeepsTheId() {
