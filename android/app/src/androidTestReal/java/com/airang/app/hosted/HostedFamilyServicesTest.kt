@@ -103,6 +103,9 @@ class HostedFamilyServicesTest {
             runBlocking { owner.register() }
             registered = true
             val family = workspace(owner)
+            // Where the server has public sharing switched off, the app goes straight on to the family records
+            // after a visit is saved. The draft is then written from the record instead of from that screen.
+            val sharing = runBlocking { family.get("${family.familyPath}/review-policy").getBoolean("enabled") }
             vault.save(owner.store.load()!!)
             ActivityScenario.launch(MainActivity::class.java).use {
                 waitFor("이번 주, 함께한 순간")
@@ -121,25 +124,32 @@ class HostedFamilyServicesTest {
                 tapEnabled("즐거워요")
                 replace("outing_memo", "가족에게만 남기는 메모")
                 tapEnabled("가족 기록에 저장")
-                waitFor("다른 부모에게도 알려줄까요?")
-                captureOuting("SH-01")
-                tapEnabled("공유할 내용 고르기")
-                compose.onNodeWithTag("outing_public_body").assertTextEquals("")
-                compose.onNodeWithText("가족에게만 남기는 메모").assertDoesNotExist()
-                replace("후기 제목", "산책하기 좋은 곳")
-                replace("공개할 동네", "상도동")
-                replace("outing_public_body", "그늘에서 쉬기 좋았어요")
-                tapEnabled("공개 미리보기")
-                waitFor("공개할 한 줄 후기")
-                compose.waitUntil(60_000) { compose.onAllNodesWithText("공개 사진 0장", substring = true).fetchSemanticsNodes().isNotEmpty() }
-                captureOuting("SH-02")
-                tapEnabled("미리보기 닫기")
+                if (sharing) {
+                    waitFor("다른 부모에게도 알려줄까요?")
+                    captureOuting("SH-01")
+                    tapEnabled("공유할 내용 고르기")
+                    compose.onNodeWithTag("outing_public_body").assertTextEquals("")
+                    compose.onNodeWithText("가족에게만 남기는 메모").assertDoesNotExist()
+                    replace("후기 제목", "산책하기 좋은 곳")
+                    replace("공개할 동네", "상도동")
+                    replace("outing_public_body", "그늘에서 쉬기 좋았어요")
+                    tapEnabled("공개 미리보기")
+                    waitFor("공개할 한 줄 후기")
+                    compose.waitUntil(60_000) { compose.onAllNodesWithText("공개 사진 0장", substring = true).fetchSemanticsNodes().isNotEmpty() }
+                    captureOuting("SH-02")
+                    tapEnabled("미리보기 닫기")
+                }
                 compose.waitUntil(60_000) { compose.onAllNodesWithTag("screen_RC-01").fetchSemanticsNodes().isNotEmpty() }
             }
             runBlocking {
                 val record = family.get("${family.familyPath}/activities?kind=outing&limit=10").getJSONArray("items").rows().single()
                 assertEquals("가족에게만 남기는 메모", record.getString("memo"))
                 assertEquals(1020, record.getInt("durationSeconds"))
+                if (!sharing) {
+                    family.detail(record.getString("id"))
+                    family.outings.draft()
+                    family.outings.previewDraft("산책하기 좋은 곳", "그늘에서 쉬기 좋았어요", "상도동", emptyList())
+                }
                 val review = family.get("users/me/reviews?limit=20").getJSONArray("items").rows().single()
                 val preview = family.get("reviews/${review.getString("id")}/preview")
                 assertEquals("draft", preview.getString("state"))
