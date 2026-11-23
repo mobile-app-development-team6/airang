@@ -130,3 +130,6 @@ object DemoOutingCatalog {
 
 /** The travel limit as the picker names it, so the conditions and the result header read the same. */
 fun travelLimitLabel(minutes: Int) = if (minutes == 60) "1시간" else "${minutes}분"
+
+/** A place at the starting point comes back as 0 minutes; "약 0분" would read like a missing value. */
+fun travelTimeLabel(mode: String, minutes: Int) = if (minutes <= 0) "출발지 바로 근처" else "$mode 약 ${minutes}분"

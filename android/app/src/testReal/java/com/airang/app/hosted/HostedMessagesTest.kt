@@ -55,6 +55,12 @@ class HostedMessagesTest {
         assertEquals("90분", com.airang.app.domain.travelLimitLabel(90))
     }
 
+    @Test fun aPlaceAtTheStartingPointIsNotShownAsZeroMinutes() {
+        assertEquals("출발지 바로 근처", com.airang.app.domain.travelTimeLabel("도보", 0))
+        assertEquals("도보 약 1분", com.airang.app.domain.travelTimeLabel("도보", 1))
+        assertEquals("대중교통 약 43분", com.airang.app.domain.travelTimeLabel("대중교통", 43))
+    }
+
     @Test fun serverTimesAreShownInSeoulTime() {
         assertEquals("2026.11.24 14:12 (서울)", seoulTime("2026-11-24T05:12:33.123Z"))
         assertEquals("not a time", seoulTime("not a time"))
