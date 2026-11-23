@@ -91,10 +91,10 @@ private fun withCompanion(name: String) = "${name.withParticle("과", "와")} �
 @Composable internal fun HomeShortcuts(onPlay: (() -> Unit)?, onStories: (() -> Unit)?, onOutings: (() -> Unit)?, onRecords: (() -> Unit)?) {
     RevealOnScroll(delayMillis = 140) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            HomeShortcut("함께 놀이", "play", Color(0xFFEAE0FE), onPlay)
-            HomeShortcut("목소리 동화", "book", Color(0xFFFFE9D7), onStories)
-            HomeShortcut("주말 나들이", "pin", Color(0xFFDDF4E7), onOutings)
-            HomeShortcut("성장 기록", "record", Color(0xFFFBE2EC), onRecords)
+            HomeShortcut("함께 놀이", "play", AirangColors.TilePlay, onPlay)
+            HomeShortcut("목소리 동화", "book", AirangColors.TileStory, onStories)
+            HomeShortcut("주말 나들이", "pin", AirangColors.TileOuting, onOutings)
+            HomeShortcut("성장 기록", "record", AirangColors.TileRecord, onRecords)
         }
     }
 }
@@ -102,7 +102,7 @@ private fun withCompanion(name: String) = "${name.withParticle("과", "와")} �
 @Composable private fun RowScope.HomeShortcut(label: String, icon: String, tint: Color, action: (() -> Unit)?) {
     Column(Modifier.weight(1f).clickable(enabled = action != null, role = Role.Button) { action?.invoke() }.padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(Brush.linearGradient(listOf(Color.White, tint))), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(AirangColors.tile(tint)), contentAlignment = Alignment.Center) {
             SvgAsset(illustration(icon, 34.dp), 34.dp)
         }
         AText(label, 11, color = if (action != null) AirangColors.Ink else AirangColors.Muted, align = TextAlign.Center)
@@ -184,7 +184,7 @@ private fun withCompanion(name: String) = "${name.withParticle("과", "와")} �
         Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp))
-                .background(Brush.linearGradient(listOf(Color.White, AirangColors.Soft))), contentAlignment = Alignment.Center) {
+                .background(AirangColors.tile(AirangColors.Soft)), contentAlignment = Alignment.Center) {
                 SvgAsset(illustrationFile, 40.dp)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {

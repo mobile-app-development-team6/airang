@@ -46,7 +46,7 @@ private val voiceStoryParagraphs = listOf(
     ) {
         KeepScreenOn(recording)
         Box(Modifier.fillMaxSize().background(AirangColors.Canvas), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = 600.dp).fillMaxSize().background(Color.White)) {
+            Column(Modifier.widthIn(max = 600.dp).fillMaxSize().background(AirangColors.Surface)) {
                 Row(Modifier.fillMaxWidth().background(AirangColors.Soft).padding(horizontal = 20.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     SvgAsset("story_book_40", 40.dp)

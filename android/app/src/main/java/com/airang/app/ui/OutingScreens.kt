@@ -68,15 +68,15 @@ import java.time.LocalDate
     }
     if (s.dialog == "discardMemory") ConfirmDialog("작성 중인 기억을 나갈까요?", "나가면 입력한 방문 기억을 지워요.",
         "저장하지 않고 나가기", vm::discardMemory, vm::dismiss, "계속 작성하기")
-    if(s.dialog=="report") AlertDialog(onDismissRequest=vm::dismiss,title={AText("신고 사유 선택 · 데모",18,true)},
+    if(s.dialog=="report") AirangDialog("신고 사유 선택 · 데모",vm::dismiss,titleSize=18,
         text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            AText("실제 신고는 전송되지 않아요. 선택한 사유는 이 기기에만 남아요.",12)
+            AText("실제 신고는 전송되지 않아요. 선택한 사유는 이 기기에만 남아요.",12,color=AirangColors.Secondary)
             OutingViewModel.reportReasons.forEach { reason -> Row(Modifier.fillMaxWidth().clickable(enabled=!s.busy,role=Role.RadioButton) { vm.reportReason(reason) }.padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically) {
                 RadioButton(selected=s.reader.reportDrafts[s.reader.selectedReview]==reason,onClick=null);AText(reason,12,modifier=Modifier.weight(1f))
             } }
-            s.error?.let { AText(it,12,color=MaterialTheme.colorScheme.error) }
-        }},confirmButton={TextButton(onClick=vm::submitReport,enabled=!s.busy && s.reader.reportDrafts[s.reader.selectedReview] in OutingViewModel.reportReasons) { AText("기기에만 저장") }},
-        dismissButton={TextButton(onClick=vm::dismiss,enabled=!s.busy) { AText("취소") }})
+            s.error?.let { AText(it,12,color=AirangColors.Error) }
+        }},confirm={DialogButton("기기에만 저장",vm::submitReport,primary=true,enabled=!s.busy && s.reader.reportDrafts[s.reader.selectedReview] in OutingViewModel.reportReasons)},
+        dismiss={DialogButton("취소",vm::dismiss,enabled=!s.busy)})
 }
 
 @Composable private fun ColumnScope.OutingContent(s:OutingState,vm:OutingViewModel,profile: LocalAccount?,records:()->Unit,privatePhoto:()->Unit,publicPhoto:()->Unit) {
@@ -194,15 +194,14 @@ import java.time.LocalDate
         OutingScreen.REVIEW -> s.review?.let { review -> "이 장소 살펴보기" to { vm.openPlace(review.placeId,OutingScreen.REVIEW) } }
         else -> null
     }
-    if(action!=null) Column(Modifier.fillMaxWidth().background(Color.White).padding(horizontal=24.dp,vertical=16.dp)) {
+    if(action!=null) Column(Modifier.fillMaxWidth().background(AirangColors.Surface).padding(horizontal=24.dp,vertical=16.dp)) {
         PrimaryButton(action.first,action.second,enabled=s.ready && !s.loading && !s.busy &&
             (s.screen != OutingScreen.CONDITIONS || (s.reader.conditions.valid && s.originInput == null)) &&
             (s.screen!=OutingScreen.MEMORY || (s.reader.draft?.error()==null && s.reader.draft!=null && s.place!=null)),loading=s.busy,tag="outing_primary")
     }
 }
 
-private val OutingGradient=Brush.linearGradient(listOf(Color(0xFFE7F5EF),Color(0xFFF3F8EF)))
-@Composable internal fun PlaceFeature(title:String,body:String,size:Int) = Feature(title,body,"pin",size.dp,assetFile="outing_pin_$size",background=OutingGradient)
+@Composable internal fun PlaceFeature(title:String,body:String,size:Int) = Feature(title,body,"pin",size.dp,assetFile="outing_pin_$size",background=AirangColors.Outing)
 @Composable internal fun PlaceFact(label:String,value:String) {
     Row(Modifier.fillMaxWidth().padding(vertical=8.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
         AText(label,14,modifier=Modifier.weight(1f));AText(value,12,color=AirangColors.Muted,modifier=Modifier.weight(1f))

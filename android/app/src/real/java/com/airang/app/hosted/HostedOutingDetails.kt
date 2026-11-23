@@ -367,10 +367,10 @@ private fun reviewAuthor(r: JSONObject) = listOfNotNull(r.textOrNull("authorAlia
                 }
                 if (editingArea) {
                     var area by rememberSaveable { mutableStateOf(o.feedArea) }
-                    AlertDialog(onDismissRequest = { editingArea = false }, title = { AText("동네 선택", 18, true) },
+                    AirangDialog("동네 선택", { editingArea = false }, titleSize = 18,
                         text = { AirangField("동네 직접 선택", area, { area = it.take(80) }, "비우면 모든 동네를 조회해요.", placeholder = "예: 상도동") },
-                        confirmButton = { TextButton(onClick = { editingArea = false; o.filterFeed(area, o.feedAge) }) { AText("동네 적용") } },
-                        dismissButton = { TextButton(onClick = { editingArea = false }) { AText("취소") } })
+                        confirm = { DialogButton("동네 적용", { editingArea = false; o.filterFeed(area, o.feedAge) }, primary = true) },
+                        dismiss = { DialogButton("취소", { editingArea = false }) })
                 }
                 val codes = listOf("", "0-2", "3-5", "6-8", "9+")
                 val labels = listOf("전체", "0–2세", "3–5세", "6–8세", "9세 이상")

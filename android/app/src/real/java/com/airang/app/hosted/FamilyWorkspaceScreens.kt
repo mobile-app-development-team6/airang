@@ -130,7 +130,7 @@ internal fun memoryDurationSeconds(minutes: String, seconds: String): Int? {
         ActivityDateField("날짜", day, today, enabled = editable && row == null, onDate = { date -> f.changeEntry { it.copy(day = date.toString()) } }, earliest = born,
             modifier = Modifier.testTag("memory_date"))
         if (row == null && born != null && day < born)
-            AText("아이가 태어난 날 이후로 선택해주세요.", 12, color = androidx.compose.material3.MaterialTheme.colorScheme.error)
+            AText("아이가 태어난 날 이후로 선택해주세요.", 12, color = AirangColors.Error)
         if (row != null) AText("제목과 날짜는 처음 저장한 기록의 정보로 유지돼요.", 12, color = AirangColors.Secondary)
         AirangField("기억할 이야기", fields.memo, { text -> f.changeEntry { it.copy(memo = text.take(200)) } }, "${fields.memo.length} / 200자", placeholder = "오늘 아이와 어떤 시간을 보냈나요?", enabled = editable)
         if (row == null) {

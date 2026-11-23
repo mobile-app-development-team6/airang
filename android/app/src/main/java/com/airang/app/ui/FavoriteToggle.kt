@@ -26,7 +26,7 @@ import com.airang.app.R
         if (selected) "찜했어요" else "찜하기"
     }
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape)
-        .background(if (selected) AirangColors.Soft else Color.White)
+        .background(if (selected) AirangColors.Soft else AirangColors.Surface)
         .border(1.dp, if (selected) tint else AirangColors.Line, shape)
         .toggleable(value = selected, enabled = enabled, role = Role.Checkbox, onValueChange = { onToggle() })
         .padding(horizontal = 16.dp, vertical = 12.dp),

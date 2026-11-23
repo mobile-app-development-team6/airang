@@ -48,7 +48,7 @@ import java.time.format.DateTimeFormatter
             IdentityScreen.MAIN -> null
         }
         label?.let {
-            Box(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 24.dp, vertical = 16.dp)) {
+            Box(Modifier.fillMaxWidth().background(AirangColors.Surface).padding(horizontal = 24.dp, vertical = 16.dp)) {
                 PrimaryButton(it, {
                     keyboard?.hide()
                     when(s.screen) {
@@ -208,7 +208,7 @@ private fun shareInvite(context: Context, s: IdentityState, vm: IdentityViewMode
 @Composable fun IdentityDialogs(s: IdentityState, vm: IdentityViewModel, pending: Int = 0) {
     val kind = s.dialog ?: return
     val title = when(kind) { "terms" -> "이용약관"; "privacy" -> "개인정보 처리 안내"; "google" -> "Google 로그인 · 로컬 체험"; "age" -> "대상 연령을 확인해주세요"; "discard" -> "변경한 내용을 나갈까요?"; "logout" -> "로컬 계정을 전환할까요?"; else -> "로컬 상태 확인" }
-    AlertDialog(onDismissRequest = { vm.dialog(null) }, title = { AText(title, 20, true) },
+    AirangDialog(title, { vm.dialog(null) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 AText(when(kind) {
@@ -218,17 +218,17 @@ private fun shareInvite(context: Context, s: IdentityState, vm: IdentityViewMode
                     "discard" -> "저장하지 않은 변경사항을 버리고 이전 화면으로 돌아가요."
                     "logout" -> if (pending > 0) "로컬 연결 체험에서 ${pending}건이 대기 중이에요. 로그아웃해도 이 가족의 대기 항목은 기기에 보관돼요." else "로컬 체험 기록은 기기에 보관돼요. 서버로 동기화할 대기 기록은 없어요. 로그아웃하면 시작 화면으로 돌아가요."
                     else -> "체험 계정: caregiver@example.com\n비밀번호: 임의의 ${IdentityRules.passwordRange} (검증·저장 안 함)\n초대: AIR240(조부모), AIR241(부모), AIR000(만료)\n선택한 실패는 다음 요청에 한 번 적용돼요."
-                }, 14)
-                s.error?.let { AText(it, 12, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+                }, 14, color = AirangColors.Secondary)
+                s.error?.let { AText(it, 12, color = AirangColors.Error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
                 if (kind == "debug") IdentityOperation.entries.forEach { op ->
                     PrimaryButton("${when(op) { IdentityOperation.LOAD -> "조회"; IdentityOperation.AUTH -> "인증"; IdentityOperation.RESET -> "메일 요청"; IdentityOperation.FAMILY -> "가족 저장"; IdentityOperation.CHILD -> "아이 저장"; IdentityOperation.SUPPLIES -> "준비물 저장"; IdentityOperation.INVITE -> "초대"; IdentityOperation.JOIN -> "참여" }} 실패", { vm.simulate(op) }, secondary = true)
                 }
             }
-        }, confirmButton = {
-            TextButton(enabled = !s.busy, onClick = {
+        }, confirm = {
+            DialogButton(when(kind) { "google" -> "체험 계속하기"; "age" -> "확인하고 저장"; "discard" -> "저장하지 않고 나가기"; "logout" -> "계정 전환"; else -> "확인" }, {
                 when(kind) { "google" -> vm.google(); "age" -> vm.saveChild(true); "discard" -> vm.back(true); "logout" -> vm.logout(); else -> vm.dialog(null) }
-            }) { AText(when(kind) { "google" -> "체험 계속하기"; "age" -> "확인하고 저장"; "discard" -> "저장하지 않고 나가기"; "logout" -> "계정 전환"; else -> "확인" }, 14, true, AirangColors.Primary) }
-        }, dismissButton = {
-            if (kind in setOf("google", "age", "discard", "logout")) TextButton(enabled = !s.busy, onClick = { vm.dialog(null) }) { AText("취소", 14) }
+            }, primary = true, enabled = !s.busy)
+        }, dismiss = {
+            if (kind in setOf("google", "age", "discard", "logout")) DialogButton("취소", { vm.dialog(null) }, enabled = !s.busy)
         })
 }

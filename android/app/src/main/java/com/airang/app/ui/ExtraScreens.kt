@@ -46,7 +46,7 @@ internal val extraScreens = setOf(Screen.CONNECTION, Screen.MEMORY, Screen.REPOR
 @Composable internal fun ScreenFrame(specId: String, title: String, back: () -> Unit, footer: (@Composable () -> Unit)? = null, backEnabled: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
     BackHandler { if (backEnabled) back() }
     Column(Modifier.widthIn(max = 600.dp).fillMaxSize().background(AirangColors.Background).testTag("screen_$specId")) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).background(Color.White), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).background(AirangColors.Surface), verticalAlignment = Alignment.CenterVertically) {
             if (specId == Screen.MY.specId) Spacer(Modifier.width(20.dp)) else IconButton(onClick = back, enabled = backEnabled, modifier = Modifier.testTag("back")) { SvgAsset("pl01_icon_back", 24.dp, description = "뒤로") }
             AText(title, 18, true)
         }
@@ -55,19 +55,18 @@ internal val extraScreens = setOf(Screen.CONNECTION, Screen.MEMORY, Screen.REPOR
                 verticalArrangement = Arrangement.spacedBy(16.dp), content = content)
         }
         if (specId == Screen.MY.specId && footer != null) footer()
-        else if (footer != null) Column(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 24.dp, vertical = 12.dp),
+        else if (footer != null) Column(Modifier.fillMaxWidth().background(AirangColors.Surface).padding(horizontal = 24.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) { footer() }
     }
 }
 
 @Composable internal fun ConfirmDialog(title: String, body: String, confirmLabel: String, confirm: () -> Unit, cancel: () -> Unit, cancelLabel: String = "취소") {
     val safeFocus = remember { FocusRequester() }
-    AlertDialog(onDismissRequest = cancel, title = { AText(title, 20, true) }, text = { AText(body) },
-        confirmButton = { TextButton(onClick = confirm) { AText(confirmLabel, color = AirangColors.Primary) } },
-        dismissButton = {
-            TextButton(onClick = cancel, modifier = Modifier.focusRequester(safeFocus)) { AText(cancelLabel) }
+    AirangDialog(title, cancel, confirm = { DialogButton(confirmLabel, confirm, primary = true) },
+        dismiss = {
+            DialogButton(cancelLabel, cancel, Modifier.focusRequester(safeFocus))
             LaunchedEffect(Unit) { safeFocus.requestFocus() }
-        })
+        }, text = if (body.isEmpty()) null else ({ AText(body, color = AirangColors.Secondary) }))
 }
 
 @Composable internal fun EditorFrame(screen: Screen, dirty: Boolean, busy: Boolean, back: () -> Unit, footer: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit) {

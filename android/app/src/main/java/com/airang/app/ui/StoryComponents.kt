@@ -18,9 +18,9 @@ import com.airang.app.domain.StoryScreen
 
 @Composable internal fun StoryFrame(screen: StoryScreen, mode: String, enabled: Boolean, onBack: () -> Unit,
     footer: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
-    Box(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().background(AirangColors.Surface).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 600.dp).fillMaxSize().background(AirangColors.Canvas).testTag("screen_${screen.specId}")) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).background(AirangColors.TopBar).padding(end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack, enabled = enabled, modifier = Modifier.testTag("story_back")) { SvgAsset("pl01_icon_back", 24.dp, description = "뒤로") }
                 AText(screen.title, 18, true, modifier = Modifier.weight(1f))
                 AText(mode, 10, color = AirangColors.Muted)
@@ -118,7 +118,7 @@ import com.airang.app.domain.StoryScreen
 }
 
 @Composable internal fun StoryFooterButton(label: String, action: () -> Unit, enabled: Boolean, loading: Boolean) {
-    Box(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 24.dp, vertical = 16.dp)) {
+    Box(Modifier.fillMaxWidth().background(AirangColors.Surface).padding(horizontal = 24.dp, vertical = 16.dp)) {
         PrimaryButton(label, action, enabled = enabled, loading = loading, tag = "story_primary")
     }
 }

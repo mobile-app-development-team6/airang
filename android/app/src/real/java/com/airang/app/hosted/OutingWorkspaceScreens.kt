@@ -32,7 +32,7 @@ import com.airang.app.ui.*
     val leave = leaveAction(busy, desk::back)
     BackHandler(onBack = leave)
     OutingFrame(screen, "", canLeave(busy), leave, footer = {
-        if (conditions) Box(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 24.dp, vertical = 12.dp)) {
+        if (conditions) Box(Modifier.fillMaxWidth().background(AirangColors.Surface).padding(horizontal = 24.dp, vertical = 12.dp)) {
             val transit = desk.outings.transit
             PrimaryButton("우리 가족 장소 찾기",
                 { desk.outings.search(false) }, enabled = !busy && transit.canSearch)

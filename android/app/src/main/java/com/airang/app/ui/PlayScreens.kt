@@ -58,7 +58,7 @@ internal data class PlaySuggestion(val id: String, val title: String, val descri
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("${minutes}분 이내", space, "간단한 준비물").forEachIndexed { i, label ->
             Row(Modifier.weight(if (i == 2) 1.25f else 1f).heightIn(min = 40.dp).clip(RoundedCornerShape(100.dp))
-                .background(if (i == 0) AirangColors.Soft else Color.White).clickable { conditions() }
+                .background(if (i == 0) AirangColors.Soft else AirangColors.Surface).clickable { conditions() }
                 .padding(horizontal = 8.dp, vertical = 10.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 AText(label, 11, color = if (i == 0) AirangColors.Primary else AirangColors.Secondary, modifier = Modifier.weight(1f, false), align = TextAlign.Center)
                 Spacer(Modifier.width(4.dp)); SvgAsset(if (i == 0) "pl02_icon_down1" else "pl02_icon_down", 14.dp)
@@ -198,7 +198,7 @@ internal data class PlaySuggestion(val id: String, val title: String, val descri
 }
 
 @Composable private fun StepButton(label: String, onClick: () -> Unit, modifier: Modifier, enabled: Boolean) {
-    Box(modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).background(if (enabled) Color.White else AirangColors.Line)
+    Box(modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).background(if (enabled) AirangColors.Surface else AirangColors.Line)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(12.dp),
         contentAlignment = Alignment.Center) {
         AText(label, 12, color = if (enabled) AirangColors.Secondary else AirangColors.Muted, align = TextAlign.Center)

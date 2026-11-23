@@ -75,11 +75,11 @@ import com.airang.app.domain.*
 }
 
 @Composable private fun DistrictPicker(cancel: () -> Unit, choose: (String) -> Unit) {
-    AlertDialog(onDismissRequest = cancel, title = { AText("동네 선택", 20, true) }, text = {
+    AirangDialog("동네 선택", cancel, confirm = { DialogButton("닫기", cancel) }) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             IdentityRules.districts.forEach { district -> MyRow(district.ifEmpty { "선택 안 함" }, "") { choose(district) } }
         }
-    }, confirmButton = { TextButton(onClick = cancel) { AText("닫기") } })
+    }
 }
 
 @Composable private fun ProfileEditor(account: LocalAccount, member: FamilyMember, state: IdentityState, identity: IdentityViewModel, back: () -> Unit) {

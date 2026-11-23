@@ -26,13 +26,13 @@ import java.time.LocalDate
     val onStories: (() -> Unit)? = if (enabled && family != null) ({ vm.openStories(false) }) else null
     val onOutings: (() -> Unit)? = if (enabled && desk != null) ({ vm.openDesk { it.outings.conditions() } }) else null
     BackHandler(screen == Screen.TOGETHER) { vm.form(null) }
-    Box(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().background(AirangColors.Surface).windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 600.dp).fillMaxSize().background(AirangColors.Canvas).testTag("screen_${screen.specId}")) {
             if (screen == Screen.HOME) {
                 HomeAppBar(null, family?.family?.name ?: "가족 연결", enabled,
                     onProfile = { vm.form("household") }, onBell = { vm.form("settings") }, bellLabel = "알림 설정")
             } else {
-                Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 20.dp), contentAlignment = Alignment.CenterStart) {
+                Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).background(AirangColors.TopBar).padding(horizontal = 20.dp), contentAlignment = Alignment.CenterStart) {
                     AText(screen.title, 18, true)
                 }
             }

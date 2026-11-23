@@ -83,7 +83,7 @@ import org.json.JSONArray
     }
     IdentityFrame(screen, null, enabled, back, footer = {
         // First screen: the introduction comes first and the ways in stay at the bottom, where the thumb is.
-        if (screen == IdentityScreen.START) Column(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 24.dp, vertical = 16.dp),
+        if (screen == IdentityScreen.START) Column(Modifier.fillMaxWidth().background(AirangColors.Surface).padding(horizontal = 24.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             PrimaryButton("이메일로 로그인", { vm.form("login") }, enabled = enabled)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -92,7 +92,7 @@ import org.json.JSONArray
                     secondary = true, loading = s.googleBusy)
             }
         }
-        else Column(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 24.dp, vertical = 16.dp)) {
+        else Column(Modifier.fillMaxWidth().background(AirangColors.Surface).padding(horizontal = 24.dp, vertical = 16.dp)) {
             val feedback = s.error.takeIf { s.googleError == null } ?: signupHint
             feedback?.let { AText(it, 12, modifier = Modifier.padding(bottom = 6.dp)) }
             PrimaryButton(footerLabel, {

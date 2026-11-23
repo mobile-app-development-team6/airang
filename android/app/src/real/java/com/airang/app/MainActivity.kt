@@ -20,11 +20,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // The app always draws a light screen. Without a fixed light style a phone in dark mode
-        // paints white status-bar icons on that white background and the clock disappears.
+        // Dark icons on the light theme, light icons on the dark one; the app paints the bars' background itself.
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
         )
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         acceptGoogleReturn(intent)

@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
@@ -14,7 +13,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
-import com.airang.app.ui.AirangColors
+import com.airang.app.ui.DarkPalette
+import com.airang.app.ui.LightPalette
 import com.airang.app.ui.AirangTheme
 import kotlinx.coroutines.runBlocking
 import java.io.IOException
@@ -330,10 +330,12 @@ class HostedAccountQaTest {
     }
 
     @Test fun smallTextContrastAndApplicationLauncherIcon() {
-        for (text in listOf(AirangColors.Muted, AirangColors.Primary, AirangColors.Secondary, AirangColors.Green)) {
-            for (background in listOf(Color.White, AirangColors.Canvas, AirangColors.Soft)) {
-                assertTrue("Contrast too low for $text on $background",
-                    (background.luminance() + .05f) / (text.luminance() + .05f) >= 4.5f)
+        for (palette in listOf(LightPalette, DarkPalette)) {
+            for (text in listOf(palette.muted, palette.primary, palette.secondary, palette.green)) {
+                for (background in listOf(palette.surface, palette.canvas, palette.soft)) {
+                    val (lighter, darker) = listOf(text.luminance(), background.luminance()).sortedDescending()
+                    assertTrue("Contrast too low for $text on $background", (lighter + .05f) / (darker + .05f) >= 4.5f)
+                }
             }
         }
         assertTrue(app.applicationInfo.icon != 0)
