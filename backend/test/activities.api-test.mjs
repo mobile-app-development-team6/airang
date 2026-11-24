@@ -312,4 +312,46 @@ describe('persistent activities, author permissions and optimistic concurrency',
     expect(recommendation.items.at(-1).id).toBe(catalogSeed[0].id);
     expect(recommendation.items.at(-1).score).toBeGreaterThanOrEqual(15);
   });
+  it('stores one shared activity, includes each child in queries and safely replays a group save', async () => {
+    const sibling = (
+      await auth('post', `/families/${family.id}/children`)
+        .send({
+          nickname: 'Sibling',
+          birthDate: '2023-01-01',
+          idempotencyKey: randomUUID(),
+        })
+        .expect(201)
+    ).body;
+    const body = input({
+      additionalChildIds: [sibling.id],
+      idempotencyKey: randomUUID(),
+    });
+    const saved = (await api('post').send(body).expect(201)).body;
+    expect(saved.childIds).toEqual([child.id, sibling.id]);
+    await api('post')
+      .send({
+        ...body,
+        additionalChildIds: [child.id.toUpperCase()],
+        idempotencyKey: randomUUID(),
+      })
+      .expect(404);
+    expect(saved.childName).toBe('New child · Sibling');
+    expect((await api('post').send(body).expect(201)).body.id).toBe(saved.id);
+    const page = (await api('get', `?childId=${sibling.id}`).expect(200)).body;
+    expect(page.items.map((item) => item.id)).toEqual([saved.id]);
+    await api('post')
+      .send({
+        ...body,
+        additionalChildIds: [],
+        idempotencyKey: body.idempotencyKey,
+      })
+      .expect(409);
+    await api('post')
+      .send({
+        ...body,
+        additionalChildIds: [randomUUID()],
+        idempotencyKey: randomUUID(),
+      })
+      .expect(404);
+  });
 });

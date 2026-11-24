@@ -7,6 +7,9 @@ import {
 import { FavoritesQueryDto } from '../profile/profile.dto.js';
 import {
   IsUUID,
+  ArrayUnique,
+  IsArray,
+  ValidateIf,
   IsString,
   IsOptional,
   Length,
@@ -84,6 +87,18 @@ export class PlaceRecommendationQueryDto extends OmitType(PlaceQueryDto, [
   'ageMonths',
 ] as const) {
   @ApiProperty({ format: 'uuid' }) @IsUUID() childId: string;
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.split(',') : value,
+  )
+  @ApiPropertyOptional({
+    type: [String],
+    description: '함께 참여한 다른 아이 ID',
+  })
+  @ValidateIf((_o, v) => v !== undefined)
+  @IsArray()
+  @ArrayUnique()
+  @IsUUID(undefined, { each: true })
+  additionalChildIds?: string[];
 }
 export class CreateOutingDto extends OmitType(CreateActivityDto, [
   'kind',

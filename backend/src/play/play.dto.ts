@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   ArrayMaxSize,
+  ArrayUnique,
   IsArray,
   IsIn,
   IsInt,
@@ -13,6 +14,16 @@ import {
 } from 'class-validator';
 export class RecommendPlayDto {
   @ApiProperty({ format: 'uuid' }) @IsUUID() childId: string;
+  @ApiPropertyOptional({
+    type: [String],
+    description: '함께 참여한 다른 아이 ID',
+  })
+  @ValidateIf((_o, v) => v !== undefined)
+  @IsArray()
+  @ArrayUnique()
+  @IsUUID(undefined, { each: true })
+  additionalChildIds?: string[];
+
   @ApiProperty({ minimum: 1, maximum: 240 })
   @IsInt()
   @Min(1)

@@ -9,7 +9,10 @@ export const placeDistrictSql =
 @Injectable()
 export class ContentService {
   constructor(@InjectDataSource() private readonly db: DataSource) {}
-  async list(kind: string, query: CatalogQueryDto & { district?: string }) {
+  async list(
+    kind: string,
+    query: CatalogQueryDto & { district?: string; oldestAgeMonths?: number },
+  ) {
     const values: unknown[] = [kind];
     const where = ['kind=$1', 'published=true'];
     if (
@@ -26,6 +29,8 @@ export class ContentService {
     if (query.cursor) add('id>?::uuid', query.cursor);
     if (query.ageMonths !== undefined)
       add('min_age_months<=? AND max_age_months>=?', query.ageMonths);
+    if (query.oldestAgeMonths !== undefined)
+      add('max_age_months>=?', query.oldestAgeMonths);
     if (query.maxDurationMinutes !== undefined)
       add('duration_minutes<=?', query.maxDurationMinutes);
     if (query.neighborhood !== undefined)

@@ -89,6 +89,8 @@ export class ReviewInteractionsService {
       validatePublicText(b.title, b.body, b.neighborhood, [
         source.child_name,
         source.current_child_name,
+        ...source.additional_child_names,
+        ...source.other_current_names,
         source.display_name,
         source.family_name,
       ]);

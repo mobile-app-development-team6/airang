@@ -25,6 +25,7 @@ import { PlaceResearch1794481900000 } from './migrations/1794481900000-place-res
 import { InviteProfile1794482000000 } from './migrations/1794482000000-invite-profile.js';
 import { FamilyPlaceFavorites1794482100000 } from './migrations/1794482100000-family-place-favorites.js';
 import { IdentityRecovery1794482200000 } from './migrations/1794482200000-identity-recovery.js';
+import { ActivityParticipants1794482400000 } from './migrations/1794482400000-activity-participants.js';
 import { GoogleBrowser1794482300000 } from './migrations/1794482300000-google-browser.js';
 
 export function databaseOptions(
@@ -102,6 +103,7 @@ export function databaseOptions(
       FamilyPlaceFavorites1794482100000,
       IdentityRecovery1794482200000,
       GoogleBrowser1794482300000,
+      ActivityParticipants1794482400000,
     ],
     synchronize: false,
     migrationsRun: false,

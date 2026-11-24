@@ -113,6 +113,7 @@ const activity = {
   contentId: nullable(uuid('연결된 콘텐츠 UUID; 직접 기록은 null')),
   title: text('기록 제목', '공원 나들이'),
   childId: uuid('아이 UUID'),
+  childIds: array(uuid('함께 참여한 아이 UUID')),
   childName: text('기록 당시 아이 별명', '별이'),
   authorId: nullable(uuid('작성자 UUID; 탈퇴 시 null')),
   authorName: text('기록 당시 작성자 이름', '보호자'),
