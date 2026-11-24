@@ -11,7 +11,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.airang.app.domain.PlayDraft
 import com.airang.app.ui.*
@@ -120,14 +119,15 @@ internal fun memoryDurationSeconds(minutes: String, seconds: String): Int? {
             val data = json("durationSeconds" to requireNotNull(duration), "reaction" to fields.reaction, "memo" to fields.memo)
             if (row == null) data.put("childId", fields.child).put("title", fields.title.trim())
                 .put("happenedAt", day.atStartOfDay(korea).toInstant().toString())
+            if (row == null && fields.additionalChildren.isNotEmpty()) data.put("additionalChildIds", org.json.JSONArray(fields.additionalChildren))
             f.save(data, fields.photos, fields.files, draft.key)
         }, enabled = !busy && (draft.pendingCreate != null || (draft.dirty && duration != null &&
-            (row != null || (day <= today && (birthOf(f.family, fields.child)?.let { day >= it } ?: true))) &&
+            (row != null || (day <= today && ((listOf(fields.child) + fields.additionalChildren).mapNotNull { birthOf(f.family, it) }.maxOrNull()?.let { day >= it } ?: true))) &&
             fields.reaction in PlayDraft.reactions && (row != null || (f.family.children.any { it.id == fields.child } && fields.title.isNotBlank())))), loading = busy, arrow = false)
     }, fields = {
         if (!busy && draft.pendingCreate != null) Notice("저장 결과를 확인할 수 없어요", "기억 저장하기를 다시 눌러 같은 기록의 저장 결과를 확인해 주세요.")
         AirangField("제목", fields.title, { text -> f.changeEntry { it.copy(title = text.take(120)) } }, "가족에게 보여줄 짧은 제목", singleLine = true, enabled = editable && row == null)
-        val born = birthOf(f.family, fields.child)
+        val born = (listOf(fields.child) + fields.additionalChildren).mapNotNull { birthOf(f.family, it) }.maxOrNull()
         ActivityDateField("날짜", day, today, enabled = editable && row == null, onDate = { date -> f.changeEntry { it.copy(day = date.toString()) } }, earliest = born,
             modifier = Modifier.testTag("memory_date"))
         if (row == null && born != null && day < born)
@@ -135,17 +135,12 @@ internal fun memoryDurationSeconds(minutes: String, seconds: String): Int? {
         if (row != null) AText("제목과 날짜는 처음 저장한 기록의 정보로 유지돼요.", 12, color = AirangColors.Secondary)
         AirangField("기억할 이야기", fields.memo, { text -> f.changeEntry { it.copy(memo = text.take(200)) } }, "${fields.memo.length} / 200자", placeholder = "오늘 아이와 어떤 시간을 보냈나요?", enabled = editable)
         if (row == null) {
-            AText("함께한 아이", 14, true)
-            f.family.children.forEach { c ->
-                PrimaryButton(c.name, { f.changeEntry { it.copy(child = c.id) } }, enabled = editable, secondary = fields.child != c.id, arrow = false)
+            ParticipantPicker(f.family.children, fields.child, fields.additionalChildren, editable) { first, others ->
+                f.changeEntry { it.copy(child = first, additionalChildren = others) }
             }
         }
-        AirangField("함께한 시간(분)", fields.minutes, { text -> f.changeEntry { it.copy(minutes = text.filter(Char::isDigit).take(4)) } }, "하루(1440분)까지 입력할 수 있어요.",
+        AirangField("함께한 시간(분)", fields.minutes, { text -> f.changeEntry { it.copy(minutes = text.filter(Char::isDigit).take(4), seconds = "") } }, "하루(1440분)까지 입력할 수 있어요.",
             numeric = true, enabled = editable)
-        AirangField("추가 시간(초)", fields.seconds, { text -> f.changeEntry { it.copy(seconds = text.filter(Char::isDigit).take(2)) } },
-            if (duration == null) "전체 시간이 1초 이상 24시간 이하가 되도록 분과 초(0~59)를 확인해주세요."
-            else "필요하면 1~59초를 더할 수 있어요.",
-            error = duration == null, singleLine = true, keyboardType = KeyboardType.Number, enabled = editable)
         Choices(PlayDraft.reactions, fields.reaction, if (!editable) null else { value -> f.changeEntry { it.copy(reaction = value) } }, "아이 반응")
     }, photos = {
         fields.photos.forEachIndexed { index, id ->

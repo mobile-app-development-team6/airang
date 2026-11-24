@@ -94,9 +94,26 @@ internal class HostedStoryFlow(context: Context, val family: FamilyDetails, val 
         prefs.getString(slot, null) ?: requestKey().also { check(prefs.edit().putString(slot, it).commit()) }
     }
     private fun forget(slot: String) = prefs.edit { remove(slot) }
+    var shelfPage by mutableStateOf(0)
+        private set
+    private val pageCursors = mutableListOf<String?>(null)
     fun shelf(more: Boolean = false) = request {
-        val result = server.shelf(if (more) next ?: return@request else null)
-        books = if (more) (books.orEmpty() + result.first).distinctBy { it.id } else result.first
+        val cursor = if (more) next ?: return@request else null
+        val result = server.shelf(cursor)
+        if (more) pageCursors.add(cursor) else {
+            pageCursors.clear()
+            pageCursors.add(null)
+        }
+        shelfPage = pageCursors.lastIndex
+        books = result.first
+        next = result.second
+    }
+    fun previousShelf() = request {
+        if (shelfPage == 0) return@request
+        val result = server.shelf(pageCursors[shelfPage - 1])
+        pageCursors.removeAt(shelfPage)
+        shelfPage = pageCursors.lastIndex
+        books = result.first
         next = result.second
     }
     private var favoriteDetail = false

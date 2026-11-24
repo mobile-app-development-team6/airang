@@ -126,7 +126,10 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
         private set
     private val recommendable = mutableStateMapOf<String, Boolean>()
     /** Whether the server has any place it would recommend for the chosen child. Null until known. */
-    val canRecommend get() = recommendable[child]
+    var additionalChildren by mutableStateOf(emptyList<String>())
+    private val childQuery get() = "childId=${Uri.encode(child)}" +
+        (if (additionalChildren.isEmpty()) "" else "&additionalChildIds=${Uri.encode(additionalChildren.joinToString(","))}")
+    val canRecommend get() = recommendable[childQuery]
 
     /**
      * Asked without an origin or travel time, so the server answers from its catalogue and spends no route lookup.
@@ -134,10 +137,10 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
      * would only lead to an empty screen.
      */
     suspend fun lookupRecommendations() {
-        val id = child
-        if (id.isBlank() || id in recommendable) return
+        val id = childQuery
+        if (child.isBlank() || id in recommendable) return
         try {
-            val result = f.get("${f.familyPath}/place-recommendations?childId=${Uri.encode(id)}&limit=1")
+            val result = f.get("${f.familyPath}/place-recommendations?$id&limit=1")
             recommendable[id] = result.getJSONArray("items").length() > 0
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { }
@@ -224,7 +227,7 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
     fun search(matches: Boolean) {
         val route = transit.routeQuery() ?: return
         if (matches && child.isBlank()) return
-        val path = if (matches) "${f.familyPath}/place-recommendations?childId=${Uri.encode(child)}&limit=3&$route"
+        val path = if (matches) "${f.familyPath}/place-recommendations?$childQuery&limit=3&$route"
             else "places?limit=6&$route"
         f.request {
             if (route != transit.routeQuery()) return@request
@@ -279,6 +282,7 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
     fun saveVisit(title: String, seconds: Int, reaction: String, memo: String, area: String,
         visitedOn: LocalDate? = null, photoUri: String = "", photoKey: String = "") = f.request {
         val body = json("childId" to child, "durationSeconds" to seconds, "reaction" to reaction, "memo" to memo)
+        if (additionalChildren.isNotEmpty()) body.put("additionalChildIds", JSONArray(additionalChildren))
         place?.let { body.put("contentId", it.getString("id")) } ?: body.put("title", title.trim())
         if (area.isNotBlank()) body.put("neighborhood", area.trim())
         visitedOn?.let { body.put("happenedAt", it.atStartOfDay(korea).toInstant().toString()) }

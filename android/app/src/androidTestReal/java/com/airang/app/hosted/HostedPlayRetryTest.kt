@@ -17,9 +17,9 @@ class HostedPlayRetryTest {
         var attempts = 0
         val transport = Transport { _, path, _, _ ->
             if (path.endsWith("/weekly-report")) return@Transport """{"activityCount":24,"byKind":{"play":17,"story":3}}"""
-            val first = path == "families/family/activities?limit=20"
+            val first = path == "families/family/activities?limit=5"
             if (!first) {
-                assertEquals("families/family/activities?limit=20&cursor=a%2Bb%3D", path)
+                assertEquals("families/family/activities?limit=5&cursor=a%2Bb%3D", path)
                 attempts++
                 if (attempts == 1) throw IOException("page unavailable")
             }
@@ -37,7 +37,7 @@ class HostedPlayRetryTest {
         assertTrue(runCatching { flow.loadPage(true) }.exceptionOrNull() is IOException)
         assertEquals(listOf("one"), flow.page!!.items.map { it.id })
         flow.loadPage(true)
-        assertEquals(listOf("one", "two"), flow.page!!.items.map { it.id })
+        assertEquals(listOf("two"), flow.page!!.items.map { it.id })
         assertNull(flow.page!!.next)
     }
 

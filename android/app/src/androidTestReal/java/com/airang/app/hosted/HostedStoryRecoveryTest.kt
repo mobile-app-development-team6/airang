@@ -1,10 +1,6 @@
 package com.airang.app.hosted
 
 import android.content.Context
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
@@ -59,11 +55,11 @@ class HostedStoryRecoveryTest {
         val my = MyServices(api, request = flow.request)
         compose.setContent {
             AirangTheme {
-                Column(Modifier.verticalScroll(rememberScrollState())) { HostedStoryScreens(flow, false, my) }
+                HostedStoryFrame(flow, false, my, null, null) {}
             }
         }
         compose.waitUntil(10_000) { statusReads.get() >= 1 }
-        compose.onNodeWithText("동화 읽기").performScrollTo().performClick()
+        compose.onNodeWithText("동화 직접 읽어주기").performClick()
         compose.waitUntil(10_000) {
             compose.onAllNodesWithText("가족 목소리 듣기").fetchSemanticsNodes().isNotEmpty()
         }

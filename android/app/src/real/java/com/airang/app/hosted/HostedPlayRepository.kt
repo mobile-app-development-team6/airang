@@ -7,7 +7,7 @@ import org.json.JSONObject
 import java.time.Instant
 
 internal data class PlayFilters(val child: String, val minutes: Int = 10, val mood: String = "보통",
-    val space: String = "실내", val materials: List<String>? = null)
+    val space: String = "실내", val materials: List<String>? = null, val additionalChildren: List<String> = emptyList())
 internal data class ServerPlay(val id: String, val title: String, val summary: String, val minutes: Int,
     val materials: List<String>, val steps: List<String>, val safety: String, val space: String?, val minMonths: Int?, val category: String?)
 internal data class ServerActivity(val id: String, val title: String, val child: String, val author: String,
@@ -39,6 +39,7 @@ internal class HostedPlayRepository(private val api: HostedApi, family: String) 
     suspend fun recommend(filters: PlayFilters, key: String): List<ServerPlay> {
         val body = json("childId" to filters.child, "minutes" to filters.minutes, "mood" to filters.mood,
             "space" to filters.space, "idempotencyKey" to key)
+        if (filters.additionalChildren.isNotEmpty()) body.put("additionalChildIds", JSONArray(filters.additionalChildren))
         filters.materials?.let { body.put("materials", JSONArray(it)) }
         return JSONObject(api.request("POST", "$familyPath/play-recommendations", body))
             .getJSONArray("items").rows().map(::play)
@@ -50,12 +51,13 @@ internal class HostedPlayRepository(private val api: HostedApi, family: String) 
         val body = json("kind" to "play", "childId" to draft.child, "contentId" to draft.content,
             "idempotencyKey" to draft.key, "durationSeconds" to draft.seconds, "reaction" to draft.reaction,
             "memo" to draft.memo, "happenedAt" to draft.finishedAt)
+        if (draft.additionalChildren.isNotEmpty()) body.put("additionalChildIds", JSONArray(draft.additionalChildren))
         if (draft.photoMediaId.isNotEmpty()) body.put("photoMediaIds", JSONArray().put(draft.photoMediaId))
         return serverActivity(JSONObject(api.request("POST", "$familyPath/activities", body)))
     }
 
     suspend fun activities(cursor: String?, kind: String? = null): ActivityPage {
-        val path = "$familyPath/activities?limit=20" + kind?.let { "&kind=$it" }.orEmpty() + (cursor?.let { "&cursor=${Uri.encode(it)}" } ?: "")
+        val path = "$familyPath/activities?limit=5" + kind?.let { "&kind=$it" }.orEmpty() + (cursor?.let { "&cursor=${Uri.encode(it)}" } ?: "")
         val page = JSONObject(api.request("GET", path))
         return ActivityPage(page.getJSONArray("items").rows().map(::serverActivity),
             if (page.isNull("nextCursor")) null else page.getString("nextCursor"))

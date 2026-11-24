@@ -107,7 +107,7 @@ internal class FamilyWorkspace(val context: Context, val family: FamilyDetails, 
 
     fun startVisit(place: JSONObject?, child: String) {
         val fields = FamilyEntryFields(child, LocalDate.now(korea).toString(), place?.optString("title").orEmpty(),
-            area = place?.textOrNull("neighborhood").orEmpty())
+            area = place?.textOrNull("neighborhood").orEmpty(), additionalChildren = outings.additionalChildren)
         val slot = "visit/" + (place?.getString("id") ?: "manual")
         openEntry(drafts.saved[slot] ?: FamilyEntryDraft(slot, fields, originalPlace = place?.toString()), false)
     }
@@ -126,6 +126,7 @@ internal class FamilyWorkspace(val context: Context, val family: FamilyDetails, 
         editing = original != null
         if (draft.isVisit) {
             outings.child = draft.fields.child
+            outings.additionalChildren = draft.fields.additionalChildren
             outings.place = draft.originalPlace?.let(::JSONObject)
             screen = "visit"
         } else {
@@ -142,7 +143,10 @@ internal class FamilyWorkspace(val context: Context, val family: FamilyDetails, 
         val next = current.copy(fields = fields, uploads = current.uploads.filterKeys { it in fields.files })
         drafts.write(next, selected)
         entry = next
-        if (next.isVisit) outings.child = fields.child
+        if (next.isVisit) {
+            outings.child = fields.child
+            outings.additionalChildren = fields.additionalChildren
+        }
         uploadedPhotos.keys.retainAll(fields.files.toSet())
     }
 

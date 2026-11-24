@@ -34,7 +34,7 @@ class HostedRetryButtonsTest {
         reads += "$method $path"
         if (offline) throw IOException("offline")
         when (path) {
-            "stories?limit=20" -> json("items" to books).toString()
+            "stories?limit=4" -> json("items" to books).toString()
             "families/family/voices" -> "[]"
             "families/family/dashboard" -> """{"today":{"activityCount":2,"durationSeconds":600},"recentActivities":[]}"""
             "families/family/play-recommendations" -> {
@@ -82,7 +82,7 @@ class HostedRetryButtonsTest {
         compose.onNodeWithText("구름 동화").assertExists()
         compose.onNodeWithText("책장 다시 확인").assertDoesNotExist()
         compose.onNodeWithText("다시 시도").assertDoesNotExist()
-        assertEquals(3, reads.count { it == "GET stories?limit=20" })
+        assertEquals(3, reads.count { it == "GET stories?limit=4" })
     }
 
     @Test fun voiceListThatFailedCanBeReadAgainWithAButton() {

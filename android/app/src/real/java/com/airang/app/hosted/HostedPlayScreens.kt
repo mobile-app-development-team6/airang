@@ -43,7 +43,7 @@ import java.time.format.DateTimeFormatter
     val f = flow.filters
     val child = flow.family.children.find { it.id == f.child }
     val age = child?.let { Period.between(LocalDate.parse(it.birthDate), LocalDate.now(korea)).years }
-    val eyebrow = listOfNotNull(child?.name, age?.let { "${it}세 맞춤" }).joinToString(" · ")
+    val eyebrow = if (f.additionalChildren.isNotEmpty()) flow.family.children.filter { it.id == f.child || it.id in f.additionalChildren }.joinToString(" · ") { it.name } else listOfNotNull(child?.name, age?.let { "${it}세 맞춤" }).joinToString(" · ")
     val holder = rememberSaveableStateHolder()
     var dialog by rememberSaveable(flow.family.family.id) { mutableStateOf<String?>(null) }
     val back: () -> Unit = {
@@ -104,7 +104,7 @@ import java.time.format.DateTimeFormatter
                             }
                             Screen.TIMER -> if (d != null) HostedTimer(flow, d)
                             Screen.REFLECTION -> if (d != null) {
-                                val name = flow.family.children.find { it.id == d.child }?.name ?: "아이"
+                                val name = flow.family.children.filter { it.id == d.child || it.id in d.additionalChildren }.joinToString(" · ") { it.name }
                                 HostedReflection(flow, desk, d, name, me.name, !busy && !d.submitted)
                             }
                             Screen.COMPLETE -> flow.saved?.let { r ->
@@ -180,9 +180,8 @@ import java.time.format.DateTimeFormatter
         { if (!busy) flow.filter(f.copy(minutes = it.minutes, mood = it.mood, space = it.space)) },
         { if (!busy) openMaterials() }) {
         if (flow.family.children.size > 1) {
-            AText("함께할 아이", 14, true)
-            flow.family.children.forEach { c ->
-                PrimaryButton(c.name, { flow.filter(f.copy(child = c.id)) }, enabled = !busy, secondary = c.id != f.child, arrow = false)
+            ParticipantPicker(flow.family.children, f.child, f.additionalChildren, !busy) { first, others ->
+                flow.filter(f.copy(child = first, additionalChildren = others))
             }
         }
     }
@@ -194,11 +193,11 @@ import java.time.format.DateTimeFormatter
     val page = flow.page
     RecordListContent(page?.items.orEmpty().map { it.display() }, kindLabels[flow.kind] ?: "전체",
         flow.family.family.name, busy, error, flow.weekly, "가족 기록", korea, { "play" },
-        { flow.loadPage(flow.lastPageMore) }, { label -> if (!busy) flow.selectKind(kindLabels.entries.find { it.value == label }?.key) },
+        flow::retryPage, { label -> if (!busy) flow.selectKind(kindLabels.entries.find { it.value == label }?.key) },
         flow::openRecord, if (hasChild) startPlay else null, if (hasChild) addMemory else null, report,
         onFindOutings = findOutings.takeUnless { busy })
     if (flow.weekUnavailable) ErrorNotice("주간 집계를 불러오지 못했어요.", flow::refreshWeekly)
-    if (page?.next != null) PrimaryButton("더 보기", { flow.loadPage(true) }, enabled = !busy, secondary = true, arrow = false)
+    if (flow.recordPage > 0 || page?.next != null) PlacePager(flow.recordPage, page?.next != null, !busy, flow::previousPage) { flow.loadPage(true) }
     ScreenRefresh(busy) { flow.loadPage(false) }
 }
 

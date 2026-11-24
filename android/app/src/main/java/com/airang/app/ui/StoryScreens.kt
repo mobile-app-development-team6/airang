@@ -90,10 +90,14 @@ import java.time.format.DateTimeFormatter
                 Notice("아직 담아둔 동화가 없어요", "전체 책장에서 마음에 드는 동화를 찾아보세요.")
                 PrimaryButton("전체 동화 보기", { vm.filter("전체") }, secondary = true)
             }
-            s.visibleBooks.forEachIndexed { index, book ->
+            var page by rememberSaveable(s.reader.filter) { mutableIntStateOf(0) }
+            val last = (s.visibleBooks.size - 1).coerceAtLeast(0) / 4
+            val current = page.coerceAtMost(last)
+            s.visibleBooks.drop(current * 4).take(4).forEachIndexed { index, book ->
                 val subtitle = if (index == 0) "데모 예문 · ${book.pages}쪽 · 역할 ${book.roles.size}개" else "${book.minAge}세부터 · 짧은 데모 동화"
                 StoryShelfItem(book.title, subtitle, index == 0) { vm.openBook(book.id) }
             }
+            if (last > 0) PlacePager(current, current < last, !s.busy, { page = current - 1 }, { page = current + 1 })
             Notice("인터넷 없이 읽는 데모 책장", "창작 예문 3편을 담았어요. 가족 배정 음성은 기본 데모 음성으로 들려드려요. 직접 녹음한 문장은 내 목소리로 재생돼요.")
         }
         StoryScreen.DETAIL -> if (b != null) {
@@ -102,7 +106,6 @@ import java.time.format.DateTimeFormatter
             Notice("누가 읽어주면 좋을까요?", b.roles.joinToString(" · ") { it.name })
             AText(b.source, 12, color = AirangColors.Secondary)
             FavoriteToggle(b.id in s.favoriteIds, enabled = !s.busy, onToggle = vm::favorite)
-            PrimaryButton("내 문장 직접 읽기", vm::openLines, secondary = true)
             if (reading?.prepared?.isNotEmpty() == true || reading?.complete == true) PrimaryButton("읽던 동화 이어보기", vm::resume, secondary = true)
             if (s.library.voices.values.none { it.selectable }) Notice("아직 등록된 가족 목소리가 없어요", "기본 데모 음성으로 듣거나, AI 없이 내 문장을 직접 읽을 수 있어요.")
         }
@@ -256,8 +259,11 @@ import java.time.format.DateTimeFormatter
 }
 
 @Composable private fun StoryAction(s: StoryState, vm: StoryViewModel, viewRecord: (String) -> Unit) {
+    if (s.screen == StoryScreen.DETAIL) {
+        StoryBookActions(vm::openLines, { vm.show(StoryScreen.CAST) }, !s.busy && s.book != null, !s.busy && s.book != null)
+        return
+    }
     val action: Pair<String, () -> Unit>? = when(s.screen) {
-        StoryScreen.DETAIL -> "가족 캐스팅 시작" to { vm.show(StoryScreen.CAST) }
         StoryScreen.CAST -> "이 목소리로 동화 준비" to vm::prepare
         StoryScreen.CHOICE -> "이 목소리 선택" to vm::confirmChoice
         StoryScreen.PREPARE -> "준비된 페이지부터 듣기" to { vm.show(StoryScreen.PLAYER) }

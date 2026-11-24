@@ -57,7 +57,7 @@ class HostedStoryDeviceTest {
                 click("목소리 동화")
                 if (books.isEmpty()) { waitFor("아직 게시된 동화가 없어요"); return@use }
                 click("가족 목소리로 읽어줘")
-                waitFor("동화 읽기")
+                waitFor("동화 직접 읽어주기")
                 if (!seeded) {
                     val detail = runBlocking { api.book(books.first().id) }
                     val readable = detail.lines.isNotEmpty() && detail.roles.isNotEmpty()

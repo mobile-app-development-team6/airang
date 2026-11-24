@@ -90,7 +90,7 @@ internal const val devicePlaybackHint = "기기 소리 설정을 확인하고 �
             f.books.orEmpty().forEachIndexed { index, b ->
                 StoryShelfItem(b.title, b.description, index == 0, enabled = !busy) { f.open(b.id) }
             }
-            if (f.next != null) PrimaryButton("다음 동화 보기", { f.shelf(true) }, enabled = !busy, arrow = false)
+            if (f.shelfPage > 0 || f.next != null) PlacePager(f.shelfPage, f.next != null, !busy, f::previousShelf) { f.shelf(true) }
             // A shelf that failed to load or came back empty must not be a dead end: pulling down is not visible.
             if (!busy && f.books.isNullOrEmpty())
                 PrimaryButton(if (f.books == null) "다시 시도" else "책장 다시 확인", { f.shelf() }, secondary = true, arrow = false)
@@ -165,7 +165,6 @@ internal const val devicePlaybackHint = "기기 소리 설정을 확인하고 �
         f.family.children.forEach { c ->
             PrimaryButton(c.name, { f.child = c.id }, secondary = f.child != c.id, enabled = !busy, arrow = false)
         }
-        PrimaryButton("동화 읽기", f::start, enabled = !busy && book.lines.isNotEmpty() && f.child != null)
     }
     if (book.roles.isNotEmpty()) Notice("누가 읽어주면 좋을까요?", book.roles.joinToString(" · ") { it.name })
     if (f.previousJob != null)
