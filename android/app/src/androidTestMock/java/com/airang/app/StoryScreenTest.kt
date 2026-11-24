@@ -112,7 +112,7 @@ class StoryScreenTest {
         screen("BK-07")
     }
     @Test fun directReadingRecordsOnlyAssignedSentencesAndConfirmsReplacement() {
-        click("가족 목소리로 읽어줘");screen("BK-02");click("내 문장 직접 읽기");screen("DR-01")
+        click("가족 목소리로 읽어줘");screen("BK-02");compose.onNodeWithText("동화 직접 읽어주기").performClick();screen("DR-01")
         click("달님 역할 내가 읽기");idle();shot("DR-01");primary();screen("DR-02")
         click("녹음 시작");waitFor { vm.state.value.recording };shot("DR-02");click("녹음 끝내기 · 확인");idle();primary();screen("DR-01")
         click("1. 오늘도 함께해서 반가워.");screen("DR-02");click("녹음 시작");click("녹음 끝내기 · 확인");idle();primary()

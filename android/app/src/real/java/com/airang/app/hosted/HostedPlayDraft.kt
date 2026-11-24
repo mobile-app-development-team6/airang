@@ -11,7 +11,7 @@ import java.util.UUID
 internal data class HostedPlayDraft(val child: String, val content: String, val title: String, val timer: PlayTimer,
     val key: String = UUID.randomUUID().toString(), val finishedAt: String = "", val reaction: String = "",
     val memo: String = "", val submitted: Boolean = false, val plannedMinutes: Int? = null, val steps: List<String> = emptyList(),
-    val step: Int = 0, val editedMinutes: String? = null, val photoUri: String = "", val photoMediaId: String = "") {
+    val step: Int = 0, val editedMinutes: String? = null, val photoUri: String = "", val photoMediaId: String = "", val additionalChildren: List<String> = emptyList()) {
     private val measuredSeconds get() = (timer.accumulatedMs / 1000).coerceIn(1, 86_400).toInt()
     val minutesInput get() = editedMinutes ?: ((measuredSeconds + 59) / 60).toString()
     val valid get() = minutesInput.toIntOrNull() in 1..1440 && reaction in com.airang.app.domain.PlayDraft.reactions
@@ -32,7 +32,7 @@ internal class HostedPlayDraftStore(private val context: Context, user: String, 
             row.getString("key"), row.getString("finishedAt"), row.getString("reaction"), row.getString("memo"),
             row.getBoolean("submitted"), row.optInt("plannedMinutes").takeIf { it > 0 }, row.ids("steps"),
             row.optInt("step"), if (row.isNull("editedMinutes")) null else row.getString("editedMinutes"),
-            row.localPhotoUri(), row.optString("photoMediaId"))
+            row.localPhotoUri(), row.optString("photoMediaId"), row.ids("additionalChildren"))
     }
 
     fun save(d: HostedPlayDraft, durable: Boolean = false, pickedPhoto: String? = null) {
@@ -40,7 +40,7 @@ internal class HostedPlayDraftStore(private val context: Context, user: String, 
             "elapsed" to d.timer.accumulatedMs, "since" to (d.timer.runningSinceMs ?: JSONObject.NULL),
             "boot" to d.timer.bootCount, "finishedAt" to d.finishedAt, "reaction" to d.reaction,
             "memo" to d.memo, "submitted" to d.submitted, "plannedMinutes" to (d.plannedMinutes ?: JSONObject.NULL),
-            "steps" to JSONArray(d.steps), "step" to d.step, "editedMinutes" to (d.editedMinutes ?: JSONObject.NULL),
+            "additionalChildren" to JSONArray(d.additionalChildren), "steps" to JSONArray(d.steps), "step" to d.step, "editedMinutes" to (d.editedMinutes ?: JSONObject.NULL),
             "photoUri" to d.photoUri, "photoMediaId" to d.photoMediaId)
         val previous = prefs.getString(slot, null)?.let { JSONObject(it).localPhotoUri() }.orEmpty()
         val editor = prefs.edit().putString(slot, row.toString())
@@ -61,11 +61,12 @@ internal class HostedPlayDraftStore(private val context: Context, user: String, 
             List(choices.length(), choices::getString).filter { it in available }
         }
         return PlayFilters(child?.id.orEmpty(), row?.optInt("minutes", 10) ?: 10,
-            row?.optString("mood", "보통") ?: "보통", row?.optString("space", "실내") ?: "실내", materials)
+            row?.optString("mood", "보통") ?: "보통", row?.optString("space", "실내") ?: "실내", materials,
+            row?.ids("additionalChildren").orEmpty().filter { id -> id != child?.id && family.children.any { it.id == id } })
     }
 
     fun saveFilters(filters: PlayFilters) {
-        val row = json("child" to filters.child, "minutes" to filters.minutes, "mood" to filters.mood, "space" to filters.space)
+        val row = json("child" to filters.child, "additionalChildren" to JSONArray(filters.additionalChildren), "minutes" to filters.minutes, "mood" to filters.mood, "space" to filters.space)
         filters.materials?.let { row.put("materials", JSONArray(it)) }
         prefs.edit { putString("$slot/conditions", row.toString()) }
     }

@@ -82,7 +82,7 @@ import java.time.ZoneId
     val confirmation = original != null
     val mismatch = confirmation && value.isNotEmpty() && value != original
     val invalid = !confirmation && value.isNotEmpty() && !IdentityRules.validPassword(value)
-    AirangField(label, value, onChange, when { error != null -> error; mismatch -> "비밀번호가 일치하지 않아요."; invalid -> "비밀번호는 ${IdentityRules.passwordRange}로 입력해주세요."; else -> if (confirmation) "비밀번호를 한 번 더 입력해주세요." else "${IdentityRules.passwordRange}로 입력해주세요." },
+    AirangField(label, value, onChange, when { error != null -> error; mismatch -> "비밀번호가 일치하지 않아요."; invalid -> if (value.length > 128) "비밀번호가 너무 길어요." else "비밀번호를 8자 이상 입력해주세요."; else -> if (confirmation) "비밀번호를 한 번 더 입력해주세요." else "8자 이상 입력해주세요." },
         enabled = enabled, error = mismatch || invalid || error != null, tag = tag, singleLine = true, keyboardType = KeyboardType.Password,
         placeholder = if (confirmation) "한 번 더 입력해주세요" else "비밀번호 입력", transformation = if (shown) VisualTransformation.None else PasswordVisualTransformation(),
         trailing = { TextButton(onClick = { shown = !shown }, enabled = enabled, modifier = Modifier.semantics { contentDescription = if (shown) "$label 숨기기" else "$label 표시" }) { AText(if (shown) "숨김" else "표시", 11, color = AirangColors.Primary) } })

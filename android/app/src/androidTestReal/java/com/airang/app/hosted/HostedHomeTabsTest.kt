@@ -69,7 +69,7 @@ class HostedHomeTabsTest {
                     activity("play", "어제의 놀이").put("id", "saved-play").put("happenedAt", body.getString("happenedAt"))
                         .put("durationSeconds", body.getInt("durationSeconds")).also { savedPlay = it }.toString()
                 }
-                "families/a/activities?limit=20", "families/a/activities?limit=20&kind=outing" -> {
+                "families/a/activities?limit=5", "families/a/activities?limit=5&kind=outing" -> {
                     val rows = org.json.JSONArray()
                     if (!path.contains("kind=outing")) {
                         savedPlay?.let { rows.put(it) }
@@ -79,7 +79,7 @@ class HostedHomeTabsTest {
                     json("items" to rows).toString()
                 }
                 "families/a/activities/outing" -> activity("outing", "가족 박물관 방문").toString()
-                "stories?limit=20" -> """{"items":[]}"""
+                "stories?limit=4" -> """{"items":[]}"""
                 else -> error("Unexpected request: $path")
             }
         }, session)
@@ -129,7 +129,7 @@ class HostedHomeTabsTest {
         compose.onNodeWithText("✓ 나들이").assertIsSelected()
         compose.onNodeWithText("종이접기 기억").assertDoesNotExist()
         compose.onNodeWithText("하늘 동화 완독").assertDoesNotExist()
-        org.junit.Assert.assertEquals(listOf("families/a/activities?limit=20", "families/a/activities?limit=20&kind=outing"), activityQueries)
+        org.junit.Assert.assertEquals(listOf("families/a/activities?limit=5", "families/a/activities?limit=5&kind=outing"), activityQueries)
         click("가족 박물관 방문")
         waitFor("가족 박물관 방문 메모")
     }

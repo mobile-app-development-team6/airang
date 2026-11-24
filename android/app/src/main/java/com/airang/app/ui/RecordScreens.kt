@@ -2,7 +2,7 @@ package com.airang.app.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -41,11 +41,16 @@ private fun dateOf(epoch: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(
 @Composable fun RecordsScreen(s: AppState, vm: AirangViewModel, onFindOutings: (() -> Unit)? = null) {
     ScreenRefresh(s.recordsLoading, onRefresh = vm::loadRecords)
     val weekly = weeklyRecords(s.records)
-    RecordListContent(s.records.filter { s.recordFilter == "전체" || it.kind == s.recordFilter }, s.recordFilter,
+    val rows = s.records.filter { s.recordFilter == "전체" || it.kind == s.recordFilter }
+    var page by androidx.compose.runtime.saveable.rememberSaveable(s.recordFilter) { mutableIntStateOf(0) }
+    val last = (rows.size - 1).coerceAtLeast(0) / 5
+    val current = page.coerceAtMost(last)
+    RecordListContent(rows.drop(current * 5).take(5), s.recordFilter,
         "${s.childName}와 우리 가족", s.recordsLoading, s.recordsError,
         "놀이 ${weekly.count { it.kind == "놀이" }}번 · 동화 ${weekly.count { it.kind == "동화" }}편 · 전체 기록 ${weekly.size}개",
         "기기 저장", ZoneId.systemDefault(), { PlayCatalog.find(it)?.icon ?: "play" }, vm::loadRecords, vm::filter, vm::openRecord,
         vm::openConditions, { vm.openExtra(Screen.MEMORY) }, { vm.openExtra(Screen.REPORT) }, onFindOutings)
+    if (last > 0) PlacePager(current, current < last, !s.recordsLoading, { page = current - 1 }, { page = current + 1 })
 }
 
 @Composable internal fun RecordListContent(rows: List<ActivityRecord>, filter: String, eyebrow: String, loading: Boolean,

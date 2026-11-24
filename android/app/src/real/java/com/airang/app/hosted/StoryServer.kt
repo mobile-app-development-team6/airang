@@ -55,7 +55,7 @@ internal class StoryServer(private val api: HostedApi, private val family: Strin
     private fun path(book: String) = "families/$family/stories/$book"
     suspend fun shelf(cursor: String?): Pair<List<BookRow>, String?> {
         val suffix = cursor?.let { "&cursor=${Uri.encode(it)}" }.orEmpty()
-        val o = JSONObject(api.request("GET", "stories?limit=20$suffix"))
+        val o = JSONObject(api.request("GET", "stories?limit=4$suffix"))
         return o.getJSONArray("items").rows().map(::bookRow) to if (o.isNull("nextCursor")) null else o.getString("nextCursor")
     }
     suspend fun book(id: String): Book {

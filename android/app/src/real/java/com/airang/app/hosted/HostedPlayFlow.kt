@@ -95,7 +95,7 @@ internal class HostedPlayFlow(
         val selected = play ?: return
         if (draft != null || family.children.none { it.id == filters.child }) return
         persist(HostedPlayDraft(filters.child, selected.id, selected.title,
-            PlayTimer(runningSinceMs = now(), bootCount = store.boot), plannedMinutes = selected.minutes, steps = selected.steps))
+            PlayTimer(runningSinceMs = now(), bootCount = store.boot), plannedMinutes = selected.minutes, steps = selected.steps, additionalChildren = filters.additionalChildren))
         screen = Screen.TIMER
     }
     fun step(delta: Int) {
@@ -157,21 +157,52 @@ internal class HostedPlayFlow(
     fun selectKind(selected: String?) {
         if (kind == selected) return
         kind = selected
+        resetPages()
         page = null
         loadPage(false)
     }
     fun records(selectedKind: String? = kind) {
-        if (kind != selectedKind) page = null
+        if (kind != selectedKind) {
+            resetPages()
+            page = null
+        }
         kind = selectedKind
         screen = Screen.RECORDS
         loadPage(false)
     }
+    private val earlierCursors = mutableListOf<String?>()
+    var recordPage by mutableStateOf(0)
+        private set
+    private var retryPrevious = false
+    fun retryPage() { if (retryPrevious) previousPage() else loadPage(lastPageMore) }
+    private var currentCursor: String? = null
+    fun previousPage() = request {
+        if (earlierCursors.isEmpty()) return@request
+        retryPrevious = true
+        val cursor = earlierCursors.last()
+        val result = repo.activities(cursor, kind)
+        earlierCursors.removeAt(earlierCursors.lastIndex)
+        currentCursor = cursor
+        recordPage = earlierCursors.size
+        page = result
+    }
+    private fun resetPages() {
+        earlierCursors.clear()
+        currentCursor = null
+        recordPage = 0
+    }
     fun loadPage(more: Boolean) = request {
+        retryPrevious = false
         lastPageMore = more
         val previous = page
         val next = if (more) previous?.next ?: return@request else null
         val result = repo.activities(next, kind)
-        page = if (more && previous != null) ActivityPage((previous.items + result.items).distinctBy { it.id }, result.next) else result
+        if (more) {
+            earlierCursors.add(currentCursor)
+            currentCursor = next
+            recordPage = earlierCursors.size
+        } else resetPages()
+        page = result
         if (!more && (kind == null || weekly == null)) readWeekly()
     }
     private suspend fun readWeekly() {
@@ -200,6 +231,7 @@ internal class HostedPlayFlow(
         repo.delete(checkNotNull(record))
         record = null
         screen = Screen.RECORDS
+        resetPages()
         page = null
         lastPageMore = false
         weekly = null

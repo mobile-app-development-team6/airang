@@ -75,7 +75,7 @@ import org.json.JSONArray
         !registration -> "현재 신규 가입을 사용할 수 없어요."
         !googleOnly && !IdentityRules.validEmail(email) -> "가입에 사용할 이메일 주소를 확인해주세요."
         !googleOnly && name.isBlank() -> "가족에게 보일 닉네임을 입력해주세요."
-        !googleOnly && !IdentityRules.validPassword(password) -> "비밀번호를 ${IdentityRules.passwordRange}로 입력해주세요."
+        !googleOnly && !IdentityRules.validPassword(password) -> if (password.length > 128) "비밀번호가 너무 길어요." else "비밀번호를 8자 이상 입력해주세요."
         !googleOnly && password != confirmation -> "두 비밀번호가 같은지 확인해주세요."
         !adult -> "성인 보호자 확인을 완료해주세요."
         !policiesReady -> "필수 문서를 확인하고 동의해주세요."

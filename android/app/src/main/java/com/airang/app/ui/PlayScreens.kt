@@ -31,7 +31,13 @@ import java.util.Locale
     Choices(listOf("10분", "20분", "30분"), "${conditions.minutes}분", { change(conditions.copy(minutes = it.removeSuffix("분").toInt())) }, "함께할 시간")
     Choices(listOf("차분", "보통", "활발"), conditions.mood, { change(conditions.copy(mood = it)) }, "지금 아이 상태")
     Choices(listOf("실내", "실외"), conditions.space, { change(conditions.copy(space = it)) }, "놀이할 공간")
-    ContentRow("우리 집 준비물", conditions.materials.joinToString(" · ").ifEmpty { "준비물 없음" }, "준비물 바꾸기", "play", openMaterials)
+    WhiteCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AText("우리 집 준비물", 16, true, modifier = Modifier.weight(1f))
+            LinkButton("자세히 보기", openMaterials)
+        }
+        AText("선택한 준비물 ${conditions.materials.size}개", 13)
+    }
     Notice("작은 시간도 괜찮아요", "준비물과 아이 나이에 맞는 놀이를\n서로 다른 종류로 골라드릴게요.")
 }
 

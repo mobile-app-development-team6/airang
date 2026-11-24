@@ -214,7 +214,7 @@ internal fun placeSourceLabel(source: String?, today: LocalDate = LocalDate.now(
     val back = { if (draft.dirty) discard = true else f.back() }
     OutingDetailFrame(OutingScreen.MEMORY, busy, error, back, footer = {
         val valid = !busy && (draft.pendingCreate != null || (f.family.children.any { it.id == fields.child } && fields.title.isNotBlank() && LocalDate.parse(fields.day) <= today &&
-            (birthOf(f.family, fields.child)?.let { LocalDate.parse(fields.day) >= it } ?: true) &&
+            ((listOf(fields.child) + fields.additionalChildren).mapNotNull { birthOf(f.family, it) }.maxOrNull()?.let { LocalDate.parse(fields.day) >= it } ?: true) &&
             fields.minutes.toIntOrNull() in 1..1440 && fields.reaction in PlayDraft.reactions))
         // The button stays grey until the visit can be saved; this line names what it is waiting for.
         val missing = if (busy || draft.pendingCreate != null) emptyList() else buildList {
@@ -233,12 +233,13 @@ internal fun placeSourceLabel(source: String?, today: LocalDate = LocalDate.now(
             { date -> f.changeEntry { it.copy(day = date) } }, PlayDraft.reactions, fields.reaction,
             { reaction -> f.changeEntry { it.copy(reaction = reaction) } }, fields.memo,
             { text -> f.changeEntry { it.copy(memo = text) } }, editable, latestDate = today,
-            earliestDate = birthOf(f.family, fields.child), fields = {
+            earliestDate = (listOf(fields.child) + fields.additionalChildren).mapNotNull { birthOf(f.family, it) }.maxOrNull(), fields = {
                 if (o.place == null) AirangField("방문 장소", fields.title, { text -> f.changeEntry { it.copy(title = text.take(120)) } }, "", enabled = editable)
                 AirangField("방문 동네", fields.area, { text -> f.changeEntry { it.copy(area = text.take(80)) } }, "선택", enabled = editable)
-                if (f.family.children.size > 1 || f.family.children.none { it.id == fields.child }) f.family.children.forEach { c ->
-                    PrimaryButton(c.name, { f.changeEntry { it.copy(child = c.id) } }, enabled = editable, secondary = fields.child != c.id, arrow = false)
-                }
+                if (f.family.children.size > 1 || f.family.children.none { it.id == fields.child })
+                    ParticipantPicker(f.family.children, fields.child, fields.additionalChildren, editable) { first, others ->
+                        f.changeEntry { it.copy(child = first, additionalChildren = others) }
+                    }
                 AirangField("방문 시간(분) · 필수", fields.minutes, { text -> f.changeEntry { it.copy(minutes = text.filter(Char::isDigit).take(4)) } },
                     "머문 시간을 1~1440분 사이로 적어주세요.", numeric = true, enabled = editable,
                     error = fields.minutes.isNotEmpty() && fields.minutes.toIntOrNull() !in 1..1440, tag = "방문 시간(분)")

@@ -37,7 +37,7 @@ import java.time.LocalDate
     favorite()
     WhiteCard {
         PlaceFact("주소", address ?: "정보 없음")
-        PlaceFact("출처", source ?: "확인 필요")
+        if (source != null && !source.startsWith("AIRANG 자체 조사")) PlaceFact("출처", source)
         if (address != null) PrimaryButton("주소 복사", {
             (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
                 .setPrimaryClip(ClipData.newPlainText("장소 주소", address))
@@ -47,7 +47,6 @@ import java.time.LocalDate
             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, sourceUrl.toUri())) }
                 .onFailure { message("출처 링크를 열 수 없어요.") }
         }, secondary = true)
-        else AText("확인된 출처 링크가 없어요.", 11, color = AirangColors.Muted)
     }
 }
 

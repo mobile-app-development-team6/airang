@@ -7,8 +7,7 @@ import com.airang.app.ui.*
 @Composable internal fun HostedStoryAction(f: HostedStoryFlow, busy: Boolean) {
     val hasReader = f.child != null && f.book?.lines?.isNotEmpty() == true
     when (f.page) {
-        StoryPage.BOOK -> StoryFooterButton("가족 캐스팅 시작", f::openCast,
-            !busy && f.book?.roles?.isNotEmpty() == true, busy)
+        StoryPage.BOOK -> StoryBookActions(f::start, f::openCast, !busy && hasReader, !busy && f.book?.roles?.isNotEmpty() == true)
         StoryPage.CAST -> {
             // Choosing the last voice returns here with the button already enabled under the same finger.
             // A second tap meant for "이 목소리 선택" must not start generating audio.

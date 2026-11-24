@@ -59,8 +59,12 @@ import com.airang.app.ui.*
             val transit = o.transit
             LaunchedEffect(transit, transit.revision) { transit.lookup() }
             LaunchedEffect(o) { o.lookupPolicy() }
-            LaunchedEffect(o, o.child) { o.lookupRecommendations() }
+            LaunchedEffect(o, o.child, o.additionalChildren) { o.lookupRecommendations() }
             OutingSearchIntro()
+            if (f.family.children.size > 1) ParticipantPicker(f.family.children, o.child, o.additionalChildren, !busy) { first, others ->
+                o.child = first
+                o.additionalChildren = others
+            }
             TravelModePicker(transit.mode, enabled = !busy, select = transit::setMode)
             TravelTimePicker(transit.minutes, enabled = !busy, select = transit::setMinutes)
             OriginAutocomplete(query = transit.query, selected = transit.selected, options = transit.options,

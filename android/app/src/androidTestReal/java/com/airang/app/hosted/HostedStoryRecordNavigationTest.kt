@@ -3,6 +3,7 @@ package com.airang.app.hosted
 import android.app.Application
 import android.content.Context
 import androidx.compose.ui.test.*
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import com.airang.app.domain.Screen
@@ -26,18 +27,39 @@ class HostedStoryRecordNavigationTest {
     private fun place(id: String) = json("id" to id, "kind" to "place",
         "title" to if (id == "park") "우리 가족 공원" else "내가 담아 둔 숲", "description" to "산책 장소")
 
-    private fun launch() {
+    private fun launch(multi: Boolean = false) {
         val api = HostedApi(Transport { method, path, _, _ ->
             val session = json("id" to "session", "position" to 0, "elapsedSeconds" to 8, "version" to 2)
             val row = json("id" to "book", "kind" to "story", "title" to "구름 동화", "description" to "하늘 이야기")
             when {
+                multi && path.startsWith("stories?") -> {
+                    val second = path.endsWith("cursor=next")
+                    val titles = if (second) listOf("도토리의 여행") else listOf("구름 동화", "숲속 음악회", "작은 별 이야기", "달빛 정원")
+                    json("items" to JSONArray(titles.mapIndexed { i, title ->
+                        json("id" to if (i == 0) "book" else "book$i", "title" to title, "description" to "함께 읽는 가족 동화")
+                    }), "nextCursor" to if (second) org.json.JSONObject.NULL else "next").toString()
+                }
+                multi && path.startsWith("families/family/activities?") -> {
+                    val second = path.endsWith("cursor=next")
+                    val rows = (if (second) 6..6 else 1..5).map { i ->
+                        json("id" to "r$i", "kind" to "play", "childName" to "하늘 · 바다", "authorId" to user,
+                            "authorName" to "보호자", "title" to "산책 기억 $i", "durationSeconds" to 600,
+                            "reaction" to "즐거워요", "memo" to "", "happenedAt" to "2026-11-21T02:00:00Z")
+                    }
+                    json("items" to JSONArray(rows), "nextCursor" to if (second) org.json.JSONObject.NULL else "next").toString()
+                }
+                path == "families/family/weekly-report" -> """{"byKind":{"play":6,"story":0},"activityCount":6}"""
                 path == "auth/options" -> "{}"
                 path == "users/me/profile" -> json("id" to user, "displayName" to "보호자", "email" to "qa@example.test").toString()
                 path == "users/me/settings" -> """{"notificationsEnabled":false,"weeklyReportEnabled":false,"locale":"ko"}"""
                 path == "users/me/auth-methods" -> """{"passwordEnabled":true,"googleLinked":false}"""
                 path == "families" -> """[{"id":"family","name":"우리 가족","role":"owner"}]"""
                 path == "families/family" -> """{"members":[]}"""
+                path == "families/family/children" && multi -> """[{"id":"child","nickname":"하늘","birthDate":"2022-01-01"},{"id":"sibling","nickname":"바다","birthDate":"2023-02-14"}]"""
                 path == "families/family/children" -> """[{"id":"child","nickname":"하늘","birthDate":"2022-01-01"}]"""
+                path == "families/family/supplies" && multi -> json("items" to JSONArray(listOf("색종이","크레용","종이컵","테이프","공").mapIndexed { i, name ->
+                    json("id" to "supply$i", "name" to name, "available" to true)
+                })).getJSONArray("items").toString()
                 path == "families/family/supplies" -> "[]"
                 path == "families/family/dashboard" -> """{"weekly":{"byKind":{"play":0,"story":0},"activityCount":0}}"""
                 path == "users/me/favorites/book" -> """{"contentId":"book","favorite":true}"""
@@ -65,7 +87,7 @@ class HostedStoryRecordNavigationTest {
                     }
                 }
                 path == "places/forest" || path == "places/park" -> place(path.substringAfterLast('/')).put("details", json()).toString()
-                path == "users/me/favorites?limit=50&kind=story" || path == "stories?limit=20" ->
+                path == "users/me/favorites?limit=50&kind=story" || path == "stories?limit=4" ->
                     json("items" to JSONArray().put(row)).toString()
                 path == "stories/book" -> row.put("roles", JSONArray().put(json("roleId" to "role", "name" to "화자")))
                     .put("sentences", JSONArray().put(
@@ -104,6 +126,53 @@ class HostedStoryRecordNavigationTest {
         node.performClick()
     }
 
+    private fun preview(name: String, node: SemanticsNodeInteraction = ui.onRoot()) {
+        if (InstrumentationRegistry.getArguments().getString("captureFamilyUx") != "true") return
+        val image = node.captureToImage().asAndroidBitmap()
+        java.io.File(app.filesDir, "$name.png").outputStream().use {
+            image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }
+
+    @Test fun familyPagesReplaceItemsAndKeepBothBookActionsReachable() {
+        launch(multi = true)
+        awaitNode(hasTestTag("tab_기록") and isEnabled()).performClick()
+        click("다음 페이지")
+        awaitNode(hasText("산책 기억 6")).assertExists()
+        ui.onNodeWithText("산책 기억 5").assertDoesNotExist()
+        ui.onNodeWithText("2페이지").performScrollTo()
+        preview("records")
+        click("이전 페이지")
+        awaitNode(hasText("산책 기억 5")).assertExists()
+        awaitNode(hasTestTag("tab_함께하기") and isEnabled()).performClick()
+        click("책장 열기")
+        awaitNode(hasText("달빛 정원")).assertExists()
+        ui.onNodeWithText("다음 페이지").performScrollTo()
+        preview("shelf")
+        click("다음 페이지")
+        awaitNode(hasText("도토리의 여행")).assertExists()
+        ui.onNodeWithText("구름 동화").assertDoesNotExist()
+        click("이전 페이지")
+        click("가족 목소리로 읽어줘")
+        awaitNode(hasText("가족 캐스팅 시작")).assertIsDisplayed()
+        ui.onNodeWithText("동화 직접 읽어주기").assertIsDisplayed()
+        preview("book")
+    }
+
+    @Test fun bothChildrenCanParticipateInPlay() {
+        launch(multi = true)
+        awaitNode(hasTestTag("tab_함께하기") and isEnabled()).performClick()
+        click("지금 맞는 놀이 찾기")
+        click("바다")
+        ui.onNodeWithText("하늘").assertIsOn()
+        ui.onNodeWithText("바다").assertIsOn()
+        preview("children")
+        ui.onNodeWithText("자세히 보기").performScrollTo()
+        click("자세히 보기")
+        awaitNode(hasText("종이컵")).assertExists()
+        preview("supplies", ui.onNode(isDialog()))
+    }
+
     private fun completeFrom(favorite: Boolean) {
         launch()
         val tab = if (favorite) "tab_마이" else "tab_함께하기"
@@ -116,7 +185,7 @@ class HostedStoryRecordNavigationTest {
             click("책장 열기")
             click("가족 목소리로 읽어줘")
         }
-        click("동화 읽기")
+        click("동화 직접 읽어주기")
         click("즐거워요")
         click("완독 기록 저장")
         click("완독 기록 보기")

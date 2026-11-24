@@ -16,15 +16,16 @@ internal data class FamilyEntryFields(
     val area: String = "",
     val photos: List<String> = emptyList(),
     val files: List<String> = emptyList(),
+    val additionalChildren: List<String> = emptyList(),
 ) {
     fun encode() = json("child" to child, "day" to day, "title" to title, "minutes" to minutes,
         "seconds" to seconds, "reaction" to reaction, "memo" to memo, "area" to area,
-        "photos" to JSONArray(photos), "files" to JSONArray(files))
+        "photos" to JSONArray(photos), "files" to JSONArray(files), "additionalChildren" to JSONArray(additionalChildren))
 
     companion object {
         fun decode(v: JSONObject) = FamilyEntryFields(v.getString("child"), v.getString("day"),
             v.optString("title"), v.optString("minutes"), v.optString("seconds"), v.optString("reaction"),
-            v.optString("memo"), v.optString("area"), v.ids("photos"), v.ids("files"))
+            v.optString("memo"), v.optString("area"), v.ids("photos"), v.ids("files"), v.ids("additionalChildren"))
     }
 }
 

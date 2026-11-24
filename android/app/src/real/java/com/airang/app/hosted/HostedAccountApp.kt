@@ -253,9 +253,20 @@ import java.time.ZoneId
                     if (family.family.owner) PrimaryButton("아이 추가", { vm.form("child/") }, enabled = enabled, secondary = true)
                 }
                 WhiteCard {
-                    AText("우리 집 준비물", 16, true)
-                    family.supplies.forEach { supply -> MyRow(supply.name, if (supply.available) "사용 가능" else "사용 안 함", enabled = enabled) { vm.form("supply/${supply.id}") } }
-                    PrimaryButton("준비물 추가", { vm.form("supply/") }, enabled = enabled, secondary = true)
+                    var expanded by rememberSaveable(family.family.id) { mutableStateOf(false) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AText("우리 집 준비물", 16, true, modifier = Modifier.weight(1f))
+                        LinkButton(if (expanded) "접기" else "자세히 보기", { expanded = !expanded })
+                    }
+                    if (!expanded) AText("사용 가능 ${family.supplies.count { it.available }}개 · 전체 ${family.supplies.size}개", 13)
+                    if (expanded) {
+                        family.supplies.forEach { supply ->
+                            MyRow(supply.name, if (supply.available) "사용 가능" else "사용 안 함", enabled = enabled) {
+                                vm.form("supply/${supply.id}")
+                            }
+                        }
+                        PrimaryButton("준비물 추가", { vm.form("supply/") }, enabled = enabled, secondary = true)
+                    }
                 }
             }
             PrimaryButton("새 가족 만들기", { vm.form("newFamily") }, enabled = enabled, secondary = true)

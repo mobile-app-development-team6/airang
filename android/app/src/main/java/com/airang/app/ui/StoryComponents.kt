@@ -179,6 +179,14 @@ import com.airang.app.domain.StoryScreen
     }
 }
 
+@Composable internal fun StoryBookActions(read: () -> Unit, cast: () -> Unit, canRead: Boolean, canCast: Boolean) {
+    Column(Modifier.fillMaxWidth().background(AirangColors.Surface).padding(horizontal = 24.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PrimaryButton("동화 직접 읽어주기", read, enabled = canRead)
+        PrimaryButton("가족 캐스팅 시작", cast, enabled = canCast, secondary = true, tag = "story_primary")
+    }
+}
+
 @Composable internal fun StoryFooterButton(label: String, action: () -> Unit, enabled: Boolean, loading: Boolean) {
     Box(Modifier.fillMaxWidth().background(AirangColors.Surface).padding(horizontal = 24.dp, vertical = 16.dp)) {
         PrimaryButton(label, action, enabled = enabled, loading = loading, tag = "story_primary")
