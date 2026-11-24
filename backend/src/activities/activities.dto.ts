@@ -18,6 +18,16 @@ import {
 import { IsTimestamp } from '../common/validators.js';
 export class CreateActivityDto {
   @ApiProperty({ format: 'uuid' }) @IsUUID() childId: string;
+  @ApiPropertyOptional({
+    type: [String],
+    description: '함께 참여한 다른 아이 ID',
+  })
+  @ValidateIf((_o, v) => v !== undefined)
+  @IsArray()
+  @ArrayUnique()
+  @IsUUID(undefined, { each: true })
+  additionalChildIds?: string[];
+
   @ApiProperty({ enum: ['play', 'outing', 'story', 'memory'] })
   @IsIn(['play', 'outing', 'story', 'memory'])
   kind: string;

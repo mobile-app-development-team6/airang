@@ -99,6 +99,7 @@ export class OutingsController {
     return this.activities.create(f, p.user.id, {
       kind: 'outing',
       childId: body.childId,
+      additionalChildIds: body.additionalChildIds,
       contentId: body.contentId,
       title: body.title,
       durationSeconds: body.durationSeconds,

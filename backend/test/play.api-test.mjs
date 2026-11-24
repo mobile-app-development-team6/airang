@@ -115,4 +115,20 @@ describe('server-derived family play recommendations', () => {
     await recommend({ mood: 'unknown' }).expect(400);
     await recommend({ materials: null }).expect(400);
   });
+  it('considers every selected age without excluding plays for a family with multiple children', async () => {
+    const sibling = (
+      await auth('post', `/families/${family.id}/children`)
+        .send({
+          nickname: 'Sibling',
+          birthDate: '2022-03-04',
+          idempotencyKey: randomUUID(),
+        })
+        .expect(201)
+    ).body;
+    expect(
+      (await recommend({ additionalChildIds: [sibling.id] }).expect(201)).body
+        .items.length,
+    ).toBeGreaterThan(0);
+    await recommend({ additionalChildIds: [randomUUID()] }).expect(404);
+  });
 });

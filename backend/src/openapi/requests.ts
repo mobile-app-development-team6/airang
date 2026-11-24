@@ -70,6 +70,10 @@ const fields: Record<string, readonly [string, unknown?]> = {
   ],
   locale: ['언어 선호값: ko 또는 en (UI 번역 완료를 뜻하지 않음)', 'ko'],
   childId: ['같은 가족에 등록된 아이 UUID', exampleId],
+  additionalChildIds: [
+    '함께하는 다른 아이들의 UUID 목록. childId와 중복 없이 전달합니다.',
+    [],
+  ],
   contentId: ['연결할 공개 콘텐츠 UUID; title과 동시 입력 불가', exampleId],
   kind: ['활동 종류: play/outing/story/memory', 'outing'],
   title: ['제목 (1~120자)', '공원 나들이'],
@@ -310,6 +314,10 @@ const queryFields: Record<string, SchemaObject> = {
     maxLength: 80,
     example: '동작구',
     description: '지역명 정확 일치 필터; 전체 조회 시 생략하세요.',
+  },
+  additionalChildIds: {
+    type: 'string',
+    description: '함께 참여할 다른 아이의 UUID (여러 명은 쉼표로 구분)',
   },
   childId: {
     type: 'string',

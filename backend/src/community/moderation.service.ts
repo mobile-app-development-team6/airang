@@ -174,6 +174,8 @@ export class ReviewModerationService {
         validatePublicText(row.title, row.body, row.neighborhood, [
           source.child_name,
           source.current_child_name,
+          ...source.additional_child_names,
+          ...source.other_current_names,
           source.display_name,
           source.family_name,
         ]);

@@ -59,11 +59,12 @@ export class OutingsService {
     query: PlaceRecommendationQueryDto,
   ) {
     await this.families.requireMember(familyId, userId);
-    const [child] = await this.db.query(
-      "SELECT (extract(year FROM age((now() AT TIME ZONE 'Asia/Seoul')::date,birth_date))*12+extract(month FROM age((now() AT TIME ZONE 'Asia/Seoul')::date,birth_date)))::int AS age FROM children WHERE id=$1 AND family_id=$2 AND deleted_at IS NULL",
-      [query.childId, familyId],
+    const ids = [query.childId, ...(query.additionalChildIds ?? [])];
+    const children: { age: number }[] = await this.db.query(
+      "SELECT (extract(year FROM age((now() AT TIME ZONE 'Asia/Seoul')::date,birth_date))*12+extract(month FROM age((now() AT TIME ZONE 'Asia/Seoul')::date,birth_date)))::int AS age FROM children WHERE id=ANY($1::uuid[]) AND family_id=$2 AND deleted_at IS NULL",
+      [ids, familyId],
     );
-    if (!child)
+    if (children.length !== ids.length)
       throw new NotFoundException({
         code: 'CHILD_NOT_FOUND',
         message: 'Family child not found',
@@ -79,7 +80,8 @@ export class OutingsService {
       originLongitude: query.originLongitude,
       travelMode: query.travelMode,
       maxTravelMinutes: query.maxTravelMinutes,
-      ageMonths: child.age,
+      ageMonths: Math.min(...children.map((c) => c.age)),
+      oldestAgeMonths: Math.max(...children.map((c) => c.age)),
     });
     const [catalog] = await this.db.query(
       `SELECT EXISTS(SELECT 1 FROM catalog_items WHERE kind='place' AND published=true) AS available,

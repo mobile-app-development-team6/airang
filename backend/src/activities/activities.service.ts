@@ -18,7 +18,7 @@ import type {
   UpdateActivityDto,
 } from './activities.dto.js';
 const columns =
-  'id,kind,content_id AS "contentId",title,child_id AS "childId",child_name AS "childName",author_id AS "authorId",author_name AS "authorName",duration_seconds AS "durationSeconds",reaction,memo,neighborhood,happened_at AS "happenedAt",created_at AS "createdAt",updated_at AS "updatedAt",version';
+  'id,kind,content_id AS "contentId",title,child_id AS "childId",array_to_string(array_prepend(child_name,additional_child_names),\' · \') AS "childName",array_prepend(child_id,additional_child_ids) AS "childIds",author_id AS "authorId",author_name AS "authorName",duration_seconds AS "durationSeconds",reaction,memo,neighborhood,happened_at AS "happenedAt",created_at AS "createdAt",updated_at AS "updatedAt",version';
 const missing = () =>
   new NotFoundException({
     code: 'ACTIVITY_NOT_FOUND',
@@ -71,7 +71,11 @@ export class ActivitiesService {
       where.push(condition.replace('?', `$${values.length}`));
     };
     if (query.kind) add('kind=?', query.kind);
-    if (query.childId) add('child_id=?::uuid', query.childId);
+    if (query.childId)
+      add(
+        '?::uuid=ANY(array_prepend(child_id,additional_child_ids))',
+        query.childId,
+      );
     if (query.from) add('happened_at>=?::timestamptz', query.from);
     if (query.to) add('happened_at<?::timestamptz', query.to);
     if (query.cursor) {
@@ -143,6 +147,9 @@ export class ActivitiesService {
       familyId,
     ]);
     await this.families.requireMember(familyId, userId, false, manager);
+    const extra = (input.additionalChildIds ?? [])
+      .map((id) => id.toLowerCase())
+      .sort();
     const hash = createHash('sha256')
       .update(
         JSON.stringify([
@@ -156,6 +163,7 @@ export class ActivitiesService {
           input.neighborhood ?? null,
           input.happenedAt ? new Date(input.happenedAt).toISOString() : null,
           input.photoMediaIds,
+          ...extra,
         ]),
       )
       .digest('hex');
@@ -186,6 +194,19 @@ export class ActivitiesService {
     );
     if (!child) throw missing();
     if (!child.born) throw invalid('ACTIVITY_BEFORE_BIRTH');
+    const participants: { nickname: string; born: boolean }[] = extra.length
+      ? await manager.query(
+          "SELECT nickname,birth_date <= (coalesce($3::timestamptz,now()) AT TIME ZONE 'Asia/Seoul')::date AS born FROM children WHERE family_id=$1 AND id=ANY($2::uuid[]) AND deleted_at IS NULL ORDER BY id FOR SHARE",
+          [familyId, extra, input.happenedAt],
+        )
+      : [];
+    if (
+      extra.includes(input.childId.toLowerCase()) ||
+      participants.length !== extra.length
+    )
+      throw missing();
+    if (participants.some((c) => !c.born))
+      throw invalid('ACTIVITY_BEFORE_BIRTH');
     let title = input.title;
     if (input.contentId) {
       const kind = { play: 'play', story: 'story', outing: 'place' }[
@@ -215,8 +236,8 @@ export class ActivitiesService {
       [userId],
     );
     const [activity] = await manager.query(
-      `INSERT INTO activities(family_id,child_id,author_id,content_id,kind,title,child_name,author_name,child_age_months,duration_seconds,reaction,memo,neighborhood,happened_at,creation_key,creation_hash)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,coalesce($14::timestamptz,now()),$15,$16) RETURNING id`,
+      `INSERT INTO activities(family_id,child_id,author_id,content_id,kind,title,child_name,author_name,child_age_months,duration_seconds,reaction,memo,neighborhood,happened_at,creation_key,creation_hash,additional_child_ids,additional_child_names)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,coalesce($14::timestamptz,now()),$15,$16,$17,$18) RETURNING id`,
       [
         familyId,
         input.childId,
@@ -234,6 +255,8 @@ export class ActivitiesService {
         input.happenedAt,
         input.idempotencyKey,
         hash,
+        extra,
+        participants.map((c) => c.nickname),
       ],
     );
     await this.replacePhotos(

@@ -52,7 +52,7 @@ export class ReportsService {
       [familyId, week.start, week.end],
     );
     const byChild = await manager.query(
-      `SELECT a.child_id AS "childId",c.nickname AS "childName",count(*)::int AS "activityCount",coalesce(sum(a.duration_seconds),0)::bigint AS seconds FROM activities a JOIN children c ON c.id=a.child_id WHERE a.family_id=$1 AND a.deleted_at IS NULL AND a.happened_at>=($2::date::timestamp AT TIME ZONE 'Asia/Seoul') AND a.happened_at<($3::date::timestamp AT TIME ZONE 'Asia/Seoul') GROUP BY a.child_id,c.nickname ORDER BY a.child_id`,
+      `SELECT c.id AS "childId",c.nickname AS "childName",count(*)::int AS "activityCount",coalesce(sum(a.duration_seconds),0)::bigint AS seconds FROM activities a JOIN children c ON c.id=ANY(array_prepend(a.child_id,a.additional_child_ids)) WHERE a.family_id=$1 AND a.deleted_at IS NULL AND a.happened_at>=($2::date::timestamp AT TIME ZONE 'Asia/Seoul') AND a.happened_at<($3::date::timestamp AT TIME ZONE 'Asia/Seoul') GROUP BY c.id,c.nickname ORDER BY c.id`,
       [familyId, week.start, week.end],
     );
     return {
@@ -120,7 +120,7 @@ export class ReportsService {
         next.toISOString().slice(0, 10),
       );
       const recentActivities = await manager.query(
-        'SELECT id,kind,title,child_name AS "childName",author_name AS "authorName",duration_seconds AS "durationSeconds",happened_at AS "happenedAt" FROM activities WHERE family_id=$1 AND deleted_at IS NULL ORDER BY happened_at DESC,id DESC LIMIT 3',
+        'SELECT id,kind,title,array_to_string(array_prepend(child_name,additional_child_names),\' · \') AS "childName",author_name AS "authorName",duration_seconds AS "durationSeconds",happened_at AS "happenedAt" FROM activities WHERE family_id=$1 AND deleted_at IS NULL ORDER BY happened_at DESC,id DESC LIMIT 3',
         [familyId],
       );
       const [recommendation] = await manager.query(

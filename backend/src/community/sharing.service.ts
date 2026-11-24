@@ -45,7 +45,7 @@ export class SharingService {
   ) {}
   async source(m: EntityManager, f: string, id: string, u: string) {
     const [row] = await m.query(
-      "SELECT a.*,c.nickname AS current_child_name,u.display_name,f.name AS family_name FROM activities a JOIN children c ON c.id=a.child_id JOIN users u ON u.id=a.author_id JOIN families f ON f.id=a.family_id WHERE a.id=$1 AND a.family_id=$2 AND a.author_id=$3 AND a.kind='outing' AND a.deleted_at IS NULL",
+      "SELECT a.*, ARRAY(SELECT nickname FROM children WHERE id=ANY(a.additional_child_ids)) AS other_current_names,c.nickname AS current_child_name,u.display_name,f.name AS family_name FROM activities a JOIN children c ON c.id=a.child_id JOIN users u ON u.id=a.author_id JOIN families f ON f.id=a.family_id WHERE a.id=$1 AND a.family_id=$2 AND a.author_id=$3 AND a.kind='outing' AND a.deleted_at IS NULL",
       [id, f, u],
     );
     if (!row) throw reviewMissing();
@@ -85,6 +85,8 @@ export class SharingService {
         validatePublicText(b.title, b.body, b.neighborhood, [
           source.child_name,
           source.current_child_name,
+          ...source.additional_child_names,
+          ...source.other_current_names,
           source.display_name,
           source.family_name,
         ]);
@@ -171,6 +173,8 @@ export class SharingService {
         validatePublicText(row.title, row.body, row.neighborhood, [
           source.child_name,
           source.current_child_name,
+          ...source.additional_child_names,
+          ...source.other_current_names,
           source.display_name,
           source.family_name,
         ]);

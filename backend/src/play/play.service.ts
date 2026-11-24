@@ -60,6 +60,7 @@ export class PlayService {
                   .filter(Boolean),
               ),
             ].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+      const extra = [...(input.additionalChildIds ?? [])].sort();
       const hash = createHash('sha256')
         .update(
           JSON.stringify([
@@ -69,6 +70,7 @@ export class PlayService {
             input.space,
             input.variation,
             selected,
+            ...extra,
           ]),
         )
         .digest('hex');
@@ -84,11 +86,12 @@ export class PlayService {
           });
         return this.result(manager, existing.id, familyId);
       }
-      const [child] = await manager.query(
-        "SELECT (extract(year FROM age((now() AT TIME ZONE 'Asia/Seoul')::date,birth_date))*12+extract(month FROM age((now() AT TIME ZONE 'Asia/Seoul')::date,birth_date)))::int AS age FROM children WHERE id=$1 AND family_id=$2 AND deleted_at IS NULL",
-        [input.childId, familyId],
+      const children: { age: number }[] = await manager.query(
+        "SELECT (extract(year FROM age((now() AT TIME ZONE 'Asia/Seoul')::date,birth_date))*12+extract(month FROM age((now() AT TIME ZONE 'Asia/Seoul')::date,birth_date)))::int AS age FROM children WHERE id=ANY($1::uuid[]) AND family_id=$2 AND deleted_at IS NULL",
+        [[input.childId, ...extra], familyId],
       );
-      if (!child) throw missing();
+      if (children.length !== extra.length + 1) throw missing();
+      const ages = children.map((c) => c.age);
       const supplies =
         selected ??
         (
@@ -98,8 +101,14 @@ export class PlayService {
           )
         ).map((row: { name_key: string }) => row.name_key);
       const candidates = (await manager.query(
-        `SELECT c.id,c.details,c.duration_minutes,c.required_supplies FROM catalog_items c WHERE c.kind='play' AND c.published=true AND c.min_age_months<=$1 AND c.max_age_months>=$1 AND c.duration_minutes<=$2 AND coalesce(c.details->>'space','실내')=$3 AND NOT EXISTS(SELECT 1 FROM unnest(c.required_supplies) material WHERE lower(trim(material))<>ALL($4::text[])) ORDER BY c.id LIMIT 500`,
-        [child.age, input.minutes, input.space, supplies],
+        `SELECT c.id,c.details,c.duration_minutes,c.required_supplies FROM catalog_items c WHERE c.kind='play' AND c.published=true AND c.min_age_months<=$1 AND c.max_age_months>=$5 AND c.duration_minutes<=$2 AND coalesce(c.details->>'space','실내')=$3 AND NOT EXISTS(SELECT 1 FROM unnest(c.required_supplies) material WHERE lower(trim(material))<>ALL($4::text[])) ORDER BY c.id LIMIT 500`,
+        [
+          Math.min(...ages),
+          input.minutes,
+          input.space,
+          supplies,
+          Math.max(...ages),
+        ],
       )) as Candidate[];
       const history = await manager.query(
         "SELECT i.content_id,count(*)::int AS count FROM play_recommendation_items i JOIN play_recommendations r ON r.id=i.recommendation_id WHERE r.family_id=$1 AND r.child_id=$2 AND r.created_at>=now()-interval '7 days' GROUP BY i.content_id",
@@ -112,8 +121,8 @@ export class PlayService {
         ]),
       );
       const activityHistory = await manager.query(
-        "SELECT content_id,count(*)::int AS count,count(*) FILTER(WHERE reaction='아쉬워요')::int AS disappointed FROM activities WHERE family_id=$1 AND child_id=$2 AND kind='play' AND deleted_at IS NULL AND happened_at>=now()-interval '7 days' GROUP BY content_id",
-        [familyId, input.childId],
+        "SELECT content_id,count(*)::int AS count,count(*) FILTER(WHERE reaction='아쉬워요')::int AS disappointed FROM activities WHERE family_id=$1 AND array_prepend(child_id,additional_child_ids) && $2::uuid[] AND kind='play' AND deleted_at IS NULL AND happened_at>=now()-interval '7 days' GROUP BY content_id",
+        [familyId, [input.childId, ...extra]],
       );
       const activityScores = new Map<string, number>(
         activityHistory.map(
@@ -150,7 +159,8 @@ export class PlayService {
         .slice(0, 3);
       const conditions = {
         childId: input.childId,
-        ageMonths: child.age,
+        ageMonths: Math.min(...ages),
+        ...(extra.length ? { additionalChildIds: extra } : {}),
         minutes: input.minutes,
         mood: input.mood,
         space: input.space,

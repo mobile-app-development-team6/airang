@@ -27,7 +27,8 @@ type Place = {
   details?: { location?: unknown };
   [key: string]: unknown;
 };
-type Query = CatalogQueryDto & TransitQuery & { district?: string };
+type Query = CatalogQueryDto &
+  TransitQuery & { district?: string; oldestAgeMonths?: number };
 type Waiter = {
   resolve: () => void;
   reject: (reason: unknown) => void;
@@ -222,6 +223,7 @@ export class TransitService {
           district: query.district,
           neighborhood: query.neighborhood,
           ageMonths: query.ageMonths,
+          oldestAgeMonths: query.oldestAgeMonths,
           maxDurationMinutes: query.maxDurationMinutes,
         });
         const rows = page.items as Place[];

@@ -111,4 +111,32 @@ describe('outing catalog boundaries and real manual record storage', () => {
       })
       .expect(400);
   });
+  it('stores both children on one outing and checks the recommended age range for both', async () => {
+    const baby = (
+      await auth('post', `/families/${family.id}/children`)
+        .send({
+          nickname: 'Baby',
+          birthDate: new Date().toISOString().slice(0, 10),
+          idempotencyKey: randomUUID(),
+        })
+        .expect(201)
+    ).body;
+    const together = (await rec('&additionalChildIds=' + baby.id).expect(200))
+      .body;
+    expect(together.items).toEqual([]);
+    await rec('&additionalChildIds=' + randomUUID()).expect(404);
+    const saved = (
+      await auth('post', `/families/${family.id}/outings`)
+        .send({
+          childId: child.id,
+          additionalChildIds: [baby.id],
+          contentId: place,
+          durationSeconds: 600,
+          reaction: '즐거워요',
+          idempotencyKey: randomUUID(),
+        })
+        .expect(201)
+    ).body;
+    expect(saved.childIds).toEqual([child.id, baby.id]);
+  });
 });
