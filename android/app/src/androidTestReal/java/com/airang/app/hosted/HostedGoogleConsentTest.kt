@@ -136,27 +136,68 @@ class HostedGoogleConsentTest {
         assertNull(reopened.state.value.error)
     }
 
-    @Test fun comingBackWithoutAnAnswerOffersTheSameGooglePageAgainOrToStop() = runBlocking {
+    @Test fun comingBackWithoutAnAnswerOffersToOpenGoogleAgainAsANewAttemptOrToStop() = runBlocking {
         val vm = model()
         instrumentation.runOnMainSync { vm.appShown() }
         assertFalse(vm.state.value.googleWaiting)
 
         // Home, then the app icon: the Google page is gone and no return link has arrived.
-        val returned = start(vm)
+        val first = start(vm)
         assertFalse(vm.state.value.googleWaiting)
         instrumentation.runOnMainSync { vm.appShown() }
         assertTrue(ready(vm).googleWaiting)
-        instrumentation.runOnMainSync { vm.reopenGoogle(Activity()) }
-        assertFalse(ready(vm).googleWaiting)
-        assertEquals(listOf(authorizationUrl, authorizationUrl), launches.toList())
-        assertEquals(1, starts.size)
 
-        // The same attempt finishes: its state and verifier were kept.
-        instrumentation.runOnMainSync { vm.onGoogleBrowserReturn(returned); vm.appShown() }
+        // The server may already have answered the first request, and it accepts a request only once.
+        // Opening Google again therefore asks for a new one instead of showing the same address.
+        instrumentation.runOnMainSync { vm.reopenGoogle(Activity()) }
+        assertFalse(ready(vm) { launches.size == 2 }.googleWaiting)
+        assertEquals(2, starts.size)
+        val second = GoogleBrowserReturn(starts[1].getString("appState"), "n".repeat(43), null)
+        assertNotEquals(first.state, second.state)
+        assertNotEquals(starts[0].getString("codeChallenge"), starts[1].getString("codeChallenge"))
+
+        // A late answer to the first request belongs to no attempt any more.
+        instrumentation.runOnMainSync { vm.onGoogleBrowserReturn(first) }
+        kotlinx.coroutines.delay(500)
+        assertFalse(ready(vm).signedIn)
+        assertTrue(exchanges.isEmpty())
+
+        // The new attempt finishes with its own code and verifier.
+        instrumentation.runOnMainSync { vm.onGoogleBrowserReturn(second); vm.appShown() }
         val loggedIn = ready(vm) { it.signedIn && it.data != null }
         assertFalse(loggedIn.googleWaiting)
-        assertEquals(1, exchanges.size)
+        assertEquals(second.code, exchanges.single().getString("code"))
         assertEquals("app-access", sessions.load()!!.access)
+    }
+
+    @Test fun answerThatArrivesJustAfterTheAppIsShownStillSignsInAndClearsTheNotice() = runBlocking {
+        val vm = model()
+        val returned = start(vm)
+        // A browser may close its page before it hands the return link to the app.
+        instrumentation.runOnMainSync { vm.appShown() }
+        assertTrue(ready(vm).googleWaiting)
+        instrumentation.runOnMainSync { vm.onGoogleBrowserReturn(returned) }
+        val loggedIn = ready(vm) { it.signedIn && it.data != null }
+        assertFalse(loggedIn.googleWaiting)
+        assertEquals(1, starts.size)
+        assertEquals(returned.code, exchanges.single().getString("code"))
+    }
+
+    @Test fun openingGoogleAgainWhileLinkingKeepsThePurposeAndThePasswordTheUserConfirmed() = runBlocking {
+        sessions.save(Tokens("signed-in-access", "previous-refresh", Long.MAX_VALUE))
+        val vm = model()
+        instrumentation.runOnMainSync { vm.form("profile") }
+        start(vm, "link", "fixture-password")
+        instrumentation.runOnMainSync { vm.appShown() }
+        assertTrue(ready(vm).googleWaiting)
+        instrumentation.runOnMainSync { vm.reopenGoogle(Activity()) }
+        ready(vm) { launches.size == 2 }
+        assertEquals(listOf("link", "link"), starts.map { it.getString("purpose") })
+        assertFalse(starts[1].has("password"))
+        val returned = GoogleBrowserReturn(starts[1].getString("appState"), "n".repeat(43), null)
+        instrumentation.runOnMainSync { vm.onGoogleBrowserReturn(returned) }
+        ready(vm) { it.data?.me?.googleLinked == true }
+        assertEquals("fixture-password", links.single().getString("password"))
     }
 
     @Test fun startScreenSaysTheGoogleSignInIsUnfinishedAndShowsBothWaysOn() = runBlocking {
@@ -169,7 +210,7 @@ class HostedGoogleConsentTest {
         compose.onNodeWithText("Google 화면 다시 열기").assertIsDisplayed().performClick()
         compose.waitUntil(5_000) { launches.size == 2 }
         compose.onNodeWithText("Google 화면 다시 열기").assertDoesNotExist()
-        assertEquals(1, starts.size)
+        assertEquals(2, starts.size)
     }
 
     @Test fun stoppingAnUnfinishedGoogleSignInDropsTheAttemptSoALateAnswerIsIgnored() = runBlocking {

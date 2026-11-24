@@ -268,26 +268,17 @@ internal class HostedAccountModel(
     // Reauthorizing an account change requires the same live UI that the user confirmed.
     private var googleLinkPassword: String? = null
     private var pendingGoogleSignup: BrowserProof? = null
-    /** The Google page of the attempt that still waits for its answer, and when it was opened. */
-    private var googlePage: String? = null
-    private var googlePageAt = 0L
-    /** The server keeps an attempt for ten minutes. Past this, showing the page again could not be finished in time. */
-    private val googlePageMillis = 8 * 60_000L
+    /** What the Google page that still waits for its answer was opened for: login, link or delete. */
+    private var googleOpenFor: String? = null
 
     private fun discardGoogleAttempt() {
         val previous = activeGoogleState
         activeGoogleState = null
         googleLinkPassword = null
         pendingGoogleSignup = null
-        googlePage = null
+        googleOpenFor = null
         if (state.value.googleWaiting) mutable.value = state.value.copy(googleWaiting = false)
         if (previous != null) viewModelScope.launch { browserLogin.clear(previous) }
-    }
-
-    private fun restartGoogle() {
-        discardGoogleAttempt()
-        val feedback = errorText(ApiError(401, "GOOGLE_RESTART_REQUIRED"))
-        mutable.value = state.value.copy(error = feedback, googleError = feedback)
     }
 
     /**
@@ -295,23 +286,18 @@ internal class HostedAccountModel(
      * and so does closing the page by hand. Say that the sign-in is unfinished instead of standing there in silence.
      */
     fun appShown() {
-        if (googlePage == null || activeGoogleState == null || state.value.busy) return
-        if (android.os.SystemClock.elapsedRealtime() - googlePageAt >= googlePageMillis) restartGoogle()
-        else if (!state.value.googleWaiting) mutable.value = state.value.copy(googleWaiting = true)
+        if (googleOpenFor == null || activeGoogleState == null || state.value.busy) return
+        if (!state.value.googleWaiting) mutable.value = state.value.copy(googleWaiting = true)
     }
 
-    /** Shows the Google page of the same attempt again. Its state and PKCE values stay as they were issued. */
+    /**
+     * Opens Google again as a new attempt. The app cannot tell a page that was closed early from one the server
+     * has already answered while the answer never reached the app, and an answered request cannot be finished twice.
+     */
     fun reopenGoogle(activity: Activity) {
-        val page = googlePage ?: return
-        if (state.value.busy) return
-        if (android.os.SystemClock.elapsedRealtime() - googlePageAt >= googlePageMillis) return restartGoogle()
-        mutable.value = state.value.copy(googleWaiting = false, error = null, googleError = null, message = null)
-        try { openGoogleBrowser(activity, page) }
-        catch (e: Exception) {
-            discardGoogleAttempt()
-            val feedback = errorText(e)
-            mutable.value = state.value.copy(error = feedback, googleError = feedback)
-        }
+        val purpose = googleOpenFor ?: return
+        if (state.value.busy || !state.value.googleWaiting) return
+        google(activity, purpose, googleLinkPassword.orEmpty())
     }
 
     fun cancelGoogle() {
@@ -336,8 +322,7 @@ internal class HostedAccountModel(
             }
             activeGoogleState = launch.state
             googleLinkPassword = password.takeIf { purpose == "link" }
-            googlePage = launch.authorizationUrl
-            googlePageAt = android.os.SystemClock.elapsedRealtime()
+            googleOpenFor = purpose
             try { openGoogleBrowser(activity, launch.authorizationUrl) }
             catch (e: Exception) {
                 discardGoogleAttempt()
@@ -349,7 +334,7 @@ internal class HostedAccountModel(
     fun onGoogleBrowserReturn(result: GoogleBrowserReturn) {
         // The answer is here: the page has done its work, so there is nothing left to show again or to wait for.
         if (result.state == activeGoogleState) {
-            googlePage = null
+            googleOpenFor = null
             if (state.value.googleWaiting) mutable.value = state.value.copy(googleWaiting = false)
         }
         viewModelScope.launch {
