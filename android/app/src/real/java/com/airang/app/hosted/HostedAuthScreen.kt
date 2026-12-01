@@ -145,13 +145,16 @@ import org.json.JSONArray
             }
         }
         when (screen) {
-            IdentityScreen.START -> Unit
             IdentityScreen.LOGIN -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 // Side routes read as links, so "로그인" below stays the one button on this screen.
                 LinkButton("비밀번호를 잊으셨나요?", { vm.form("reset") }, enabled = enabled)
                 LinkButton("회원가입", ::openSignup, enabled = enabled && registration)
             }
-            else -> PrimaryButton(if (backToLogin) "로그인으로 돌아가기" else "시작 화면으로", back, enabled = enabled, secondary = true)
+            IdentityScreen.RESET -> PrimaryButton("로그인으로 돌아가기", back, enabled = enabled, secondary = true)
+            IdentityScreen.SIGNUP -> if (googleOnly) {
+                PrimaryButton("시작 화면으로", back, enabled = enabled, secondary = true)
+            }
+            else -> Unit
         }
         if (screen != IdentityScreen.START) {
             s.message?.let { Notice("안내", it) }
