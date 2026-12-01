@@ -82,7 +82,7 @@ class HostedPlayRetryTest {
         fun store() = HostedPlayDraftStore(context, user, "family")
         val timer = PlayTimer(bootCount = store().boot).resume(500).pause(1500).resume(6500).pause(7500)
         val draft = HostedPlayDraft("child", "play", "놀이", timer, reaction = "즐거워요",
-            finishedAt = "2026-01-01T00:00:00Z", memo = "기억", submitted = true, photoMediaId = "photo")
+            finishedAt = "2026-01-01T00:00:00Z", memo = "기억", submitted = true, photoMediaId = "photo", additionalChildren = listOf("sibling"))
         val requests = mutableListOf<String>()
         val transport = Transport { method, path, body, _ ->
             assertEquals("POST", method)
@@ -104,6 +104,7 @@ class HostedPlayRetryTest {
             assertEquals("photo", JSONObject(requests.single()).getJSONArray("photoMediaIds").getString(0))
             assertEquals(2, repo.complete(reopened).seconds)
             assertEquals(requests.first(), requests.last())
+            assertEquals(listOf("sibling"), JSONObject(requests.last()).ids("additionalChildIds"))
             assertEquals(draft.key, JSONObject(requests.last()).getString("idempotencyKey"))
             assertNull(HostedPlayDraftStore(context, "different", "family").read())
         } finally { store().clear() }

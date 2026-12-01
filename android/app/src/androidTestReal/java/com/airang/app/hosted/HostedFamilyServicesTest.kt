@@ -160,7 +160,8 @@ class HostedFamilyServicesTest {
                 try {
                     val o = family.outings
                     o.visit(false)
-                    o.saveVisit("사진 산책", 60, "즐거워요", "가족 사진", "상도동", LocalDate.now(korea), photo.toString(), requestKey())
+                    family.changeEntry { it.copy(title = "사진 산책", minutes = "1", reaction = "즐거워요", memo = "가족 사진", area = "상도동", files = listOf(photo.toString())) }
+                    o.saveVisit()
                     val mediaId = family.record!!.ids("photoMediaIds").single()
                     assertTrue(owner.api.audio(mediaId).isNotEmpty())
                     o.draft()
@@ -241,7 +242,8 @@ class HostedFamilyServicesTest {
             assertNull(f.outings.places.items)
             f.outings.community()
             f.outings.visit(false)
-            f.outings.saveVisit("직접 방문", 120, "즐거워요", "비공개 메모", "상도동")
+            f.changeEntry { it.copy(title = "직접 방문", minutes = "2", reaction = "즐거워요", memo = "비공개 메모", area = "상도동") }
+            f.outings.saveVisit()
             assertEquals("outing", f.record!!.getString("kind"))
             f.remove()
             runBlocking {
@@ -414,7 +416,9 @@ class HostedFamilyServicesTest {
             assertTrue(outing.policy == true)
             val published = runBlocking { f.get("places?limit=1").getJSONArray("items").getJSONObject(0) }
             outing.detail(published.getString("id"))
-            outing.saveVisit("목록 장소", 90, "즐거워요", "가족 전용 메모", "상도동")
+            outing.visit(true)
+            f.changeEntry { it.copy(minutes = "2", reaction = "즐거워요", memo = "가족 전용 메모", area = "상도동") }
+            outing.saveVisit()
             val png = ByteArrayOutputStream().use { out ->
                 Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, out)
                 out.toByteArray()

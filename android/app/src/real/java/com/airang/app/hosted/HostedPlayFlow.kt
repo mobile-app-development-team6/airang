@@ -75,7 +75,8 @@ internal class HostedPlayFlow(
         if (key == recommendationKey) recommendationKey = UUID.randomUUID().toString()
         loadedRecommendations = true
     }
-    private var favoriteDetail = false
+    var favoriteDetail = false
+        private set
     fun detail(id: String, fromFavorite: Boolean = false) = request {
         favoriteDetail = fromFavorite
         requestedPlay = id

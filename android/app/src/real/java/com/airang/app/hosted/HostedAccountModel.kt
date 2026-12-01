@@ -662,6 +662,7 @@ internal fun errorText(e: Exception): String {
     if (e !is ApiError) return "데이터를 불러오거나 저장하지 못했어요. 다시 시도해주세요."
     return when (e.code) {
         "MEDIA_QUOTA" -> "가족 저장 공간이 가득 찼어요. 쓰지 않는 사진이나 녹음을 지운 뒤 다시 시도해주세요."
+        "MULTIPLE_CHILDREN_UNSUPPORTED" -> "여러 아이가 함께하는 기능을 서버에서 준비 중이에요. 나중에 다시 시도해주세요."
         "ACTIVITY_BEFORE_BIRTH" -> "아이가 태어나기 전 날짜예요. 활동 날짜를 다시 선택해주세요."
         "INVALID_ACTIVITY_TIME" -> "활동 날짜를 확인해주세요. 아직 오지 않은 날짜는 기록할 수 없어요."
         "INVALID_BIRTH_DATE" -> "생년월일을 확인해주세요. 오늘 이후의 날짜는 선택할 수 없어요."

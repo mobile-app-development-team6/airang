@@ -64,9 +64,43 @@ class HostedFamilyDraftRecoveryTest {
         compose.runOnIdle { fail = false }
         compose.onNodeWithText("기억 저장하기").performClick()
         compose.runOnIdle {
-            assertEquals("b", writes.single().getString("childId"))
+            assertEquals("a", writes.single().getString("childId"))
+            assertEquals(listOf("b"), writes.single().ids("additionalChildIds"))
             assertEquals("detail", current.screen)
             assertTrue(workspace().drafts.saved.isEmpty())
+        }
+    }
+
+    @Test fun directVisitSavesAllSelectedChildrenWithoutChangingSearchSelection() {
+        val desk = workspace()
+        desk.outings.visit(false)
+        fail = false
+        compose.setContent {
+            AirangTheme {
+                if (desk.screen == "visit") HostedOutingDetails(desk, false, null, {}) {}
+            }
+        }
+        compose.onNodeWithTag("방문 장소").performScrollTo().performTextReplacement("근처 공원")
+        val spring = compose.onNodeWithText("봄")
+        val summer = compose.onNodeWithText("여름")
+        spring.performScrollTo().assertIsOn().assertIsNotEnabled()
+        summer.performScrollTo().performClick()
+        spring.performScrollTo().performClick()
+        summer.assertIsOn().assertIsNotEnabled()
+        spring.performScrollTo().performClick()
+        spring.assertIsOn().assertIsEnabled()
+        summer.assertIsOn().assertIsEnabled()
+        compose.onNodeWithTag("방문 시간(분)").performScrollTo().performTextReplacement("20")
+        compose.onNodeWithText("즐거워요").performScrollTo().performClick()
+        compose.onNodeWithText("가족 기록에 저장").performClick()
+        compose.runOnIdle {
+            val saved = writes.single()
+            assertEquals("b", saved.getString("childId"))
+            assertEquals(listOf("a"), saved.ids("additionalChildIds"))
+            assertEquals("근처 공원", saved.getString("title"))
+            assertFalse(saved.has("contentId"))
+            assertEquals("outingSaved", desk.screen)
+            assertTrue(desk.outings.additionalChildren.isEmpty())
         }
     }
 
@@ -76,13 +110,7 @@ class HostedFamilyDraftRecoveryTest {
         f.outings.visit(true)
         f.changeEntry { it.copy(child = "b", day = "2026-02-03", minutes = "7", memo = "미끄럼틀", reaction = "즐거워요") }
         val original = f.entry!!
-        fun save() {
-            val d = f.entry!!
-            val v = d.fields
-            f.outings.saveVisit(v.title, v.minutes.toInt() * 60, v.reaction, v.memo, v.area,
-                java.time.LocalDate.parse(v.day), photoKey = d.key)
-        }
-        assertThrows(IOException::class.java) { save() }
+        assertThrows(IOException::class.java) { f.outings.saveVisit() }
         f = workspace()
         f.resumeEntry(original.slot)
         assertEquals("visit", f.screen)
@@ -92,9 +120,9 @@ class HostedFamilyDraftRecoveryTest {
         f.changeEntry { it.copy(memo = "응답 유실 뒤 다른 내용") }
         assertEquals(original.fields.memo, f.entry!!.fields.memo)
         assertEquals("place", f.outings.place!!.getString("id"))
-        assertEquals("b", f.outings.child)
+        assertEquals("b", f.entry!!.fields.child)
         fail = false
-        save()
+        f.outings.saveVisit()
         assertEquals(writes.first().toString(), writes.last().toString())
         assertEquals("place", writes.last().getString("contentId"))
         assertEquals("outingSaved", f.screen)

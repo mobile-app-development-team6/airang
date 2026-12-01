@@ -63,6 +63,11 @@ class HostedStoryRecordNavigationTest {
                 path == "families/family/supplies" -> "[]"
                 path == "families/family/dashboard" -> """{"weekly":{"byKind":{"play":0,"story":0},"activityCount":0}}"""
                 path == "users/me/favorites/book" -> """{"contentId":"book","favorite":true}"""
+                multi && path == "users/me/favorites?limit=50&kind=play" ->
+                    """{"items":[{"id":"blocks","kind":"play","title":"블록 쌓기","description":"블록으로 탑을 쌓아요"}]}"""
+                path == "plays/blocks" ->
+                    """{"id":"blocks","title":"블록 쌓기","description":"블록으로 탑을 쌓아요","durationMinutes":5,"details":{"steps":["탑을 쌓아요"]}}"""
+                path == "users/me/favorites/blocks" -> """{"contentId":"blocks","favorite":true}"""
                 path == "users/me/favorites?limit=50&kind=play" -> """{"items":[]}"""
                 path == "users/me/favorites?limit=50&kind=place" ->
                     json("items" to JSONArray(personal.map(::place))).toString()
@@ -171,6 +176,25 @@ class HostedStoryRecordNavigationTest {
         click("자세히 보기")
         awaitNode(hasText("종이컵")).assertExists()
         preview("supplies", ui.onNode(isDialog()))
+    }
+
+    @Test fun favoritePlayStartsWithBothChildrenFromDetails() {
+        launch(multi = true)
+        awaitNode(hasTestTag("tab_마이") and isEnabled()).performClick()
+        click("찜 목록")
+        click("놀이 살펴보기")
+        click("바다")
+        ui.onNodeWithText("하늘").assertIsOn()
+        ui.onNodeWithText("바다").assertIsOn()
+        val store = HostedPlayDraftStore(app, user, "family")
+        try {
+            click("함께 놀이 시작")
+            awaitNode(hasText("놀이 마치고 기록") and hasClickAction())
+            val draft = checkNotNull(store.read())
+            assertEquals("blocks", draft.content)
+            assertEquals("child", draft.child)
+            assertEquals(listOf("sibling"), draft.additionalChildren)
+        } finally { store.clear() }
     }
 
     private fun completeFrom(favorite: Boolean) {

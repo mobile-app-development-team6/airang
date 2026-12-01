@@ -279,15 +279,21 @@ internal class OutingWorkspace(private val f: FamilyWorkspace) {
     fun visit(catalog: Boolean) {
         f.startVisit(place.takeIf { catalog }, child)
     }
-    fun saveVisit(title: String, seconds: Int, reaction: String, memo: String, area: String,
-        visitedOn: LocalDate? = null, photoUri: String = "", photoKey: String = "") = f.request {
-        val body = json("childId" to child, "durationSeconds" to seconds, "reaction" to reaction, "memo" to memo)
-        if (additionalChildren.isNotEmpty()) body.put("additionalChildIds", JSONArray(additionalChildren))
-        place?.let { body.put("contentId", it.getString("id")) } ?: body.put("title", title.trim())
-        if (area.isNotBlank()) body.put("neighborhood", area.trim())
-        visitedOn?.let { body.put("happenedAt", it.atStartOfDay(korea).toInstant().toString()) }
-        if (photoUri.isNotEmpty()) body.put("photoMediaIds", JSONArray().put(f.visitPhoto(photoUri, photoKey)))
-        f.record = f.createEntry("${f.familyPath}/outings", body, photoKey)
+    fun saveVisit() = f.request {
+        val draft = f.entry?.takeIf { it.isVisit } ?: return@request
+        val v = draft.fields
+        val body = draft.pendingCreate?.let(::JSONObject) ?: json(
+            "childId" to v.child, "durationSeconds" to v.minutes.toInt() * 60,
+            "reaction" to v.reaction, "memo" to v.memo,
+            "happenedAt" to LocalDate.parse(v.day).atStartOfDay(korea).toInstant().toString()
+        ).apply {
+            if (v.additionalChildren.isNotEmpty()) put("additionalChildIds", JSONArray(v.additionalChildren))
+            val placeId = draft.originalPlace?.let(::JSONObject)?.getString("id")
+            if (placeId == null) put("title", v.title.trim()) else put("contentId", placeId)
+            if (v.area.isNotBlank()) put("neighborhood", v.area.trim())
+            v.files.firstOrNull()?.let { uri -> put("photoMediaIds", JSONArray().put(f.visitPhoto(uri, draft.key))) }
+        }
+        f.record = f.createEntry("${f.familyPath}/outings", body, draft.key)
         f.finishEntry()
         // The next screen offers sharing only where the server allows it.
         lookupPolicy()
