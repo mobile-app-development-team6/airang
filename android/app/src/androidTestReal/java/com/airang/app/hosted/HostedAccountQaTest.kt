@@ -82,6 +82,25 @@ class HostedAccountQaTest {
         compose.onNodeWithTag("닉네임").assertExists()
     }
 
+    @Test fun emailSignupUsesOneBackActionAndReturnsToItsEntryScreen() {
+        val vm = model { _, path, _ -> error(path) }
+        compose.setContent { AirangTheme { HostedAccountApp(vm) } }
+
+        fun openSignupAndGoBack() {
+            compose.onNodeWithText("회원가입").performClick()
+            compose.onNodeWithTag("닉네임").assertExists()
+            compose.onNodeWithText("시작 화면으로").assertDoesNotExist()
+            compose.onNodeWithText("로그인으로 돌아가기").assertDoesNotExist()
+            compose.onNodeWithTag("identity_back").assertIsDisplayed().performClick()
+        }
+
+        openSignupAndGoBack()
+        compose.onNodeWithText("이메일로 로그인").assertIsDisplayed().performClick()
+        openSignupAndGoBack()
+        compose.onNodeWithText("비밀번호를 잊으셨나요?").assertExists()
+        compose.onNodeWithTag("닉네임").assertDoesNotExist()
+    }
+
     @Test fun serverWithoutBrowserLoginShowsFeedbackAndEmailWorks() {
         val vm = model { method, path, _ ->
             check(method == "POST" && path == "auth/google/browser/start")
