@@ -74,6 +74,41 @@ describe('outing catalog boundaries and real manual record storage', () => {
       )[0],
     ).toEqual({ kind: 'outing', title: input.title });
   });
+  it('saves a manual family visit once and shows it under each participating child', async () => {
+    const sibling = (
+      await auth('post', `/families/${family.id}/children`)
+        .send({
+          nickname: '동생',
+          birthDate: '2023-08-14',
+          idempotencyKey: randomUUID(),
+        })
+        .expect(201)
+    ).body;
+    const visit = {
+      childId: child.id,
+      additionalChildIds: [sibling.id],
+      title: '우리 동네 산책길',
+      durationSeconds: 1800,
+      reaction: '즐거워요',
+      memo: '둘이 함께 걸었어요.',
+      neighborhood: '상도동',
+      happenedAt: '2024-10-20T15:00:00Z',
+      idempotencyKey: randomUUID(),
+    };
+    const save = () =>
+      auth('post', `/families/${family.id}/outings`).send(visit).expect(201);
+    const saved = (await save()).body;
+    expect(saved.childIds).toEqual([child.id, sibling.id]);
+    expect((await save()).body.id).toBe(saved.id);
+    for (const id of saved.childIds) {
+      const page = await auth('get', `/families/${family.id}/activities`)
+        .query({ kind: 'outing', childId: id })
+        .expect(200);
+      expect(page.body.items.filter((row) => row.id === saved.id)).toHaveLength(
+        1,
+      );
+    }
+  });
   it('filters isolated test fixtures by server age and neighborhood and provides place detail', async () => {
     await ctx.source.query(
       `INSERT INTO catalog_items(id,kind,title,description,min_age_months,max_age_months,duration_minutes,neighborhood,details,source,development_only,published) VALUES($1,'place','Fixture museum','Isolated HTTP test fixture',24,72,60,'테스트동','{}','test fixture only',true,true),($2,'place','Older-child fixture','Isolated HTTP test fixture',100,120,60,'테스트동','{}','test fixture only',true,true)`,
