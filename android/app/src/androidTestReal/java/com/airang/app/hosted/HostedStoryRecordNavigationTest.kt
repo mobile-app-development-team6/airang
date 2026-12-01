@@ -61,7 +61,7 @@ class HostedStoryRecordNavigationTest {
                     json("id" to "supply$i", "name" to name, "available" to true)
                 })).getJSONArray("items").toString()
                 path == "families/family/supplies" -> "[]"
-                path == "families/family/dashboard" -> """{"weekly":{"byKind":{"play":0,"story":0},"activityCount":0}}"""
+                path == "families/family/dashboard" -> """{"today":{"activityCount":0,"durationSeconds":0},"recentActivities":[],"weekly":{"byKind":{"play":0,"story":0},"activityCount":0}}"""
                 path == "users/me/favorites/book" -> """{"contentId":"book","favorite":true}"""
                 multi && path == "users/me/favorites?limit=50&kind=play" ->
                     """{"items":[{"id":"blocks","kind":"play","title":"블록 쌓기","description":"블록으로 탑을 쌓아요"}]}"""
