@@ -200,6 +200,9 @@ internal fun placeSourceLabel(source: String?, today: LocalDate = LocalDate.now(
     val fields = draft.fields
     val editable = !busy && draft.pendingCreate == null
     val today = LocalDate.now(korea)
+    val visitDay = LocalDate.parse(fields.day)
+    val youngestBirth = (listOf(fields.child) + fields.additionalChildren).mapNotNull { birthOf(f.family, it) }.maxOrNull()
+    val beforeBirth = youngestBirth != null && visitDay < youngestBirth
     val photo = fields.files.firstOrNull().orEmpty()
     var photoError by rememberSaveable(draft.key) { mutableStateOf(false) }
     var discard by rememberSaveable(draft.key) { mutableStateOf(false) }
@@ -213,8 +216,7 @@ internal fun placeSourceLabel(source: String?, today: LocalDate = LocalDate.now(
     }
     val back = { if (draft.dirty) discard = true else f.back() }
     OutingDetailFrame(OutingScreen.MEMORY, busy, error, back, footer = {
-        val valid = !busy && (draft.pendingCreate != null || (f.family.children.any { it.id == fields.child } && fields.title.isNotBlank() && LocalDate.parse(fields.day) <= today &&
-            ((listOf(fields.child) + fields.additionalChildren).mapNotNull { birthOf(f.family, it) }.maxOrNull()?.let { LocalDate.parse(fields.day) >= it } ?: true) &&
+        val valid = !busy && (draft.pendingCreate != null || (f.family.children.any { it.id == fields.child } && fields.title.isNotBlank() && visitDay <= today && !beforeBirth &&
             fields.minutes.toIntOrNull() in 1..1440 && fields.reaction in PlayDraft.reactions))
         // The button stays grey until the visit can be saved; this line names what it is waiting for.
         val missing = if (busy || draft.pendingCreate != null) emptyList() else buildList {
@@ -223,17 +225,15 @@ internal fun placeSourceLabel(source: String?, today: LocalDate = LocalDate.now(
             if (fields.reaction !in PlayDraft.reactions) add("가족의 반응")
             if (fields.minutes.toIntOrNull() !in 1..1440) add("방문 시간")
         }
-        OutingFooter("가족 기록에 저장", valid, missingHint(missing)) {
-            o.saveVisit(fields.title.trim(), fields.minutes.toInt() * 60, fields.reaction, fields.memo, fields.area.trim(),
-                LocalDate.parse(fields.day), photo, draft.key)
-        }
+        val hint = if (editable && beforeBirth) "선택한 아이 모두가 태어난 뒤의 방문 날짜를 골라주세요." else missingHint(missing)
+        OutingFooter("가족 기록에 저장", valid, hint, o::saveVisit)
     }) {
         if (!busy && draft.pendingCreate != null) Notice("저장 결과를 확인할 수 없어요", "가족 기록에 저장을 다시 눌러 결과를 확인해 주세요.")
         VisitContent(draft.initial.title.ifBlank { "나들이 방문 기록" }, fields.day,
             { date -> f.changeEntry { it.copy(day = date) } }, PlayDraft.reactions, fields.reaction,
             { reaction -> f.changeEntry { it.copy(reaction = reaction) } }, fields.memo,
             { text -> f.changeEntry { it.copy(memo = text) } }, editable, latestDate = today,
-            earliestDate = (listOf(fields.child) + fields.additionalChildren).mapNotNull { birthOf(f.family, it) }.maxOrNull(), fields = {
+            earliestDate = youngestBirth, fields = {
                 if (o.place == null) AirangField("방문 장소", fields.title, { text -> f.changeEntry { it.copy(title = text.take(120)) } }, "", enabled = editable)
                 AirangField("방문 동네", fields.area, { text -> f.changeEntry { it.copy(area = text.take(80)) } }, "선택", enabled = editable)
                 if (f.family.children.size > 1 || f.family.children.none { it.id == fields.child })

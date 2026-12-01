@@ -23,6 +23,17 @@ internal class MemorySessions : SessionStore {
 }
 
 class HostedSessionTest {
+    @Test fun olderServerRefusingAdditionalChildrenGetsSpecificFeedback() {
+        val unsupported = """{"code":"INVALID_REQUEST","message":["property additionalChildIds should not exist"]}"""
+        val error = apiErrorFromResponse(400, unsupported, null)
+        assertTrue(errorText(error).contains("여러 아이"))
+        val invalidChild = """{"code":"INVALID_REQUEST","message":["additionalChildIds must contain UUIDs"]}"""
+        val badInput = apiErrorFromResponse(400, invalidChild, null)
+        assertEquals("INVALID_REQUEST", badInput.code)
+        assertEquals(errorText(ApiError(400, "INVALID_REQUEST")), errorText(badInput))
+        assertEquals("INVALID_REQUEST", apiErrorFromResponse(409, unsupported, null).code)
+    }
+
     @Test fun concurrentRequestsRotateOnceAndUseTheNewPair() = runBlocking {
         var rotations = 0
         val store = MemorySessions().apply { save(Tokens("old", "initial", 0)) }

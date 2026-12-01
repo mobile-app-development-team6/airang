@@ -100,6 +100,7 @@ import java.time.format.DateTimeFormatter
                                     if (it % 12 == 0) "${it / 12}세부터" else "${it}개월부터"
                                 })
                                 PlayDetailContent(p.title, p.summary, p.suggestion().icon, labels, p.suggestion().materialLabel, p.steps, p.safety)
+                                if (flow.favoriteDetail && d == null) PlayParticipants(flow, busy)
                                 FavoriteButton(vm.my, p.id, busy)
                             }
                             Screen.TIMER -> if (d != null) HostedTimer(flow, d)
@@ -179,11 +180,14 @@ import java.time.format.DateTimeFormatter
     ConditionsContent(eyebrow, PlayConditions(f.minutes, f.mood, f.space, supplies.toSet()),
         { if (!busy) flow.filter(f.copy(minutes = it.minutes, mood = it.mood, space = it.space)) },
         { if (!busy) openMaterials() }) {
-        if (flow.family.children.size > 1) {
-            ParticipantPicker(flow.family.children, f.child, f.additionalChildren, !busy) { first, others ->
-                flow.filter(f.copy(child = first, additionalChildren = others))
-            }
-        }
+        PlayParticipants(flow, busy)
+    }
+}
+
+@Composable private fun PlayParticipants(flow: HostedPlayFlow, busy: Boolean) {
+    val filters = flow.filters
+    if (flow.family.children.size > 1) ParticipantPicker(flow.family.children, filters.child, filters.additionalChildren, !busy) { first, others ->
+        flow.filter(filters.copy(child = first, additionalChildren = others))
     }
 }
 

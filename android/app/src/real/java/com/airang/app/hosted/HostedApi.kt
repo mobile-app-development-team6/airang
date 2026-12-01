@@ -27,6 +27,17 @@ internal fun json(vararg fields: Pair<String, Any>) = JSONObject().apply { field
 internal fun JSONArray.rows() = List(length(), ::getJSONObject)
 internal class ApiError(val status: Int, val code: String, val retryAfterSeconds: Long? = null) : Exception(code)
 
+internal fun apiErrorFromResponse(status: Int, raw: String?, retryAfter: Long?): ApiError {
+    val body = runCatching { JSONObject(raw.orEmpty()) }.getOrNull()
+    val code = body?.optString("code").orEmpty()
+    val messages = body?.optJSONArray("message")
+    if (status == 400 && code == "INVALID_REQUEST" && messages?.length() == 1 &&
+        messages.optString(0) == "property additionalChildIds should not exist") {
+        return ApiError(status, "MULTIPLE_CHILDREN_UNSUPPORTED", retryAfter)
+    }
+    return ApiError(status, code, retryAfter)
+}
+
 /**
  * Travels with one screen action. Until the action sends its first change it has only read,
  * so the screen may drop it when the user leaves; after that it must run to its end.
@@ -156,7 +167,7 @@ internal class RenderTransport : Transport, MediaTransport, PublicPhotoTransport
             if (status !in 200..299) {
                 val raw = connection.errorStream?.bufferedReader()?.use { it.readText() }
                 val retryAfter = connection.getHeaderField("Retry-After")?.toLongOrNull()?.takeIf { it >= 0 }
-                throw ApiError(status, runCatching { JSONObject(raw.orEmpty()).optString("code") }.getOrDefault(""), retryAfter)
+                throw apiErrorFromResponse(status, raw, retryAfter)
             }
             return if (status == 204) byteArrayOf() else connection.inputStream.use { it.readBytes() }
         } finally { connection.disconnect() }

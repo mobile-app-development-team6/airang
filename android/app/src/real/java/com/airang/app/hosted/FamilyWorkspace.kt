@@ -125,8 +125,6 @@ internal class FamilyWorkspace(val context: Context, val family: FamilyDetails, 
         uploadedPhotos.putAll(draft.uploads)
         editing = original != null
         if (draft.isVisit) {
-            outings.child = draft.fields.child
-            outings.additionalChildren = draft.fields.additionalChildren
             outings.place = draft.originalPlace?.let(::JSONObject)
             screen = "visit"
         } else {
@@ -143,10 +141,6 @@ internal class FamilyWorkspace(val context: Context, val family: FamilyDetails, 
         val next = current.copy(fields = fields, uploads = current.uploads.filterKeys { it in fields.files })
         drafts.write(next, selected)
         entry = next
-        if (next.isVisit) {
-            outings.child = fields.child
-            outings.additionalChildren = fields.additionalChildren
-        }
         uploadedPhotos.keys.retainAll(fields.files.toSet())
     }
 

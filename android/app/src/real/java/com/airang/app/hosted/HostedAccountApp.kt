@@ -381,8 +381,8 @@ internal fun acceptedPolicyIds(documents: List<org.json.JSONObject>, history: Li
     if (item != null) ConfirmAction("준비물 삭제", "${item.name.withObjectParticle()} 삭제할까요?", enabled) { vm.removeSupply(item.id) }
 }
 
-@Composable internal fun Toggle(label: String, checked: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = change),
+@Composable internal fun Toggle(label: String, checked: Boolean, enabled: Boolean, requiredSelection: Boolean = false, change: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, enabled = enabled && !requiredSelection, role = Role.Switch, onValueChange = change),
         verticalAlignment = Alignment.CenterVertically) {
         AText(label, modifier = Modifier.weight(1f))
         Switch(checked, null, enabled = enabled)
