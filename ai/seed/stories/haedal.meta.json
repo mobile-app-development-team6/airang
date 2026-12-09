@@ -1,0 +1,15 @@
+{
+  "storyId": "haedal",
+  "title": "해와 달이 된 오누이",
+  "description": "호랑이를 피해 하늘로 올라간 오누이가 해와 달이 되는 이야기예요.",
+  "source": "한국 전래동화 「해와 달이 된 오누이」",
+  "adaptedBy": "AIRANG 팀",
+  "ageMinMonths": 48,
+  "ageMaxMonths": 72,
+  "roles": [
+    { "id": "narrator", "name": "이야기꾼" },
+    { "id": "tiger", "name": "호랑이" },
+    { "id": "mother", "name": "어머니", "aliases": ["엄마"] },
+    { "id": "siblings", "name": "오누이", "aliases": ["누이", "오빠"] }
+  ]
+}

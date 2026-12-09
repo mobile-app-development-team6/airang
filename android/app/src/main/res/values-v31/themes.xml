@@ -1,0 +1,8 @@
+<resources>
+    <style name="Theme.Airang" parent="Theme.Airang.Base">
+        <item name="android:windowSplashScreenBackground">@color/airang_launch_background</item>
+        <!-- The Compose opening owns the brand motion. Avoid a second default icon. -->
+        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+        <item name="android:windowSplashScreenAnimationDuration">0</item>
+    </style>
+</resources>

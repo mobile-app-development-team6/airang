@@ -1,0 +1,271 @@
+{
+  "storyId": "foxcrane",
+  "title": "여우와 두루미",
+  "description": "서로 골탕을 먹이던 여우와 두루미가 친구의 마음을 알게 되는 이야기예요.",
+  "source": "이솝 우화 「여우와 두루미」",
+  "adaptedBy": "AIRANG 팀",
+  "ageMinMonths": 36,
+  "ageMaxMonths": 72,
+  "roles": [
+    {
+      "roleId": "narrator",
+      "name": "이야기꾼"
+    },
+    {
+      "roleId": "fox",
+      "name": "여우"
+    },
+    {
+      "roleId": "crane",
+      "name": "두루미"
+    }
+  ],
+  "sentences": [
+    {
+      "sentenceId": "s1",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "숲속 마을에 여우와 두루미가 살았어요."
+    },
+    {
+      "sentenceId": "s2",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "어느 날 여우가 두루미를 집으로 불렀어요."
+    },
+    {
+      "sentenceId": "s3",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "여우가 말했어요."
+    },
+    {
+      "sentenceId": "s4",
+      "page": 0,
+      "roleId": "fox",
+      "text": "두루미야, 우리 집에 와서 저녁 먹자."
+    },
+    {
+      "sentenceId": "s5",
+      "page": 0,
+      "roleId": "crane",
+      "text": "고마워, 여우야. 꼭 갈게."
+    },
+    {
+      "sentenceId": "s6",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "두루미가 대답했어요."
+    },
+    {
+      "sentenceId": "s7",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "저녁이 되자 두루미가 여우네 집에 왔어요."
+    },
+    {
+      "sentenceId": "s8",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "여우는 맛있는 수프를 납작한 접시에 담아 내왔어요."
+    },
+    {
+      "sentenceId": "s9",
+      "page": 1,
+      "roleId": "fox",
+      "text": "자, 어서 먹어."
+    },
+    {
+      "sentenceId": "s10",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "여우가 말했어요."
+    },
+    {
+      "sentenceId": "s11",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "두루미는 긴 부리로 접시를 콕콕 찍었어요."
+    },
+    {
+      "sentenceId": "s12",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "하지만 수프는 한 방울도 먹을 수가 없었어요."
+    },
+    {
+      "sentenceId": "s13",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "여우는 혀로 수프를 날름날름 핥아 먹었어요."
+    },
+    {
+      "sentenceId": "s14",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "여우가 물었어요."
+    },
+    {
+      "sentenceId": "s15",
+      "page": 1,
+      "roleId": "fox",
+      "text": "두루미야, 왜 안 먹니? 맛이 없니?"
+    },
+    {
+      "sentenceId": "s16",
+      "page": 1,
+      "roleId": "crane",
+      "text": "아니야, 배가 별로 안 고파서 그래."
+    },
+    {
+      "sentenceId": "s17",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "두루미가 대답했어요."
+    },
+    {
+      "sentenceId": "s18",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "두루미는 꼬르륵 소리가 나는 배를 안고 집으로 돌아갔어요."
+    },
+    {
+      "sentenceId": "s19",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "며칠 뒤 이번에는 두루미가 여우를 집으로 불렀어요."
+    },
+    {
+      "sentenceId": "s20",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "두루미가 말했어요."
+    },
+    {
+      "sentenceId": "s21",
+      "page": 2,
+      "roleId": "crane",
+      "text": "여우야, 오늘은 우리 집에서 저녁 먹자."
+    },
+    {
+      "sentenceId": "s22",
+      "page": 2,
+      "roleId": "fox",
+      "text": "좋아, 맛있는 걸 많이 차려 줘."
+    },
+    {
+      "sentenceId": "s23",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "여우가 대답했어요."
+    },
+    {
+      "sentenceId": "s24",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "여우는 신이 나서 두루미네 집으로 달려갔어요."
+    },
+    {
+      "sentenceId": "s25",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "두루미는 맛있는 생선을 목이 긴 병에 담아 내왔어요."
+    },
+    {
+      "sentenceId": "s26",
+      "page": 3,
+      "roleId": "crane",
+      "text": "자, 어서 먹어."
+    },
+    {
+      "sentenceId": "s27",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "두루미가 말했어요."
+    },
+    {
+      "sentenceId": "s28",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "여우는 병 속에 주둥이를 넣으려고 애썼어요."
+    },
+    {
+      "sentenceId": "s29",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "하지만 병 입구가 좁아서 냄새만 맡을 수 있었어요."
+    },
+    {
+      "sentenceId": "s30",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "두루미는 긴 부리를 병에 쏙 넣어 생선을 꺼내 먹었어요."
+    },
+    {
+      "sentenceId": "s31",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "두루미가 물었어요."
+    },
+    {
+      "sentenceId": "s32",
+      "page": 3,
+      "roleId": "crane",
+      "text": "여우야, 왜 안 먹니? 맛이 없니?"
+    },
+    {
+      "sentenceId": "s33",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "여우는 얼굴이 빨개졌어요."
+    },
+    {
+      "sentenceId": "s34",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "여우가 고개를 숙이고 말했어요."
+    },
+    {
+      "sentenceId": "s35",
+      "page": 4,
+      "roleId": "fox",
+      "text": "미안해. 지난번에 너도 이렇게 배가 고팠겠구나."
+    },
+    {
+      "sentenceId": "s36",
+      "page": 4,
+      "roleId": "crane",
+      "text": "괜찮아. 이제 내 마음을 알았으면 됐어."
+    },
+    {
+      "sentenceId": "s37",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "두루미가 대답했어요."
+    },
+    {
+      "sentenceId": "s38",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "두루미는 납작한 접시를 꺼내 여우의 생선을 담아 주었어요."
+    },
+    {
+      "sentenceId": "s39",
+      "page": 4,
+      "roleId": "fox",
+      "text": "고마워, 두루미야. 다음에는 꼭 긴 병에 담아 줄게."
+    },
+    {
+      "sentenceId": "s40",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "여우가 말했어요."
+    },
+    {
+      "sentenceId": "s41",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "그날부터 여우와 두루미는 서로에게 맞는 그릇에 음식을 담아 주었답니다."
+    }
+  ]
+}

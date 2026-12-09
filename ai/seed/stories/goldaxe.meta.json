@@ -1,0 +1,14 @@
+{
+  "storyId": "goldaxe",
+  "title": "금도끼 은도끼",
+  "description": "정직한 나무꾼이 산신령에게 도끼 세 자루를 받는 이야기예요.",
+  "source": "한국 전래동화 「금도끼 은도끼」",
+  "adaptedBy": "AIRANG 팀",
+  "ageMinMonths": 36,
+  "ageMaxMonths": 72,
+  "roles": [
+    { "id": "narrator", "name": "이야기꾼" },
+    { "id": "woodcutter", "name": "나무꾼" },
+    { "id": "spirit", "name": "산신령", "aliases": ["산신령님"] }
+  ]
+}

@@ -1,0 +1,251 @@
+{
+  "storyId": "hokburi",
+  "title": "혹부리 영감",
+  "description": "노래를 잘하는 할아버지가 도깨비를 만나 혹을 떼는 이야기예요.",
+  "source": "한국 전래동화 「혹부리 영감」",
+  "adaptedBy": "AIRANG 팀",
+  "ageMinMonths": 48,
+  "ageMaxMonths": 72,
+  "roles": [
+    {
+      "roleId": "narrator",
+      "name": "이야기꾼"
+    },
+    {
+      "roleId": "grandpa",
+      "name": "할아버지"
+    },
+    {
+      "roleId": "goblin",
+      "name": "도깨비"
+    },
+    {
+      "roleId": "neighbor",
+      "name": "욕심쟁이 영감"
+    }
+  ],
+  "sentences": [
+    {
+      "sentenceId": "s1",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "옛날 어느 산골에 턱에 커다란 혹이 달린 할아버지가 살았어요."
+    },
+    {
+      "sentenceId": "s2",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "할아버지는 노래를 아주 잘해서 마을 사람들이 모두 좋아했어요."
+    },
+    {
+      "sentenceId": "s3",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "어느 날 할아버지는 산에서 나무를 하다가 그만 날이 저물었어요."
+    },
+    {
+      "sentenceId": "s4",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "할아버지는 숲속 빈집에 들어가 하룻밤 쉬기로 했어요."
+    },
+    {
+      "sentenceId": "s5",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "캄캄한 밤이 되자 할아버지는 조금 겁이 났어요."
+    },
+    {
+      "sentenceId": "s6",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "할아버지가 중얼거렸어요."
+    },
+    {
+      "sentenceId": "s7",
+      "page": 1,
+      "roleId": "grandpa",
+      "text": "노래를 부르면 겁이 달아나겠지."
+    },
+    {
+      "sentenceId": "s8",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "할아버지는 고운 목소리로 흥얼흥얼 노래를 불렀어요."
+    },
+    {
+      "sentenceId": "s9",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "그때 쿵쿵 소리가 나더니 도깨비들이 우르르 몰려왔어요."
+    },
+    {
+      "sentenceId": "s10",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "대장 도깨비가 눈을 반짝이며 물었어요."
+    },
+    {
+      "sentenceId": "s11",
+      "page": 2,
+      "roleId": "goblin",
+      "text": "영감, 그 고운 노래는 어디에서 나오는 거요?"
+    },
+    {
+      "sentenceId": "s12",
+      "page": 2,
+      "roleId": "grandpa",
+      "text": "그야 목에서 나오지요."
+    },
+    {
+      "sentenceId": "s13",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "할아버지가 대답했어요."
+    },
+    {
+      "sentenceId": "s14",
+      "page": 2,
+      "roleId": "goblin",
+      "text": "에이, 그럴 리가! 그 커다란 혹에서 나오는 게 틀림없소."
+    },
+    {
+      "sentenceId": "s15",
+      "page": 2,
+      "roleId": "grandpa",
+      "text": "아니에요. 혹은 그냥 혹이랍니다."
+    },
+    {
+      "sentenceId": "s16",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "도깨비들은 할아버지의 말을 믿지 않았어요."
+    },
+    {
+      "sentenceId": "s17",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "대장 도깨비가 말했어요."
+    },
+    {
+      "sentenceId": "s18",
+      "page": 2,
+      "roleId": "goblin",
+      "text": "그 노래 주머니를 우리에게 파시오. 보물을 잔뜩 주겠소."
+    },
+    {
+      "sentenceId": "s19",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "도깨비는 방망이를 뚝딱 두드려 혹을 똑 떼어 갔어요."
+    },
+    {
+      "sentenceId": "s20",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "할아버지 앞에는 반짝이는 보물이 수북이 쌓였어요."
+    },
+    {
+      "sentenceId": "s21",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "이 소문을 들은 이웃 마을 욕심쟁이 영감은 배가 아팠어요."
+    },
+    {
+      "sentenceId": "s22",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "욕심쟁이 영감의 턱에도 커다란 혹이 달려 있었어요."
+    },
+    {
+      "sentenceId": "s23",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "욕심쟁이 영감이 투덜거렸어요."
+    },
+    {
+      "sentenceId": "s24",
+      "page": 3,
+      "roleId": "neighbor",
+      "text": "나도 혹을 팔아서 부자가 되어야지."
+    },
+    {
+      "sentenceId": "s25",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "욕심쟁이 영감은 그날 밤 숲속 빈집으로 달려갔어요."
+    },
+    {
+      "sentenceId": "s26",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "밤이 깊어지자 도깨비들이 또 우르르 몰려왔어요."
+    },
+    {
+      "sentenceId": "s27",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "욕심쟁이 영감이 큰 소리로 외쳤어요."
+    },
+    {
+      "sentenceId": "s28",
+      "page": 4,
+      "roleId": "neighbor",
+      "text": "도깨비들아, 내 혹에도 노래가 가득 들어 있다. 어서 보물을 내놓아라!"
+    },
+    {
+      "sentenceId": "s29",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "대장 도깨비가 화난 얼굴로 소리쳤어요."
+    },
+    {
+      "sentenceId": "s30",
+      "page": 4,
+      "roleId": "goblin",
+      "text": "지난번 혹에서는 노래가 한 마디도 안 나왔소. 이 혹도 필요 없으니 도로 가져가시오!"
+    },
+    {
+      "sentenceId": "s31",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "도깨비는 방망이를 뚝딱 두드려 혹을 하나 더 붙여 주었어요."
+    },
+    {
+      "sentenceId": "s32",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "욕심쟁이 영감은 혹이 두 개가 되어 엉엉 울며 집으로 돌아갔어요."
+    },
+    {
+      "sentenceId": "s33",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "그 소식을 들은 할아버지가 욕심쟁이 영감을 찾아가 말했어요."
+    },
+    {
+      "sentenceId": "s34",
+      "page": 5,
+      "roleId": "grandpa",
+      "text": "영감, 내 보물을 나누어 줄 테니 너무 슬퍼 마시오."
+    },
+    {
+      "sentenceId": "s35",
+      "page": 5,
+      "roleId": "neighbor",
+      "text": "고맙소. 내가 욕심을 너무 부렸구려."
+    },
+    {
+      "sentenceId": "s36",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "욕심쟁이 영감이 대답했어요."
+    },
+    {
+      "sentenceId": "s37",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "그 뒤로 두 사람은 사이좋게 노래하며 살았답니다."
+    }
+  ]
+}

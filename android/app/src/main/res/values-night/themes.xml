@@ -1,0 +1,10 @@
+<resources>
+    <!-- The window behind Compose and the platform date picker follow the dark palette. -->
+    <style name="Theme.Airang.Base" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:colorAccent">#BDA8F6</item>
+        <item name="android:windowBackground">@color/airang_launch_background</item>
+    </style>
+</resources>

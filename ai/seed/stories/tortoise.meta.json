@@ -1,0 +1,15 @@
+{
+  "storyId": "tortoise",
+  "title": "토끼와 거북이",
+  "description": "느려도 쉬지 않고 걸은 거북이가 달리기 시합에서 이기는 이야기예요.",
+  "source": "이솝 우화 「토끼와 거북이」",
+  "adaptedBy": "AIRANG 팀",
+  "ageMinMonths": 24,
+  "ageMaxMonths": 72,
+  "roles": [
+    { "id": "narrator", "name": "이야기꾼" },
+    { "id": "rabbit", "name": "토끼" },
+    { "id": "turtle", "name": "거북이", "aliases": ["거북"] },
+    { "id": "fox", "name": "여우" }
+  ]
+}

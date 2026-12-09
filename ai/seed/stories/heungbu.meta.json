@@ -1,0 +1,14 @@
+{
+  "storyId": "heungbu",
+  "title": "흥부와 놀부",
+  "description": "제비를 도운 착한 흥부와 욕심쟁이 놀부가 박을 타는 이야기예요.",
+  "source": "한국 전래동화 「흥부와 놀부」",
+  "adaptedBy": "AIRANG 팀",
+  "ageMinMonths": 48,
+  "ageMaxMonths": 72,
+  "roles": [
+    { "id": "narrator", "name": "이야기꾼" },
+    { "id": "heungbu", "name": "흥부" },
+    { "id": "nolbu", "name": "놀부" }
+  ]
+}

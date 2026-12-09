@@ -1,0 +1,15 @@
+{
+  "storyId": "gotgam",
+  "title": "호랑이와 곶감",
+  "description": "곶감이 자기보다 무서운 줄 안 호랑이가 겁을 먹고 달아나는 이야기예요.",
+  "source": "한국 전래동화 「호랑이와 곶감」",
+  "adaptedBy": "AIRANG 팀",
+  "ageMinMonths": 36,
+  "ageMaxMonths": 72,
+  "roles": [
+    { "id": "narrator", "name": "이야기꾼" },
+    { "id": "tiger", "name": "호랑이" },
+    { "id": "mother", "name": "어머니", "aliases": ["엄마"] },
+    { "id": "thief", "name": "도둑" }
+  ]
+}

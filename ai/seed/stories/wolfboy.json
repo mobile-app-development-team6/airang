@@ -1,0 +1,265 @@
+{
+  "storyId": "wolfboy",
+  "title": "양치기 소년",
+  "description": "거짓말로 장난치던 양치기 소년이 정직의 소중함을 배우는 이야기예요.",
+  "source": "이솝 우화 「양치기 소년」",
+  "adaptedBy": "AIRANG 팀",
+  "ageMinMonths": 36,
+  "ageMaxMonths": 72,
+  "roles": [
+    {
+      "roleId": "narrator",
+      "name": "이야기꾼"
+    },
+    {
+      "roleId": "boy",
+      "name": "양치기 소년"
+    },
+    {
+      "roleId": "villager",
+      "name": "마을 사람들"
+    }
+  ],
+  "sentences": [
+    {
+      "sentenceId": "s1",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "어느 산골 마을에 양을 돌보는 소년이 살았어요."
+    },
+    {
+      "sentenceId": "s2",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "소년은 날마다 언덕에서 양 떼를 지켰어요."
+    },
+    {
+      "sentenceId": "s3",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "양들은 풀만 뜯고, 언덕은 조용하기만 했어요."
+    },
+    {
+      "sentenceId": "s4",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "소년이 하품을 하며 중얼거렸어요."
+    },
+    {
+      "sentenceId": "s5",
+      "page": 0,
+      "roleId": "boy",
+      "text": "아, 심심해. 뭐 재미있는 일 없을까?"
+    },
+    {
+      "sentenceId": "s6",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "그때 소년에게 장난칠 생각이 떠올랐어요."
+    },
+    {
+      "sentenceId": "s7",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "소년이 마을을 향해 크게 외쳤어요."
+    },
+    {
+      "sentenceId": "s8",
+      "page": 1,
+      "roleId": "boy",
+      "text": "늑대다! 늑대가 나타났어요!"
+    },
+    {
+      "sentenceId": "s9",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "일하던 마을 사람들이 깜짝 놀라 언덕으로 달려왔어요."
+    },
+    {
+      "sentenceId": "s10",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "마을 사람들이 물었어요."
+    },
+    {
+      "sentenceId": "s11",
+      "page": 1,
+      "roleId": "villager",
+      "text": "늑대가 어디 있니? 양들은 괜찮니?"
+    },
+    {
+      "sentenceId": "s12",
+      "page": 1,
+      "roleId": "boy",
+      "text": "하하하, 거짓말이에요. 늑대는 없어요."
+    },
+    {
+      "sentenceId": "s13",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "소년이 깔깔 웃었어요."
+    },
+    {
+      "sentenceId": "s14",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "마을 사람들은 화가 나서 마을로 내려갔어요."
+    },
+    {
+      "sentenceId": "s15",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "며칠 뒤 소년은 또 심심해졌어요."
+    },
+    {
+      "sentenceId": "s16",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "소년이 다시 외쳤어요."
+    },
+    {
+      "sentenceId": "s17",
+      "page": 2,
+      "roleId": "boy",
+      "text": "늑대다! 이번에는 진짜 늑대예요!"
+    },
+    {
+      "sentenceId": "s18",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "마을 사람들이 헐레벌떡 언덕으로 뛰어왔어요."
+    },
+    {
+      "sentenceId": "s19",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "하지만 이번에도 늑대는 보이지 않았어요."
+    },
+    {
+      "sentenceId": "s20",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "마을 사람들이 말했어요."
+    },
+    {
+      "sentenceId": "s21",
+      "page": 2,
+      "roleId": "villager",
+      "text": "얘야, 거짓말을 하면 못쓴단다."
+    },
+    {
+      "sentenceId": "s22",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "소년은 배를 잡고 데굴데굴 굴렀어요."
+    },
+    {
+      "sentenceId": "s23",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "그러던 어느 날, 정말로 커다란 늑대가 언덕에 나타났어요."
+    },
+    {
+      "sentenceId": "s24",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "늑대는 으르렁거리며 양 떼에게 다가왔어요."
+    },
+    {
+      "sentenceId": "s25",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "소년이 벌벌 떨며 외쳤어요."
+    },
+    {
+      "sentenceId": "s26",
+      "page": 3,
+      "roleId": "boy",
+      "text": "늑대다! 진짜예요! 도와주세요!"
+    },
+    {
+      "sentenceId": "s27",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "하지만 마을 사람들은 아무도 오지 않았어요."
+    },
+    {
+      "sentenceId": "s28",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "마을 사람들이 고개를 저으며 말했어요."
+    },
+    {
+      "sentenceId": "s29",
+      "page": 3,
+      "roleId": "villager",
+      "text": "또 거짓말이겠지. 이번에는 안 속아."
+    },
+    {
+      "sentenceId": "s30",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "양들은 놀라서 이리저리 흩어져 달아났어요."
+    },
+    {
+      "sentenceId": "s31",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "소년은 울면서 마을로 뛰어 내려갔어요."
+    },
+    {
+      "sentenceId": "s32",
+      "page": 4,
+      "roleId": "boy",
+      "text": "정말이에요. 이번에는 진짜 늑대가 왔어요."
+    },
+    {
+      "sentenceId": "s33",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "소년이 엉엉 울었어요."
+    },
+    {
+      "sentenceId": "s34",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "그제야 마을 사람들이 언덕으로 달려가 늑대를 쫓아냈어요."
+    },
+    {
+      "sentenceId": "s35",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "마을 사람들은 밤늦게까지 흩어진 양들을 찾아 주었어요."
+    },
+    {
+      "sentenceId": "s36",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "소년이 고개를 숙이고 말했어요."
+    },
+    {
+      "sentenceId": "s37",
+      "page": 5,
+      "roleId": "boy",
+      "text": "잘못했어요. 다시는 거짓말하지 않을게요."
+    },
+    {
+      "sentenceId": "s38",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "마을 사람들이 소년의 어깨를 토닥이며 말했어요."
+    },
+    {
+      "sentenceId": "s39",
+      "page": 5,
+      "roleId": "villager",
+      "text": "그래, 거짓말을 하면 참말도 믿기 어렵단다."
+    },
+    {
+      "sentenceId": "s40",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "그날부터 소년은 거짓말을 하지 않고 양들을 잘 돌보았답니다."
+    }
+  ]
+}

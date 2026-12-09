@@ -1,0 +1,538 @@
+{
+  "verifiedAt": "2026-11-12T17:22:32.531Z",
+  "repository": "https://github.com/mobile-app-development-team6/airang",
+  "counts": {
+    "targetIssues": 26,
+    "createdIssues": 25,
+    "reusedIssues": 1,
+    "done": 21,
+    "blocked": 5,
+    "primaryMergedPullRequests": 26
+  },
+  "issues": [
+    {
+      "number": 5,
+      "state": "closed",
+      "title": "[Feature] [BE-01] NestJS 프로젝트 초기 세팅",
+      "url": "https://github.com/mobile-app-development-team6/airang/issues/5",
+      "labels": [
+        "BE",
+        "Build"
+      ]
+    },
+    {
+      "number": 11,
+      "state": "closed",
+      "title": "[Feature] [BE-02] PostgreSQL·TypeORM·Migration",
+      "url": "https://github.com/mobile-app-development-team6/airang/issues/11",
+      "labels": [
+        "BE",
+        "Feat",
+        "Build"
+      ]
+    },
+    {
+      "number": 12,
+      "state": "closed",
+      "title": "[Feature] [BE-04] 프론트·AI API 계약 문서 및 Mock",
+      "url": "https://github.com/mobile-app-development-team6/airang/issues/12",
+      "labels": [
+        "BE",
+        "Feat",
+        "Document"
+      ]
+    },
+    {
+      "number": 13,
+      "state": "closed",
+      "title": "[Feature] [BE-05] 인증 및 사용자 API",
+      "url": "https://github.com/mobile-app-development-team6/airang/issues/13",
+      "labels": [
+        "BE",
+        "Feat"
+      ]
+    },
+    {
+      "number": 14,
+      "state": "closed",
+      "title": "[Feature] [BE-06] 가족 생성·초대·역할 권한",
+      "url": "https://github.com/mobile-app-development-team6/airang/issues/14",
+      "labels": [
+        "BE",
+        "Feat"
+      ]
+    },
+    {
+      "number": 15,
+      "state": "closed",
+      "title": "[Feature] [BE-07] 아이 프로필·준비물",
+      "url": "https://github.com/mobile-app-development-team6/airang/issues/15",
+      "labels": [
+        "BE",
+        "Feat"
+      ]
+    },
+    {
+      "number": 16,
+      "state": "closed",
+      "title": "[Feature] [BE-08] 사용자 프로필·설정·찜",
+      "url": "https://github.com/mobile-app-development-team6/airang/issues/16",
+      "labels": [
+        "BE",
+        "Feat"
+      ]
+    },
+    {
+      "number": 17,
+      "state": "closed",
+      "title": "[Feature] [BE-09] 콘텐츠 DB 및 시드 데이터",
+      "url": "https://github.com/mobile-app-development-team6/airang/issues/17",
+      "labels": [
+        "BE",
+        "Feat"
+      ]
+    },
+    {
+      "number": 18,
+      "state": "closed",
+      "title": "[Feature] [BE-10] 사진·음성 파일 업로드 및 관리",
+      "url": "https://github.com/mobile-app-development-team6/airang/issues/18",
+      "labels": [
+        "BE",
+        "Feat"
+      ]
+    },
+    {
+      "number": 19,
+      "state": "closed",
+      "title": "[Feature] [BE-11] 맞춤 놀이 추천",
+      "url": "https://github.com/mobile-app-development-team6/airang/issues/19",
+      "labels": [
+        "BE",
+        "Feat"
+      ]
+    },
+    {
+      "number": 20,
+      "state": "closed",
+      "title": "[Feature] [BE-12] 활동 기록 CRUD",
+      "url": "https://github.com/mobile-app-development-team6/airang/issues/20",
+      "labels": [
+        "BE",
+        "Feat"
+      ]
+    },
+    {
+      "number": 21,
+      "state": "open",
+      "title": "[Feature] [BE-13] 나들이 추천·장소 상세",
+      "url": "https://github.com/mobile-app-development-team6/airang/issues/21",
+      "labels": [
+        "BE",
+        "Feat"
+      ]
+    },
+    {
+      "number": 22,
+      "state": "closed",
+      "title": "[Feature] [BE-14] 홈 대시보드·주간 리포트",
+      "url": "https://github.com/mobile-app-development-team6/airang/issues/22",
+      "labels": [
+        "BE",
+        "Feat"
+      ]
+    },
+    {
+      "number": 23,
+      "state": "closed",
+      "title": "[Feature] [BE-15] 동화 콘텐츠·역할·캐스팅",
+      "url": "https://github.com/mobile-app-development-team6/airang/issues/23",
+      "labels": [
+        "BE",
+        "Feat"
+      ]
+    },
+    {
+      "number": 24,
+      "state": "open",
+      "title": "[Feature] [BE-16] 가족 목소리 등록·삭제 연동",
+      "url": "https://github.com/mobile-app-development-team6/airang/issues/24",
+      "labels": [
+        "BE",
+        "Feat"
+      ]
+    },
+    {
+      "number": 25,
+      "state": "open",
+      "title": "[Feature] [BE-17] 동화 음성 생성 작업·상태·캐시",
+      "url": "https://github.com/mobile-app-development-team6/airang/issues/25",
+      "labels": [
+        "BE",
+        "Feat"
+      ]
+    },
+    {
+      "number": 26,
+      "state": "closed",
+      "title": "[Feature] [BE-18] 동화 재생 진행·직접 녹음·완독",
+      "url": "https://github.com/mobile-app-development-team6/airang/issues/26",
+      "labels": [
+        "BE",
+        "Feat"
+      ]
+    },
+    {
+      "number": 27,
+      "state": "open",
+      "title": "[Feature] [BE-19] 계정 탈퇴·데이터 정리",
+      "url": "https://github.com/mobile-app-development-team6/airang/issues/27",
+      "labels": [
+        "BE",
+        "Feat"
+      ]
+    },
+    {
+      "number": 28,
+      "state": "open",
+      "title": "[Feature] [BE-21] Android·AI 계약 기반 로컬 통합 E2E",
+      "url": "https://github.com/mobile-app-development-team6/airang/issues/28",
+      "labels": [
+        "BE",
+        "Test"
+      ]
+    },
+    {
+      "number": 29,
+      "state": "closed",
+      "title": "[Feature] [BE-22] 공개 후기 DB 및 권한",
+      "url": "https://github.com/mobile-app-development-team6/airang/issues/29",
+      "labels": [
+        "BE",
+        "Feat"
+      ]
+    },
+    {
+      "number": 30,
+      "state": "closed",
+      "title": "[Feature] [BE-23] 나들이 후기 공유·게시",
+      "url": "https://github.com/mobile-app-development-team6/airang/issues/30",
+      "labels": [
+        "BE",
+        "Feat"
+      ]
+    },
+    {
+      "number": 31,
+      "state": "closed",
+      "title": "[Feature] [BE-24] 공개 후기 피드·필터·상세",
+      "url": "https://github.com/mobile-app-development-team6/airang/issues/31",
+      "labels": [
+        "BE",
+        "Feat"
+      ]
+    },
+    {
+      "number": 32,
+      "state": "closed",
+      "title": "[Feature] [BE-25] 도움 됐어요·수정·삭제",
+      "url": "https://github.com/mobile-app-development-team6/airang/issues/32",
+      "labels": [
+        "BE",
+        "Feat"
+      ]
+    },
+    {
+      "number": 33,
+      "state": "closed",
+      "title": "[Feature] [BE-26] 신고·숨김·관리",
+      "url": "https://github.com/mobile-app-development-team6/airang/issues/33",
+      "labels": [
+        "BE",
+        "Feat"
+      ]
+    },
+    {
+      "number": 34,
+      "state": "closed",
+      "title": "[Feature] [BE-27] 공개 미디어·개인정보·삭제 처리",
+      "url": "https://github.com/mobile-app-development-team6/airang/issues/34",
+      "labels": [
+        "BE",
+        "Feat"
+      ]
+    },
+    {
+      "number": 35,
+      "state": "closed",
+      "title": "[Feature] [BE-28] 공개 후기 전체 통합 E2E",
+      "url": "https://github.com/mobile-app-development-team6/airang/issues/35",
+      "labels": [
+        "BE",
+        "Test"
+      ]
+    }
+  ],
+  "pullRequests": [
+    {
+      "number": 6,
+      "title": "chore(backend): initialize NestJS project",
+      "state": "closed",
+      "mergedAt": "2026-11-12T07:09:17Z",
+      "mergeSha": "365c02ea75572939e272e897de29e738bc4a0a84",
+      "head": "chore/백엔드-프로젝트-초기세팅",
+      "base": "develop",
+      "url": "https://github.com/mobile-app-development-team6/airang/pull/6"
+    },
+    {
+      "number": 36,
+      "title": "[feat] PostgreSQL TypeORM 및 명시적 migration 구성",
+      "state": "closed",
+      "mergedAt": "2026-11-12T14:56:40Z",
+      "mergeSha": "7f98b098ea5391f08e0632804a3ff3fe446f1420",
+      "head": "chore/backend-database",
+      "base": "develop",
+      "url": "https://github.com/mobile-app-development-team6/airang/pull/36"
+    },
+    {
+      "number": 37,
+      "title": "[feat] AI 계약과 HTTP·Mock Adapter 및 Jest 검증",
+      "state": "closed",
+      "mergedAt": "2026-11-12T15:01:15Z",
+      "mergeSha": "4c55abb0a0da43c7ee082a6c01f4d2907cce5ea8",
+      "head": "feat/backend-ai-contract",
+      "base": "develop",
+      "url": "https://github.com/mobile-app-development-team6/airang/pull/37"
+    },
+    {
+      "number": 38,
+      "title": "[feat] 이메일 인증과 DB 세션 회전 및 폐기 구현",
+      "state": "closed",
+      "mergedAt": "2026-11-12T15:15:47Z",
+      "mergeSha": "40da19e86f2c015e21b1c2f136c3eae7d97d743c",
+      "head": "feature/13-backend-auth",
+      "base": "develop",
+      "url": "https://github.com/mobile-app-development-team6/airang/pull/38"
+    },
+    {
+      "number": 39,
+      "title": "[feat] 가족 생성과 초대 및 소유자 권한 구현",
+      "state": "closed",
+      "mergedAt": "2026-11-12T15:20:10Z",
+      "mergeSha": "bf5c354bb2cfa1f40e72cd27024a9cc97c0964a9",
+      "head": "feature/14-backend-family",
+      "base": "develop",
+      "url": "https://github.com/mobile-app-development-team6/airang/pull/39"
+    },
+    {
+      "number": 40,
+      "title": "[feat] 아이 프로필과 가족 준비물 CRUD 구현",
+      "state": "closed",
+      "mergedAt": "2026-11-12T15:25:47Z",
+      "mergeSha": "efded02e28450cdd3ebdbee9006df94bede46c0b",
+      "head": "feature/15-backend-children-supplies",
+      "base": "develop",
+      "url": "https://github.com/mobile-app-development-team6/airang/pull/40"
+    },
+    {
+      "number": 41,
+      "title": "[feat] 콘텐츠 카탈로그와 재실행 가능한 개발 시드 구현",
+      "state": "closed",
+      "mergedAt": "2026-11-12T15:29:32Z",
+      "mergeSha": "1643512e1eafcbbeb2fc28663e35ef24cefa27cb",
+      "head": "feature/17-backend-content",
+      "base": "develop",
+      "url": "https://github.com/mobile-app-development-team6/airang/pull/41"
+    },
+    {
+      "number": 42,
+      "title": "[feat] 사용자 프로필과 설정 및 찜 API 구현",
+      "state": "closed",
+      "mergedAt": "2026-11-12T15:33:04Z",
+      "mergeSha": "bea4c9755b97f0622246e359d84b26d52d9fd5d9",
+      "head": "feature/16-backend-profile",
+      "base": "develop",
+      "url": "https://github.com/mobile-app-development-team6/airang/pull/42"
+    },
+    {
+      "number": 43,
+      "title": "[feat] 가족 비공개 미디어 업로드와 검증 및 삭제 구현",
+      "state": "closed",
+      "mergedAt": "2026-11-12T15:39:27Z",
+      "mergeSha": "8e628e2317fe08d6e8cb00f8815420e976ae5810",
+      "head": "feature/18-backend-media",
+      "base": "develop",
+      "url": "https://github.com/mobile-app-development-team6/airang/pull/43"
+    },
+    {
+      "number": 44,
+      "title": "[feat] 서버 연령과 준비물 기반 놀이 추천 및 이력 저장",
+      "state": "closed",
+      "mergedAt": "2026-11-12T15:44:54Z",
+      "mergeSha": "f549b51f4ffc8f2bd4a7c0a7dbbca41177daeccf",
+      "head": "feature/19-backend-play-recommendations",
+      "base": "develop",
+      "url": "https://github.com/mobile-app-development-team6/airang/pull/44"
+    },
+    {
+      "number": 45,
+      "title": "[feat] 활동 기록 CRUD와 작성자 권한 및 버전 충돌 처리",
+      "state": "closed",
+      "mergedAt": "2026-11-12T15:52:02Z",
+      "mergeSha": "37f2d4646af0a510ebb28c5930477943436e3346",
+      "head": "feature/20-backend-activities",
+      "base": "develop",
+      "url": "https://github.com/mobile-app-development-team6/airang/pull/45"
+    },
+    {
+      "number": 46,
+      "title": "[feat] 장소 카탈로그 조회와 직접 나들이 기록 API 구현",
+      "state": "closed",
+      "mergedAt": "2026-11-12T15:56:54Z",
+      "mergeSha": "e2bec1bed8848ff74c35f6f0a31f5f8aa0cac16d",
+      "head": "feature/21-backend-outings",
+      "base": "develop",
+      "url": "https://github.com/mobile-app-development-team6/airang/pull/46"
+    },
+    {
+      "number": 47,
+      "title": "[feat] 가족 홈과 한국 시간 기준 주간 활동 집계 구현",
+      "state": "closed",
+      "mergedAt": "2026-11-12T16:00:14Z",
+      "mergeSha": "6aa4a7e15b9e8064becc184e1d5302471345d09a",
+      "head": "feature/22-backend-dashboard-reports",
+      "base": "develop",
+      "url": "https://github.com/mobile-app-development-team6/airang/pull/47"
+    },
+    {
+      "number": 48,
+      "title": "[feat] 동화 역할과 문장 정규화 및 가족 캐스팅 구현",
+      "state": "closed",
+      "mergedAt": "2026-11-12T16:06:08Z",
+      "mergeSha": "50dd3661ac4b961a9d56bd81225cfe98676275ae",
+      "head": "feature/23-backend-stories-casting",
+      "base": "develop",
+      "url": "https://github.com/mobile-app-development-team6/airang/pull/48"
+    },
+    {
+      "number": 49,
+      "title": "[feat] 가족 목소리 동의와 등록 및 철회 삭제 상태 구현",
+      "state": "closed",
+      "mergedAt": "2026-11-12T16:20:29Z",
+      "mergeSha": "7f546027f0d7e2aa08ffcd9fed72aeb6ca95e8e1",
+      "head": "feature/24-backend-voices",
+      "base": "develop",
+      "url": "https://github.com/mobile-app-development-team6/airang/pull/49"
+    },
+    {
+      "number": 50,
+      "title": "[feat] 가족 동화 생성 상태와 캐시 및 실패 문장 재시도",
+      "state": "closed",
+      "mergedAt": "2026-11-12T16:34:11Z",
+      "mergeSha": "f3911c63faea4bb9583cb4eddcc0ce1a15fb4d2f",
+      "head": "feature/25-backend-story-jobs",
+      "base": "develop",
+      "url": "https://github.com/mobile-app-development-team6/airang/pull/50"
+    },
+    {
+      "number": 51,
+      "title": "[feat] 동화 읽기 진행과 가족 직접 녹음 및 완독 기록",
+      "state": "closed",
+      "mergedAt": "2026-11-12T16:38:38Z",
+      "mergeSha": "3b143c2f57e3c63bba9ba628605ce45a300e3e34",
+      "head": "feature/26-backend-story-playback",
+      "base": "develop",
+      "url": "https://github.com/mobile-app-development-team6/airang/pull/51"
+    },
+    {
+      "number": 52,
+      "title": "[feat] 계정 탈퇴와 로컬 파일 및 외부 음성 삭제 추적",
+      "state": "closed",
+      "mergedAt": "2026-11-12T16:43:17Z",
+      "mergeSha": "273b1ed42145d030ca2171e3ddf54789bf3b3063",
+      "head": "feature/27-backend-account-cleanup",
+      "base": "develop",
+      "url": "https://github.com/mobile-app-development-team6/airang/pull/52"
+    },
+    {
+      "number": 53,
+      "title": "[test] 실제 HTTP 전 구간과 Swagger 및 Android 요청 계약 검증",
+      "state": "closed",
+      "mergedAt": "2026-11-12T16:46:55Z",
+      "mergeSha": "53a4e53a503ea1d220300643d5ff6385f1261fa4",
+      "head": "feature/28-backend-contract-e2e",
+      "base": "develop",
+      "url": "https://github.com/mobile-app-development-team6/airang/pull/53"
+    },
+    {
+      "number": 54,
+      "title": "[feat] 공개 후기 데이터 분리와 작성자 권한 및 공개 정책 기반",
+      "state": "closed",
+      "mergedAt": "2026-11-12T16:50:16Z",
+      "mergeSha": "2cec57ac303fb0688c2d8279f7154b7bbeabb29f",
+      "head": "feature/29-backend-public-review-model",
+      "base": "develop",
+      "url": "https://github.com/mobile-app-development-team6/airang/pull/54"
+    },
+    {
+      "number": 55,
+      "title": "[feat] 나들이 공개 후기 미리보기와 동의 기반 게시",
+      "state": "closed",
+      "mergedAt": "2026-11-12T16:54:49Z",
+      "mergeSha": "0670f6072a34d1eb4562a66891238a2209c5be71",
+      "head": "feature/30-backend-review-publishing",
+      "base": "develop",
+      "url": "https://github.com/mobile-app-development-team6/airang/pull/55"
+    },
+    {
+      "number": 56,
+      "title": "[feat] 공개 후기 피드와 동네 연령 필터 및 이미지 조회",
+      "state": "closed",
+      "mergedAt": "2026-11-12T16:58:04Z",
+      "mergeSha": "24cd4fe5ff3942e814a094dfee389768b9ff0267",
+      "head": "feature/31-backend-public-review-feed",
+      "base": "develop",
+      "url": "https://github.com/mobile-app-development-team6/airang/pull/56"
+    },
+    {
+      "number": 57,
+      "title": "[feat] 공개 후기 도움 표시와 작성자 수정 및 삭제",
+      "state": "closed",
+      "mergedAt": "2026-11-12T17:01:36Z",
+      "mergeSha": "744ff8d6f5607c643e961856feeacd2bbd725345",
+      "head": "feature/32-backend-review-helpful-edit",
+      "base": "develop",
+      "url": "https://github.com/mobile-app-development-team6/airang/pull/57"
+    },
+    {
+      "number": 58,
+      "title": "[feat] 후기 신고와 운영자 숨김 복구 및 감사 이력",
+      "state": "closed",
+      "mergedAt": "2026-11-12T17:05:58Z",
+      "mergeSha": "795018e37ef5cd34e42eb7e24a7d488af5fd8a59",
+      "head": "feature/33-backend-review-moderation",
+      "base": "develop",
+      "url": "https://github.com/mobile-app-development-team6/airang/pull/58"
+    },
+    {
+      "number": 59,
+      "title": "[feat] 공개 미디어 삭제 추적과 계정 정리 및 개인정보 처리",
+      "state": "closed",
+      "mergedAt": "2026-11-12T17:12:50Z",
+      "mergeSha": "a6216d2538164f9cb68714e61d1e7420b2191a88",
+      "head": "feature/34-backend-public-media-cleanup",
+      "base": "develop",
+      "url": "https://github.com/mobile-app-development-team6/airang/pull/59"
+    },
+    {
+      "number": 60,
+      "title": "[test] 공개 후기 전체 통합과 최종 백엔드 로컬 검증",
+      "state": "closed",
+      "mergedAt": "2026-11-12T17:20:20Z",
+      "mergeSha": "af3b1cb8366fcfee6b2250f941fc585f69f04bd4",
+      "head": "feature/35-backend-community-e2e",
+      "base": "develop",
+      "url": "https://github.com/mobile-app-development-team6/airang/pull/60"
+    }
+  ]
+}

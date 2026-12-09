@@ -1,0 +1,263 @@
+{
+  "storyId": "duckling",
+  "title": "미운 아기 오리",
+  "description": "놀림받던 잿빛 아기 오리가 아름다운 백조로 자라는 이야기예요.",
+  "source": "안데르센 동화 「미운 아기 오리」",
+  "adaptedBy": "AIRANG 팀",
+  "ageMinMonths": 36,
+  "ageMaxMonths": 72,
+  "roles": [
+    {
+      "roleId": "narrator",
+      "name": "이야기꾼"
+    },
+    {
+      "roleId": "duckling",
+      "name": "아기 오리"
+    },
+    {
+      "roleId": "mother",
+      "name": "엄마 오리"
+    },
+    {
+      "roleId": "swan",
+      "name": "백조"
+    }
+  ],
+  "sentences": [
+    {
+      "sentenceId": "s1",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "따뜻한 봄날, 엄마 오리가 둥지에서 알을 품고 있었어요."
+    },
+    {
+      "sentenceId": "s2",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "톡톡, 알이 하나둘 깨지고 노란 아기 오리들이 태어났어요."
+    },
+    {
+      "sentenceId": "s3",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "그런데 가장 큰 알 하나는 좀처럼 깨지지 않았어요."
+    },
+    {
+      "sentenceId": "s4",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "엄마 오리가 알을 꼭 품으며 말했어요."
+    },
+    {
+      "sentenceId": "s5",
+      "page": 0,
+      "roleId": "mother",
+      "text": "아가야, 천천히 나오렴. 엄마가 기다릴게."
+    },
+    {
+      "sentenceId": "s6",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "며칠 뒤 마침내 커다란 알이 쩍 갈라졌어요."
+    },
+    {
+      "sentenceId": "s7",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "알에서 나온 아기 오리는 몸집이 크고 털이 잿빛이었어요."
+    },
+    {
+      "sentenceId": "s8",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "형제 오리들은 잿빛 아기 오리를 못생겼다고 놀렸어요."
+    },
+    {
+      "sentenceId": "s9",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "아기 오리가 시무룩하게 물었어요."
+    },
+    {
+      "sentenceId": "s10",
+      "page": 1,
+      "roleId": "duckling",
+      "text": "엄마, 나는 왜 형들이랑 다르게 생겼어요?"
+    },
+    {
+      "sentenceId": "s11",
+      "page": 1,
+      "roleId": "mother",
+      "text": "괜찮아. 너도 엄마의 소중한 아기란다."
+    },
+    {
+      "sentenceId": "s12",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "엄마 오리가 대답했어요."
+    },
+    {
+      "sentenceId": "s13",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "하지만 농장의 닭과 칠면조도 아기 오리를 놀렸어요."
+    },
+    {
+      "sentenceId": "s14",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "아기 오리는 너무 슬퍼서 혼자 농장을 떠났어요."
+    },
+    {
+      "sentenceId": "s15",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "아기 오리가 걸으며 중얼거렸어요."
+    },
+    {
+      "sentenceId": "s16",
+      "page": 2,
+      "roleId": "duckling",
+      "text": "나를 좋아해 주는 친구는 어디에 있을까?"
+    },
+    {
+      "sentenceId": "s17",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "아기 오리는 넓은 들판을 지나 갈대밭까지 갔어요."
+    },
+    {
+      "sentenceId": "s18",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "가을이 되자 하늘 높이 하얀 새들이 날아갔어요."
+    },
+    {
+      "sentenceId": "s19",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "목이 길고 날개가 눈처럼 하얀 백조들이었어요."
+    },
+    {
+      "sentenceId": "s20",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "아기 오리가 하늘을 보며 속삭였어요."
+    },
+    {
+      "sentenceId": "s21",
+      "page": 3,
+      "roleId": "duckling",
+      "text": "와, 정말 아름다운 새들이다. 나도 저렇게 날고 싶어."
+    },
+    {
+      "sentenceId": "s22",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "곧 추운 겨울이 왔고, 아기 오리는 갈대밭에서 혼자 겨울을 났어요."
+    },
+    {
+      "sentenceId": "s23",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "어느덧 눈이 녹고 따뜻한 봄이 돌아왔어요."
+    },
+    {
+      "sentenceId": "s24",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "아기 오리는 날개를 활짝 펴 보았어요."
+    },
+    {
+      "sentenceId": "s25",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "그러자 몸이 둥실 떠올라 호수까지 날아갈 수 있었어요."
+    },
+    {
+      "sentenceId": "s26",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "호수에는 백조들이 우아하게 헤엄치고 있었어요."
+    },
+    {
+      "sentenceId": "s27",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "아기 오리가 조심조심 다가가 말했어요."
+    },
+    {
+      "sentenceId": "s28",
+      "page": 4,
+      "roleId": "duckling",
+      "text": "안녕, 나는 못생긴 오리야. 같이 놀아도 되니?"
+    },
+    {
+      "sentenceId": "s29",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "백조가 고개를 갸웃하며 말했어요."
+    },
+    {
+      "sentenceId": "s30",
+      "page": 5,
+      "roleId": "swan",
+      "text": "못생긴 오리라니? 물에 비친 네 모습을 보렴."
+    },
+    {
+      "sentenceId": "s31",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "아기 오리는 호수에 비친 자기 모습을 들여다보았어요."
+    },
+    {
+      "sentenceId": "s32",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "물속에는 잿빛 오리가 아니라 눈부시게 하얀 백조가 있었어요."
+    },
+    {
+      "sentenceId": "s33",
+      "page": 5,
+      "roleId": "duckling",
+      "text": "어머나, 내가 백조였구나!"
+    },
+    {
+      "sentenceId": "s34",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "아기 오리가 외쳤어요."
+    },
+    {
+      "sentenceId": "s35",
+      "page": 5,
+      "roleId": "swan",
+      "text": "그래, 너는 우리 친구야. 어서 이리 와."
+    },
+    {
+      "sentenceId": "s36",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "백조가 말했어요."
+    },
+    {
+      "sentenceId": "s37",
+      "page": 6,
+      "roleId": "narrator",
+      "text": "아기 오리는 백조들과 함께 푸른 하늘로 날아올랐어요."
+    },
+    {
+      "sentenceId": "s38",
+      "page": 6,
+      "roleId": "narrator",
+      "text": "호숫가의 아이들이 가장 멋진 백조라며 손뼉을 쳤어요."
+    },
+    {
+      "sentenceId": "s39",
+      "page": 6,
+      "roleId": "narrator",
+      "text": "미운 아기 오리는 이제 세상에서 가장 행복한 백조가 되었답니다."
+    }
+  ]
+}

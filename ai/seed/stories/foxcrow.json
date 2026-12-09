@@ -1,0 +1,211 @@
+{
+  "storyId": "foxcrow",
+  "title": "여우와 까마귀",
+  "description": "여우의 달콤한 칭찬에 속아 치즈를 떨어뜨린 까마귀의 이야기예요.",
+  "source": "이솝 우화 「여우와 까마귀」",
+  "adaptedBy": "AIRANG 팀",
+  "ageMinMonths": 36,
+  "ageMaxMonths": 72,
+  "roles": [
+    {
+      "roleId": "narrator",
+      "name": "이야기꾼"
+    },
+    {
+      "roleId": "fox",
+      "name": "여우"
+    },
+    {
+      "roleId": "crow",
+      "name": "까마귀"
+    }
+  ],
+  "sentences": [
+    {
+      "sentenceId": "s1",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "어느 날 아침, 까마귀가 맛있는 치즈 한 조각을 주웠어요."
+    },
+    {
+      "sentenceId": "s2",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "까마귀는 치즈를 입에 물고 높은 나뭇가지에 앉았어요."
+    },
+    {
+      "sentenceId": "s3",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "까마귀가 속으로 중얼거렸어요."
+    },
+    {
+      "sentenceId": "s4",
+      "page": 0,
+      "roleId": "crow",
+      "text": "야호, 오늘은 운이 좋은 날이야."
+    },
+    {
+      "sentenceId": "s5",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "그때 배고픈 여우가 나무 밑을 지나갔어요."
+    },
+    {
+      "sentenceId": "s6",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "여우는 고소한 치즈 냄새를 맡고 고개를 들었어요."
+    },
+    {
+      "sentenceId": "s7",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "여우가 군침을 삼키며 중얼거렸어요."
+    },
+    {
+      "sentenceId": "s8",
+      "page": 1,
+      "roleId": "fox",
+      "text": "저 치즈를 꼭 먹고 싶은데, 어떻게 하지?"
+    },
+    {
+      "sentenceId": "s9",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "여우는 곰곰이 생각하다가 좋은 꾀를 냈어요."
+    },
+    {
+      "sentenceId": "s10",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "여우가 상냥하게 말했어요."
+    },
+    {
+      "sentenceId": "s11",
+      "page": 2,
+      "roleId": "fox",
+      "text": "까마귀님, 안녕하세요? 오늘따라 깃털이 참 곱네요."
+    },
+    {
+      "sentenceId": "s12",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "까마귀는 기분이 좋아서 꼬리를 살랑살랑 흔들었어요."
+    },
+    {
+      "sentenceId": "s13",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "여우가 다시 말했어요."
+    },
+    {
+      "sentenceId": "s14",
+      "page": 2,
+      "roleId": "fox",
+      "text": "눈도 반짝반짝 빛나고, 날개도 정말 멋져요."
+    },
+    {
+      "sentenceId": "s15",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "까마귀는 어깨가 으쓱해졌어요."
+    },
+    {
+      "sentenceId": "s16",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "여우가 두 손을 모으고 부탁했어요."
+    },
+    {
+      "sentenceId": "s17",
+      "page": 3,
+      "roleId": "fox",
+      "text": "목소리도 고우시겠지요? 노래 한 곡만 들려주세요."
+    },
+    {
+      "sentenceId": "s18",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "까마귀는 멋진 노래를 뽐내고 싶어졌어요."
+    },
+    {
+      "sentenceId": "s19",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "까마귀가 입을 크게 벌리고 노래했어요."
+    },
+    {
+      "sentenceId": "s20",
+      "page": 3,
+      "roleId": "crow",
+      "text": "까악, 까악, 까악!"
+    },
+    {
+      "sentenceId": "s21",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "그 순간 치즈가 나무 아래로 툭 떨어졌어요."
+    },
+    {
+      "sentenceId": "s22",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "여우는 떨어진 치즈를 날름 받아먹었어요."
+    },
+    {
+      "sentenceId": "s23",
+      "page": 4,
+      "roleId": "crow",
+      "text": "아이고, 내 치즈!"
+    },
+    {
+      "sentenceId": "s24",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "까마귀가 소리쳤어요."
+    },
+    {
+      "sentenceId": "s25",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "여우가 입을 닦으며 말했어요."
+    },
+    {
+      "sentenceId": "s26",
+      "page": 4,
+      "roleId": "fox",
+      "text": "잘 먹었어요. 칭찬만 믿으면 이렇게 속는답니다."
+    },
+    {
+      "sentenceId": "s27",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "여우는 꼬리를 흔들며 숲속으로 사라졌어요."
+    },
+    {
+      "sentenceId": "s28",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "까마귀는 빈 나뭇가지에 앉아 한참을 생각했어요."
+    },
+    {
+      "sentenceId": "s29",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "까마귀가 고개를 끄덕이며 말했어요."
+    },
+    {
+      "sentenceId": "s30",
+      "page": 5,
+      "roleId": "crow",
+      "text": "달콤한 말에는 조심해야겠어. 다음에는 속지 않을 거야."
+    },
+    {
+      "sentenceId": "s31",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "그 뒤로 까마귀는 칭찬을 들어도 먹이를 꼭 물고 있었답니다."
+    }
+  ]
+}

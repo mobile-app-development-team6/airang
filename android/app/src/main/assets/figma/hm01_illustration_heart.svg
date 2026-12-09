@@ -1,0 +1,22 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="94" height="94" viewBox="0 0 94 94" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Soft illustrated hearts" clip-path="url(#clip0_0_202)">
+<path id="Vector" opacity="0.65" d="M47 88.125C67.2792 88.125 83.7188 85.4947 83.7188 82.25C83.7188 79.0053 67.2792 76.375 47 76.375C26.7208 76.375 10.2812 79.0053 10.2812 82.25C10.2812 85.4947 26.7208 88.125 47 88.125Z" fill="#DED2F4"/>
+<path id="Vector_2" d="M42.5938 70.5L13.2188 44.0625C-5.875 26.4375 17.625 1.46875 35.25 19.0938L42.5938 27.9062L51.4063 19.0938C69.0313 1.46875 92.5313 26.4375 73.4375 44.0625L42.5938 70.5Z" fill="url(#paint0_linear_0_202)"/>
+<path id="Vector_3" d="M19.0938 20.5625C23.5 14.6875 27.9062 14.6875 33.7812 19.0937" stroke-width="3" stroke-linecap="round" stroke="#E4D8FF"/>
+<path id="Vector_4" d="M69.0313 83.7188L47 64.625C33.7813 52.875 49.9375 35.25 61.6875 48.4688L69.0313 54.3438L74.9062 48.4688C88.125 35.25 104.281 52.875 91.0625 64.625L69.0313 83.7188Z" fill="url(#paint1_linear_0_202)"/>
+<path id="Vector_5" d="M54.3438 51.4062C57.2812 48.4688 60.2188 48.4688 63.1562 51.4062" stroke-width="2" stroke-linecap="round" stroke="#FFE5ED"/>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_202" x1="6.11052" y1="13.0735" x2="61.6573" y2="85.0723" gradientUnits="userSpaceOnUse">
+<stop stop-color="#BCA2F1"/>
+<stop offset="1" stop-color="#7C60D9"/>
+</linearGradient>
+<linearGradient id="paint1_linear_0_202" x1="42.051" y1="43.7639" x2="80.273" y2="95.3581" gradientUnits="userSpaceOnUse">
+<stop stop-color="#F5C8D9"/>
+<stop offset="1" stop-color="#DD8DAE"/>
+</linearGradient>
+<clipPath id="clip0_0_202">
+<rect width="94" height="94" fill="white"/>
+</clipPath>
+</defs>
+</svg>

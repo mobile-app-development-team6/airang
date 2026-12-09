@@ -1,0 +1,205 @@
+package com.airang.app.ui
+
+import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.airang.app.*
+import com.airang.app.domain.*
+import java.time.LocalDate
+
+@Composable fun OutingHost(vm: OutingViewModel, profile: LocalAccount? = null, filterRecords: (String) -> Unit,
+    navigateTab: (Screen) -> Unit) {
+    val s by vm.state.collectAsStateWithLifecycle()
+    val screen=s.screen ?: return
+    val holder=rememberSaveableStateHolder()
+    val context=LocalContext.current
+    val privatePhoto=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if(uri!=null) runCatching {
+            context.contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            vm.draft { it.copy(photoUri=uri.toString()) }
+        }.onFailure { vm.message("사진을 가져오지 못했어요. 사진 없이도 저장할 수 있어요.") }
+    }
+    val publicPhoto=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if(uri!=null) runCatching {
+            context.contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            vm.preview { it.copy(photoUri=uri.toString(),photoConfirmed=false) }
+        }.onFailure { vm.message("사진을 가져오지 못했어요. 미리보기 내용은 그대로예요.") }
+    }
+    val records = {
+        if (screen == OutingScreen.FEED) filterRecords("나들이")
+        vm.show(null)
+        navigateTab(Screen.RECORDS)
+    }
+    val back = { if(!s.busy) { if(s.dialog!=null) vm.dismiss() else if(screen==OutingScreen.SAVED) records() else vm.back() } }
+    BackHandler(onBack=back)
+    OutingFrame(screen, "예시 · 로컬", !s.busy, back, footer = {
+        OutingAction(s,vm,records)
+        if(screen in listOf(OutingScreen.RESULTS,OutingScreen.FEED)) BottomTabs(Screen.TOGETHER) { vm.show(null);navigateTab(it) }
+    }) {
+        RevealViewport(Modifier.weight(1f).fillMaxWidth().background(AirangColors.Background)) {
+            holder.SaveableStateProvider("${screen.name}_${s.reader.selectedPlace}_${s.reader.selectedReview}_${if (screen == OutingScreen.RESULTS) s.page else 0}") {
+                Column(Modifier.fillMaxSize().screenEntrance(screen).verticalScroll(rememberScrollState())
+                    .padding(horizontal=24.dp).padding(top=12.dp,bottom=24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+                    if (screen == OutingScreen.FEED) ScreenRefresh(s.loading, enabled = s.ready && !s.busy, onRefresh = vm::openFeed)
+                    s.error?.let { ErrorNotice(it,vm::retry) }
+                    s.message?.let { AText(it,12,color=AirangColors.Primary,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite }) }
+                    if(s.loading) SkeletonRows()
+                    else if(s.ready) OutingContent(s,vm,profile,records,
+                        { runCatching { privatePhoto.launch(arrayOf("image/*")) }.onFailure { vm.message("사진 선택기를 열 수 없어요. 사진 없이 저장할 수 있어요.") } },
+                        { runCatching { publicPhoto.launch(arrayOf("image/*")) }.onFailure { vm.message("사진 선택기를 열 수 없어요. 미리보기는 계속할 수 있어요.") } })
+                }
+            }
+        }
+    }
+    if (s.dialog == "discardMemory") ConfirmDialog("작성 중인 기억을 나갈까요?", "나가면 입력한 방문 기억을 지워요.",
+        "저장하지 않고 나가기", vm::discardMemory, vm::dismiss, "계속 작성하기")
+    if(s.dialog=="report") AirangDialog("신고 사유 선택 · 데모",vm::dismiss,titleSize=18,
+        text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            AText("실제 신고는 전송되지 않아요. 선택한 사유는 이 기기에만 남아요.",12,color=AirangColors.Secondary)
+            OutingViewModel.reportReasons.forEach { reason -> Row(Modifier.fillMaxWidth().clickable(enabled=!s.busy,role=Role.RadioButton) { vm.reportReason(reason) }.padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically) {
+                RadioButton(selected=s.reader.reportDrafts[s.reader.selectedReview]==reason,onClick=null);AText(reason,12,modifier=Modifier.weight(1f))
+            } }
+            s.error?.let { AText(it,12,color=AirangColors.Error) }
+        }},confirm={DialogButton("기기에만 저장",vm::submitReport,primary=true,enabled=!s.busy && s.reader.reportDrafts[s.reader.selectedReview] in OutingViewModel.reportReasons)},
+        dismiss={DialogButton("취소",vm::dismiss,enabled=!s.busy)})
+}
+
+@Composable private fun ColumnScope.OutingContent(s:OutingState,vm:OutingViewModel,profile: LocalAccount?,records:()->Unit,privatePhoto:()->Unit,publicPhoto:()->Unit) {
+    val r=s.reader;val p=s.place
+    when(s.screen) {
+        OutingScreen.CONDITIONS -> {
+            OutingSearchIntro()
+            TravelModePicker(r.conditions.mode, !s.busy) { mode -> vm.conditions { it.copy(mode = mode) } }
+            TravelTimePicker(r.conditions.minutes, !s.busy) { minutes -> vm.conditions { it.copy(minutes = minutes) } }
+            Choices(listOf("실내","실외","무관"),r.conditions.space,{ value -> vm.conditions { it.copy(space=value) } },"어떤 공간이 좋나요?")
+            Choices(listOf("가져가요","안 가져가요"),if(r.conditions.stroller) "가져가요" else "안 가져가요",{ value -> vm.conditions { it.copy(stroller=value=="가져가요") } },"유모차를 가져가나요?")
+            val selected = r.conditions.origin.takeIf { s.originInput == null }
+            val query = s.originInput ?: selected?.name.orEmpty()
+            val key = query.trim()
+            val options = if (key.length >= 2) OutingConditions.demoOrigins.filter { key in it.name || key in it.address } else null
+            OriginAutocomplete(query, selected, options, loading = false, error = null, enabled = !s.busy,
+                onQueryChange = vm::editOrigin, onSelect = vm::selectOrigin)
+            AText("예시 출발지로 상도역이나 평창군청을 검색해 보세요.", 12, color = AirangColors.Secondary)
+            PrimaryButton("다른 부모들의 나들이 보기",vm::openFeed,secondary=true)
+            PrimaryButton("가족 찜 목록 · ${s.favorites.size}",{vm.search(true)},secondary=true)
+            if(r.drafts.values.any { !it.saved }) Notice("작성 중인 기억이 있어요","해당 장소의 ‘기록 남기기’를 누르면 이어 쓸 수 있어요.")
+            Notice("가상 장소로 둘러보는 데모","가상 장소와 예시 이동시간으로 조건을 비교할 수 있어요.")
+        }
+        OutingScreen.RESULTS -> {
+            Intro(if(r.favoritesOnly) "가족이 담아둔 곳" else "같이 가면 더 좋은 곳","${s.childName}와 새로운 추억을 만들어봐요.",if(r.favoritesOnly) "가족 찜 · 로컬" else r.conditions.summary)
+            if (s.places.isEmpty() && s.error == null) {
+                if (r.favoritesOnly) FavoriteEmpty(true, vm::open)
+                else {
+                    Notice("조건에 맞는 장소가 없어요", "이동시간이나 공간 조건을 바꿔보세요.")
+                    PrimaryButton("조건 바꾸기", vm::open, secondary = true)
+                }
+            }
+            s.visiblePlaces.forEachIndexed { index,place ->
+                val travel = place.travelMinutes(r.conditions)?.let { "${r.conditions.mode.label} 약 ${it}분 · 예시" } ?: "이동시간 미확인"
+                if(index==0) {
+                    PlaceFeature(place.title,"$travel · 만 ${place.minAge}–${place.maxAge}세\n${if(place.stroller==true) "유모차 이용 가능" else "유모차 정보 확인"} · 요금 확인 필요 · 예시",88)
+                    PrimaryButton("이 장소 자세히 보기",{vm.openPlace(place.id)})
+                } else ContentRow(place.title,"$travel · 약 ${place.stayMinutes}분 이용","가상 장소 · ${place.type}",place.icon,{vm.openPlace(place.id)},place.rowAsset)
+            }
+            if (s.lastPage > 0) PlacePager(s.page, s.page < s.lastPage, !s.busy, { vm.changePage(s.page - 1) }, { vm.changePage(s.page + 1) })
+            if(s.places.isNotEmpty()) { PrimaryButton("조건 바꾸기",{vm.show(OutingScreen.CONDITIONS)},secondary=true);AText("최근 56일 방문과 반응을 반영했어요. 장소와 이동시간은 모두 예시예요.",12,color=AirangColors.Muted) }
+        }
+        OutingScreen.PLACE -> if (p != null) {
+            PlaceDetailContent(p.title, p.description, listOf("${p.minAge}–${p.maxAge}세", p.space, if (p.stroller == true) "유모차" else "유모차 확인"),
+                listOf("출발지에서 ${r.conditions.mode.label} 이동" to (p.travelMinutes(r.conditions)?.let { "약 ${it}분 · 예시" } ?: "정보 없음"),
+                    "예상 머무는 시간" to "${p.stayMinutes}분 · 예시", "요금" to (p.fee ?: "확인 필요"), "운영시간" to (p.hours ?: "방문 전 확인")),
+                p.address, p.source, p.checkedOn, p.sourceUrl, vm::message) {
+                FavoriteToggle(p.id in s.favorites, familyPlace = true, enabled = !s.busy, onToggle = vm::favorite)
+            }
+        } else if (s.error == null) Notice("장소를 찾을 수 없어요", "뒤로 돌아가 다른 장소를 골라주세요.")
+        OutingScreen.MEMORY -> r.draft?.let { d ->
+            VisitContent(p?.title ?: "나들이 방문 기록", d.visitedOn, { day -> vm.draft { it.copy(visitedOn = day) } },
+                OutingDraft.reactions, d.reaction, { value -> vm.draft { it.copy(reaction = value) } },
+                d.memo, { value -> vm.draft { it.copy(memo = value) } }, !s.busy, latestDate = LocalDate.now(), photo = {
+                    Choices(OutingDraft.strollerExperiences, d.stroller, { value -> vm.draft { it.copy(stroller = value) } }, "유모차 이용 경험")
+                    PrimaryButton("사진 추가 · 선택", privatePhoto, secondary = true, enabled = !s.busy)
+                    if (d.photoUri.isNotEmpty()) {
+                        LocalPhoto(d.photoUri)
+                        PrimaryButton("가족 사진 제거", { vm.draft { it.copy(photoUri = "") } }, secondary = true, enabled = !s.busy)
+                    }
+                })
+        }
+        OutingScreen.SAVED -> SavedVisitContent(p?.title.orEmpty(), "공유할 내용만 따로 골라보세요. 지금은 미리보기만 제공해요.", !s.busy, vm::openPreview)
+        OutingScreen.PREVIEW -> r.preview?.let { preview ->
+            ShareContent("공유 화면 미리보기 · 실제로 게시되지 않아요.", p?.title.orEmpty(),
+                "${preview.nickname} · ${preview.neighborhood} · ${preview.ageBand}", "${preview.reaction} · 나들이") {
+                if (profile != null) PrimaryButton("내 프로필의 닉네임·동네 사용", {
+                    vm.preview { it.copy(nickname = profile.name, neighborhood = profile.district.ifBlank { it.neighborhood }) }
+                }, secondary = true)
+                AirangField("공개 닉네임",preview.nickname,{value -> vm.preview { it.copy(nickname=value.take(20)) }},"이번 후기에 표시할 이름을 확인해주세요.",tag="outing_nickname")
+                Choices((listOf("동작구","마포구","강남구") + preview.neighborhood).distinct(),preview.neighborhood,{value -> vm.preview { it.copy(neighborhood=value) }},"공개할 동네")
+                AirangField("공개할 한 줄 후기",preview.body,{value -> vm.preview { it.copy(body=value.take(200)) }},"가족 메모를 그대로 공개하지 않아요. ${preview.body.length} / 200자",tag="outing_public_body")
+                PrimaryButton("공개할 사진 직접 고르기",publicPhoto,secondary=true)
+                if(preview.photoUri.isNotBlank()) { LocalPhoto(preview.photoUri);PrimaryButton("미리보기 사진 제거",{vm.preview { it.copy(photoUri="",photoConfirmed=false) }},secondary=true) }
+                Row(Modifier.fillMaxWidth().clickable(role=Role.Checkbox) { vm.preview { it.copy(photoConfirmed=!it.photoConfirmed) } }.semantics { stateDescription=if(preview.photoConfirmed) "확인함" else "확인 전" },verticalAlignment=Alignment.CenterVertically) {
+                    Checkbox(preview.photoConfirmed,null);AText("사진에 아이 얼굴과 개인정보가 없는지 확인했어요.",12,modifier=Modifier.weight(1f))
+                }
+            }
+        }
+        OutingScreen.FEED -> {
+            ReviewFeedContent("부모 후기 · 예시 데이터", s.reviews.map { review ->
+                ReviewCard(review.id, DemoOutingCatalog.all.find { it.id == review.placeId }?.title ?: "나들이 장소",
+                    review.body, "${review.nickname} · ${review.age}세")
+            }, !s.busy, vm::openReview, filters = {
+                Choices(listOf("전체","동작구","마포구","강남구"),r.filter.neighborhood,{value -> vm.filter { it.copy(neighborhood=value) }},"동네 직접 선택")
+                Choices(listOf("전체","2세","3–4세","5–6세"),r.filter.ageBand,{value -> vm.filter { it.copy(ageBand=value) }},"연령대")
+            }, empty = {
+                if (s.error == null) EmptyReviewFeed(r.filter != ReviewFilter(), !s.busy,
+                    { vm.filter { ReviewFilter() } }, records)
+            })
+            AText("실제 부모의 게시글이 아닌 창작 예시예요. 실제 공개 피드는 아직 연결되지 않았어요.",12,color=AirangColors.Muted)
+        }
+        OutingScreen.REVIEW -> s.review?.let { review ->
+            ReviewDetailContent("${review.nickname} · ${review.neighborhood} · ${review.age}세",
+                DemoOutingCatalog.all.find { it.id == review.placeId }?.title ?: "나들이 장소", "${review.reaction} · 예시 후기", review.body) {
+                PrimaryButton("${if(review.id in r.helpful) "✓ " else ""}도움 됐어요  ${review.helpful+if(review.id in r.helpful) 1 else 0}",vm::helpful,secondary=true,enabled=!s.busy,tag="outing_helpful")
+                WhiteCard(onClick=vm::report) { AText(if(review.id in r.reports) "신고 예시 저장됨" else "후기 신고하기") }
+                AText("예시 후기예요. 도움·신고는 이 기기에만 반영해요.",12,color=AirangColors.Muted)
+            }
+        } ?: if (s.error == null) {
+            ReviewStatusCard("이 후기를 볼 수 없어요", "삭제되었거나 숨겨진 후기예요. 목록에서 다른 후기를 살펴보세요.",
+                "후기 목록으로", !s.busy, vm::openFeed)
+        } else Unit
+        null -> Unit
+    }
+}
+
+@Composable private fun OutingAction(s:OutingState,vm:OutingViewModel,records:()->Unit) {
+    val action:Pair<String,()->Unit>?=when(s.screen) {
+        OutingScreen.CONDITIONS -> "우리 가족 장소 찾기" to { vm.search() }
+        OutingScreen.PLACE -> if(s.place!=null) "다녀왔어요 · 기록 남기기" to vm::beginMemory else null
+        OutingScreen.MEMORY -> "가족 기록에 저장" to vm::saveMemory
+        OutingScreen.SAVED -> "우리 가족만 간직할게요" to records
+        OutingScreen.PREVIEW -> "미리보기 닫기" to records
+        OutingScreen.REVIEW -> s.review?.let { review -> "이 장소 살펴보기" to { vm.openPlace(review.placeId,OutingScreen.REVIEW) } }
+        else -> null
+    }
+    if(action!=null) Column(Modifier.fillMaxWidth().background(AirangColors.Surface).padding(horizontal=24.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        if(s.screen==OutingScreen.MEMORY && !s.busy) MissingHint(s.reader.draft?.error())
+        PrimaryButton(action.first,action.second,enabled=s.ready && !s.loading && !s.busy &&
+            (s.screen != OutingScreen.CONDITIONS || (s.reader.conditions.valid && s.originInput == null)) &&
+            (s.screen!=OutingScreen.MEMORY || (s.reader.draft?.error()==null && s.reader.draft!=null && s.place!=null)),loading=s.busy,tag="outing_primary")
+    }
+}
+
+@Composable internal fun PlaceFeature(title:String,body:String,size:Int) = Feature(title,body,"pin",size.dp,assetFile="outing_pin_$size",background=AirangColors.Outing)

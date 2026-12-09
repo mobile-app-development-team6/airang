@@ -1,0 +1,283 @@
+{
+  "storyId": "heungbu",
+  "title": "흥부와 놀부",
+  "description": "제비를 도운 착한 흥부와 욕심쟁이 놀부가 박을 타는 이야기예요.",
+  "source": "한국 전래동화 「흥부와 놀부」",
+  "adaptedBy": "AIRANG 팀",
+  "ageMinMonths": 48,
+  "ageMaxMonths": 72,
+  "roles": [
+    {
+      "roleId": "narrator",
+      "name": "이야기꾼"
+    },
+    {
+      "roleId": "heungbu",
+      "name": "흥부"
+    },
+    {
+      "roleId": "nolbu",
+      "name": "놀부"
+    }
+  ],
+  "sentences": [
+    {
+      "sentenceId": "s1",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "옛날 어느 마을에 형 놀부와 동생 흥부가 살았어요."
+    },
+    {
+      "sentenceId": "s2",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "놀부는 욕심이 많았고, 흥부는 마음씨가 착했어요."
+    },
+    {
+      "sentenceId": "s3",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "놀부는 부모님이 남긴 집과 논밭을 혼자 다 차지했어요."
+    },
+    {
+      "sentenceId": "s4",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "놀부가 흥부에게 소리쳤어요."
+    },
+    {
+      "sentenceId": "s5",
+      "page": 0,
+      "roleId": "nolbu",
+      "text": "이제 이 집은 내 것이니 썩 나가거라!"
+    },
+    {
+      "sentenceId": "s6",
+      "page": 0,
+      "roleId": "narrator",
+      "text": "흥부는 식구들을 데리고 작은 오두막으로 갔어요."
+    },
+    {
+      "sentenceId": "s7",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "이듬해 봄, 흥부네 처마 밑에 제비가 둥지를 틀었어요."
+    },
+    {
+      "sentenceId": "s8",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "어느 날 아기 제비 한 마리가 땅에 떨어져 다리를 다쳤어요."
+    },
+    {
+      "sentenceId": "s9",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "흥부가 제비를 안고 말했어요."
+    },
+    {
+      "sentenceId": "s10",
+      "page": 1,
+      "roleId": "heungbu",
+      "text": "저런, 얼마나 아프겠니. 내가 고쳐 주마."
+    },
+    {
+      "sentenceId": "s11",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "흥부는 제비 다리를 헝겊으로 정성껏 감아 주었어요."
+    },
+    {
+      "sentenceId": "s12",
+      "page": 1,
+      "roleId": "narrator",
+      "text": "다리가 나은 제비는 가을에 따뜻한 남쪽 나라로 날아갔어요."
+    },
+    {
+      "sentenceId": "s13",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "다음 해 봄, 제비가 박씨 하나를 물고 돌아왔어요."
+    },
+    {
+      "sentenceId": "s14",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "흥부는 그 박씨를 마당에 심었어요."
+    },
+    {
+      "sentenceId": "s15",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "가을이 되자 지붕 위에 커다란 박이 주렁주렁 열렸어요."
+    },
+    {
+      "sentenceId": "s16",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "흥부가 톱을 들고 노래했어요."
+    },
+    {
+      "sentenceId": "s17",
+      "page": 2,
+      "roleId": "heungbu",
+      "text": "슬근슬근 톱질하세. 박을 타서 나눠 먹세."
+    },
+    {
+      "sentenceId": "s18",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "박이 쩍 갈라지자 쌀과 보물이 와르르 쏟아졌어요."
+    },
+    {
+      "sentenceId": "s19",
+      "page": 2,
+      "roleId": "narrator",
+      "text": "흥부네 식구들은 하루아침에 부자가 되었어요."
+    },
+    {
+      "sentenceId": "s20",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "이 소문을 들은 놀부가 흥부를 찾아왔어요."
+    },
+    {
+      "sentenceId": "s21",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "놀부가 물었어요."
+    },
+    {
+      "sentenceId": "s22",
+      "page": 3,
+      "roleId": "nolbu",
+      "text": "흥부야, 너는 어떻게 부자가 되었느냐?"
+    },
+    {
+      "sentenceId": "s23",
+      "page": 3,
+      "roleId": "heungbu",
+      "text": "다친 제비를 고쳐 주었더니 박씨를 물어다 주었어요."
+    },
+    {
+      "sentenceId": "s24",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "흥부가 대답했어요."
+    },
+    {
+      "sentenceId": "s25",
+      "page": 3,
+      "roleId": "narrator",
+      "text": "놀부는 그 말을 듣고 얼른 집으로 달려갔어요."
+    },
+    {
+      "sentenceId": "s26",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "놀부는 멀쩡한 제비를 억지로 붙잡았어요."
+    },
+    {
+      "sentenceId": "s27",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "놀부가 제비 다리에 헝겊을 감으며 말했어요."
+    },
+    {
+      "sentenceId": "s28",
+      "page": 4,
+      "roleId": "nolbu",
+      "text": "자, 내가 고쳐 주었으니 박씨를 가져오너라."
+    },
+    {
+      "sentenceId": "s29",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "다음 해 봄, 제비가 놀부에게도 박씨를 물어다 주었어요."
+    },
+    {
+      "sentenceId": "s30",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "가을이 되자 놀부네 지붕에도 커다란 박이 열렸어요."
+    },
+    {
+      "sentenceId": "s31",
+      "page": 4,
+      "roleId": "narrator",
+      "text": "놀부가 신이 나서 외쳤어요."
+    },
+    {
+      "sentenceId": "s32",
+      "page": 4,
+      "roleId": "nolbu",
+      "text": "이제 나도 큰 부자가 되겠구나!"
+    },
+    {
+      "sentenceId": "s33",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "놀부는 서둘러 박을 탔어요."
+    },
+    {
+      "sentenceId": "s34",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "그런데 박 속에서 시커먼 연기와 흙탕물이 콸콸 쏟아졌어요."
+    },
+    {
+      "sentenceId": "s35",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "놀부네 집은 순식간에 엉망이 되고 말았어요."
+    },
+    {
+      "sentenceId": "s36",
+      "page": 5,
+      "roleId": "nolbu",
+      "text": "아이고, 내 집이 다 망가졌네!"
+    },
+    {
+      "sentenceId": "s37",
+      "page": 5,
+      "roleId": "narrator",
+      "text": "놀부가 엉엉 울었어요."
+    },
+    {
+      "sentenceId": "s38",
+      "page": 6,
+      "roleId": "narrator",
+      "text": "그 소식을 들은 흥부가 놀부를 찾아갔어요."
+    },
+    {
+      "sentenceId": "s39",
+      "page": 6,
+      "roleId": "narrator",
+      "text": "흥부가 놀부의 손을 잡고 말했어요."
+    },
+    {
+      "sentenceId": "s40",
+      "page": 6,
+      "roleId": "heungbu",
+      "text": "형님, 걱정 마세요. 우리 집에서 같이 살아요."
+    },
+    {
+      "sentenceId": "s41",
+      "page": 6,
+      "roleId": "nolbu",
+      "text": "흥부야, 그동안 내가 잘못했다. 정말 미안하구나."
+    },
+    {
+      "sentenceId": "s42",
+      "page": 6,
+      "roleId": "narrator",
+      "text": "놀부가 말했어요."
+    },
+    {
+      "sentenceId": "s43",
+      "page": 6,
+      "roleId": "narrator",
+      "text": "그 뒤로 두 형제는 서로 도우며 사이좋게 살았답니다."
+    }
+  ]
+}

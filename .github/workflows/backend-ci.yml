@@ -1,0 +1,85 @@
+name: Backend CI
+
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend-ci.yml'
+  push:
+    branches: [develop]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://airang:ci-test-only@127.0.0.1:5432/airang_test
+      TEST_DATABASE_URL: postgresql://airang:ci-test-only@127.0.0.1:5432/airang_test
+      DATABASE_SSL: 'false'
+      AI_ADAPTER: disabled
+      MEDIA_STORAGE: local
+      MEDIA_ROOT: .data/ci-media
+      PUBLIC_SHARING_ENABLED: 'false'
+      HOSTED_CLEANUP_ENABLED: 'false'
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: airang
+          POSTGRES_PASSWORD: ci-test-only
+          POSTGRES_DB: airang_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U airang -d airang_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.22.3'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Check types
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Unit tests
+        run: npm test
+      - name: Migration and persistence tests
+        run: npm run test:integration
+      - name: HTTP API and Swagger regression tests
+        run: npm run test:api
+      - name: AI adapter contract tests with local fixtures
+        run: npm run test:contract
+      - name: Prepare isolated database for health E2E
+        run: node node_modules/typeorm/cli.js migration:run -d dist/database/data-source.js
+      - name: Health E2E
+        run: npm run test:e2e
+      - name: Build production Docker image without publishing
+        run: docker build --tag airang-backend:ci .

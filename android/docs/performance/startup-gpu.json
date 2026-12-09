@@ -1,0 +1,239 @@
+{
+  "metadata": {
+    "device": "sdk_gphone64_arm64",
+    "sdk": "34",
+    "size": "Physical size: 1080x2340",
+    "density": "Physical density: 440",
+    "renderer": [
+      "GLES: Google (Apple), Android Emulator OpenGL ES Translator (Apple M4), OpenGL ES 3.0 (4.1 Metal - 91.7)"
+    ],
+    "mode": "mockDebug",
+    "animator_scale": "1",
+    "font_scale": "1.0",
+    "observation_seconds_after_start": 3,
+    "baseline": "Issue #9 motion migration before suppressing covered content animations and static card press layers",
+    "optimized": "Same migration with covered visible cards prepared without motion, press layers limited to clickable cards, and opening updates scoped to compositionLocalOf readers",
+    "apks": {
+      "baseline": "0240cdc1afd000a299f4144d081dd154ca0bf3c54b108e77ad2915baad9f69fc",
+      "optimized": "a2df3593229d124052b8657d48a37c68624a61afcbec93286b83c8a66a4f98d5"
+    },
+    "baseline_code_commit": "79f1d9887354856ca9baa7207fac799fb0491f47",
+    "optimized_code_commit": "d997b3c66452185d2b4f48e533ad92aabb958265"
+  },
+  "runs": [
+    {
+      "frames": 91,
+      "median_ms": 19.83,
+      "p95_ms": 24.2,
+      "over50_pct": 0.0,
+      "variant": "baseline",
+      "block": 0,
+      "repetition": 0,
+      "recorded": false,
+      "launch_ms": 509
+    },
+    {
+      "frames": 91,
+      "median_ms": 20.51,
+      "p95_ms": 24.16,
+      "over50_pct": 0.0,
+      "variant": "baseline",
+      "block": 0,
+      "repetition": 0,
+      "recorded": true,
+      "launch_ms": 630
+    },
+    {
+      "frames": 91,
+      "median_ms": 20.21,
+      "p95_ms": 23.46,
+      "over50_pct": 0.0,
+      "variant": "baseline",
+      "block": 0,
+      "repetition": 1,
+      "recorded": true,
+      "launch_ms": 551
+    },
+    {
+      "frames": 91,
+      "median_ms": 19.6,
+      "p95_ms": 24.38,
+      "over50_pct": 0.0,
+      "variant": "baseline",
+      "block": 0,
+      "repetition": 1,
+      "recorded": false,
+      "launch_ms": 557
+    },
+    {
+      "frames": 91,
+      "median_ms": 19.86,
+      "p95_ms": 27.09,
+      "over50_pct": 1.1,
+      "variant": "optimized",
+      "block": 1,
+      "repetition": 0,
+      "recorded": false,
+      "launch_ms": 507
+    },
+    {
+      "frames": 92,
+      "median_ms": 20.58,
+      "p95_ms": 26.09,
+      "over50_pct": 1.09,
+      "variant": "optimized",
+      "block": 1,
+      "repetition": 0,
+      "recorded": true,
+      "launch_ms": 571
+    },
+    {
+      "frames": 89,
+      "median_ms": 37.28,
+      "p95_ms": 45.44,
+      "over50_pct": 4.49,
+      "variant": "optimized",
+      "block": 1,
+      "repetition": 1,
+      "recorded": true,
+      "launch_ms": 1188
+    },
+    {
+      "frames": 92,
+      "median_ms": 19.4,
+      "p95_ms": 23.44,
+      "over50_pct": 1.09,
+      "variant": "optimized",
+      "block": 1,
+      "repetition": 1,
+      "recorded": false,
+      "launch_ms": 556
+    },
+    {
+      "frames": 92,
+      "median_ms": 35.77,
+      "p95_ms": 39.26,
+      "over50_pct": 2.17,
+      "variant": "optimized",
+      "block": 2,
+      "repetition": 0,
+      "recorded": false,
+      "launch_ms": 760
+    },
+    {
+      "frames": 91,
+      "median_ms": 20.58,
+      "p95_ms": 24.95,
+      "over50_pct": 1.1,
+      "variant": "optimized",
+      "block": 2,
+      "repetition": 0,
+      "recorded": true,
+      "launch_ms": 590
+    },
+    {
+      "frames": 91,
+      "median_ms": 20.34,
+      "p95_ms": 22.97,
+      "over50_pct": 1.1,
+      "variant": "optimized",
+      "block": 2,
+      "repetition": 1,
+      "recorded": true,
+      "launch_ms": 525
+    },
+    {
+      "frames": 91,
+      "median_ms": 19.5,
+      "p95_ms": 23.14,
+      "over50_pct": 1.1,
+      "variant": "optimized",
+      "block": 2,
+      "repetition": 1,
+      "recorded": false,
+      "launch_ms": 513
+    },
+    {
+      "frames": 91,
+      "median_ms": 19.53,
+      "p95_ms": 22.41,
+      "over50_pct": 0.0,
+      "variant": "baseline",
+      "block": 3,
+      "repetition": 0,
+      "recorded": false,
+      "launch_ms": 542
+    },
+    {
+      "frames": 91,
+      "median_ms": 20.3,
+      "p95_ms": 23.0,
+      "over50_pct": 0.0,
+      "variant": "baseline",
+      "block": 3,
+      "repetition": 0,
+      "recorded": true,
+      "launch_ms": 515
+    },
+    {
+      "frames": 91,
+      "median_ms": 20.95,
+      "p95_ms": 30.38,
+      "over50_pct": 0.0,
+      "variant": "baseline",
+      "block": 3,
+      "repetition": 1,
+      "recorded": true,
+      "launch_ms": 576
+    },
+    {
+      "frames": 91,
+      "median_ms": 19.58,
+      "p95_ms": 26.75,
+      "over50_pct": 0.0,
+      "variant": "baseline",
+      "block": 3,
+      "repetition": 1,
+      "recorded": false,
+      "launch_ms": 513
+    }
+  ],
+  "summary": [
+    {
+      "variant": "baseline",
+      "recorded": false,
+      "runs": 4,
+      "median_ms": 19.59,
+      "p95_ms": 24.29,
+      "over50_pct": 0.0,
+      "launch_ms": 527.5
+    },
+    {
+      "variant": "baseline",
+      "recorded": true,
+      "runs": 4,
+      "median_ms": 20.41,
+      "p95_ms": 23.81,
+      "over50_pct": 0.0,
+      "launch_ms": 563.5
+    },
+    {
+      "variant": "optimized",
+      "recorded": false,
+      "runs": 4,
+      "median_ms": 19.68,
+      "p95_ms": 25.27,
+      "over50_pct": 1.1,
+      "launch_ms": 534.5
+    },
+    {
+      "variant": "optimized",
+      "recorded": true,
+      "runs": 4,
+      "median_ms": 20.58,
+      "p95_ms": 25.52,
+      "over50_pct": 1.1,
+      "launch_ms": 580.5
+    }
+  ]
+}

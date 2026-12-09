@@ -1,0 +1,14 @@
+{
+  "storyId": "antgrass",
+  "title": "개미와 베짱이",
+  "description": "여름 내내 일한 개미가 겨울에 베짱이와 먹을 것을 나누는 이야기예요.",
+  "source": "이솝 우화 「개미와 베짱이」",
+  "adaptedBy": "AIRANG 팀",
+  "ageMinMonths": 36,
+  "ageMaxMonths": 72,
+  "roles": [
+    { "id": "narrator", "name": "이야기꾼" },
+    { "id": "ant", "name": "개미" },
+    { "id": "grasshopper", "name": "베짱이" }
+  ]
+}

@@ -1,0 +1,60 @@
+services:
+  - type: web
+    name: airang-backend
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: develop
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    dockerCommand: node scripts/start-hosted.mjs
+    healthCheckPath: /api/v1/health
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths:
+        - backend/**
+        - .github/workflows/backend-ci.yml
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_SSL
+        value: 'true'
+      - key: DATABASE_CA_FILE
+        value: certs/supabase-prod-ca-2021.crt
+      - key: MEDIA_STORAGE
+        value: supabase
+      - key: HOSTED_CLEANUP_ENABLED
+        value: 'true'
+      - key: UV_THREADPOOL_SIZE
+        value: '1'
+      - key: NODE_OPTIONS
+        value: --max-old-space-size=192
+      - key: SUPABASE_MEDIA_BUCKET
+        value: airang-media
+      - key: AI_ADAPTER
+        value: http
+      - key: AI_BASE_URL
+        value: https://airang-ai.onrender.com/v1/
+      - key: AI_AUDIO_HOSTS
+        value: airang-ai.onrender.com
+      - key: AI_API_KEY
+        sync: false
+      # Optional, defaults apply when unset: AI_TIMEOUT_MS, AI_REGISTER_TIMEOUT_MS,
+      # AI_RETRIES, AI_RETRY_BASE_MS (docs/ai-contract.md), AI_POLL_GRACE_SECONDS, AI_LINK_CHECK_SECONDS
+      # (docs/story-jobs.md). TRUST_PROXY stays unset until the number of proxies
+      # in front of this service has been checked (docs/free-deployment.md).
+      # Outing travel times (docs/transit-outings.md), also optional with defaults:
+      # TRANSIT_TIMEOUT_MS, TRANSIT_SEARCH_TIMEOUT_MS, TRANSIT_DAILY_CALL_LIMIT
+      # (per routing product), TRANSIT_SEARCH_DAILY_CALL_LIMIT (origin search),
+      # TRANSIT_USER_SEARCHES_PER_MINUTE (filtered list loads per signed-in user).
+      - key: PUBLIC_SHARING_ENABLED
+        value: 'false'
+      - key: SWAGGER_ENABLED
+        value: 'true'
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_STORAGE_KEY
+        sync: false

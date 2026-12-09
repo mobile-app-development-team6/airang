@@ -1,0 +1,34 @@
+# Render Blueprint for the AI service. See docs/deployment.md before using it:
+# the free plan keeps nothing on disk between starts.
+services:
+  - type: web
+    name: airang-ai
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: develop
+    rootDir: ai
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /v1/health
+    autoDeployTrigger: off
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: VOICE_PROVIDER
+        value: elevenlabs
+      - key: STORY_WRITER
+        value: disabled
+      - key: VOICE_SAMPLE_MIN_SECONDS
+        value: '60'
+      # Shared with the backend's AI_API_KEY. Render makes one on first creation.
+      - key: AI_SERVICE_KEY
+        generateValue: true
+      # Typed into the Render dashboard, never committed.
+      - key: ELEVENLABS_API_KEY
+        sync: false
+      # VOICE_RECORDS_DURABLE is left out too: scripts/start-hosted.mjs sets it
+      # to false on Render, where the disk is empty on every start.
+      # KEEP_AWAKE_MINUTES is left out on purpose: staying awake uses the
+      # workspace's free hours all month, so the account owner turns it on in
+      # the dashboard. See docs/deployment.md.
