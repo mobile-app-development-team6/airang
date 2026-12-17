@@ -58,10 +58,20 @@ airang/
 │   ├── src/family/           # 가족·초대
 │   ├── src/children/         # 아이·준비물
 │   └── test/                 # API 테스트
+├── apk/                      # 바로 설치할 수 있는 실행 APK
 ├── ai/                       # AI 서비스 기본 구조·동화 대사 파서
 ├── docs/                     # 팀 공통 문서
 └── .github/                  # 이슈·PR 템플릿
 ```
+
+## APK로 바로 실행하기 (Run the APK)
+
+빌드하지 않고 **[apk/AIRANG.apk](apk/AIRANG.apk)**를 설치해 실행할 수 있습니다. 배포 서버에 연결되는 `realDebug` 앱입니다.
+
+1. Android 8.0(API 26) 이상 기기에서 APK를 내려받아 설치합니다. 안내가 나오면 출처를 알 수 없는 앱 설치를 허용합니다.
+2. 인터넷에 연결한 뒤 앱을 열고 회원가입 또는 로그인합니다. 서버가 쉬고 있었다면 첫 응답이 1분 가까이 걸릴 수 있습니다.
+
+> Download [apk/AIRANG.apk](apk/AIRANG.apk) and install it on an Android 8.0+ device (allow "Install unknown apps" if asked). An internet connection is required, and the first request may take up to a minute while the server wakes up.
 
 ## 빠르게 실행하기
 
